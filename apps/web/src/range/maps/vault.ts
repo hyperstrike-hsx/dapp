@@ -548,8 +548,7 @@ function depositTexture() {
   }, true);
 }
 
-export function buildVault(options: RangeOptions): RangeEnvironment {
-  const kit = createKit(options);
+export function buildVault(options: RangeOptions, kit = createKit(options)): RangeEnvironment {
   const { scene, high, anisotropy, keep, track, photoSet, wall } = kit;
   const metals = kit.metals();
   const random = rng(1207);

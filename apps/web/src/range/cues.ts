@@ -9,6 +9,7 @@ import type * as THREE from "three";
 export const CUE_NAMES = [
   // Animals
   "wingsFlush", "pigeonCoo", "sparrowChirp", "gullCry", "crowCaw", "chickenCluck", "chickenSquawk", "dogBarkFar",
+  "mallard", "scurry", "treeFrog", "cricket", "reedWash", "rainPatina", "pipeKnock", "actuator",
   // Wind and things it moves
   "windGust", "clothSnap", "leafRustle", "chimeTinkle", "ropeClank", "shutterCreak", "signCreak",
   // Water and weather
@@ -25,12 +26,15 @@ export const CUE_NAMES = [
   // crockery at a café table, a long public-address tone
   "swiftScream", "metalCreak", "copperTap", "cupClatter", "paTone",
   // Appended with the second set of ranges: thunder beyond the hills, a desk telephone ringing out, an escapement
+  "stoneChip", "timberSnap", "glassBreak",
   "thunderFar", "phoneRing", "clockTick",
 ] as const;
 
 export type CueName = (typeof CUE_NAMES)[number];
 
 export type CueOptions = {
+  /** Displacement across the whole pass, centred on the supplied location. */
+  travel?: [number, number];
   /** Loudness multiplier (default 1). */
   gain?: number;
   /** Playback pitch multiplier (default 1): vary it so repeats do not sound stamped. */

@@ -208,9 +208,10 @@ export function IndexDetail({
               : `${index.count} equally weighted constituents. ${100 / index.count}% per constituent.`}
           </p>
           <p>
-            Reference prices are the lowest executable asks on five venues,
-            with robust outlier rejection and liquidity weights capped at 40%.
-            At least three venues must agree.
+            Reference prices are the median of the lowest executable asks
+            across the venues listed above, with outlier rejection and
+            liquidity weights capped at 40%. At least three venues read
+            directly must agree.
           </p>
         </section>
         <section>

@@ -5,14 +5,14 @@ import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IER
 import {ProtocolTypes as T} from "../src/native/ProtocolTypes.sol";
 import {ProtocolAccess} from "../src/native/ProtocolAccess.sol";
 import {IndexRegistry} from "../src/native/IndexRegistry.sol";
-import {OracleSignerRegistry} from "../src/native/OracleSignerRegistry.sol";
+import {CreReport} from "./CreReport.sol";
 import {IndexOracle} from "../src/native/IndexOracle.sol";
 import {ProtocolConfig} from "../src/native/ProtocolConfig.sol";
 import {STRIKEToken} from "../src/native/STRIKEToken.sol";
 import {StrikeMinter, IHSX} from "../src/native/StrikeMinter.sol";
 import {HsxPriceOracle, IHsxTwap} from "../src/native/HsxPriceOracle.sol";
 import {HsxV3Twap, IV3PoolOracle} from "../src/native/HsxV3Twap.sol";
-import {HsxSignedReference} from "../src/native/HsxSignedReference.sol";
+import {HsxCreReference} from "../src/native/HsxCreReference.sol";
 import {NativeBinaryMarket} from "../src/native/NativeBinaryMarket.sol";
 import {MarketFactory} from "../src/native/MarketFactory.sol";
 import {SettlementManager} from "../src/native/SettlementManager.sol";
@@ -57,7 +57,7 @@ contract ForkRehearsalTest {
     address bob = address(0xB0B);
     address payable treasury = payable(address(0x7EA5));
     IndexOracle oracle;
-    HsxSignedReference ref;
+    HsxCreReference ref;
     ProtocolConfig config;
     STRIKEToken strike;
     StrikeMinter minter;
@@ -69,21 +69,12 @@ contract ForkRehearsalTest {
 
     event Evidence(string what, uint256 value);
 
-    function pair(bytes32 digest) private returns (bytes[] memory sigs) {
-        sigs = new bytes[](2);
-        (uint8 v1, bytes32 r1, bytes32 s1) = vm.sign(1, digest);
-        (uint8 v2, bytes32 r2, bytes32 s2) = vm.sign(2, digest);
-        bool ordered = vm.addr(1) < vm.addr(2);
-        sigs[ordered ? 0 : 1] = abi.encodePacked(r1, s1, v1);
-        sigs[ordered ? 1 : 0] = abi.encodePacked(r2, s2, v2);
-    }
-
     function publish(uint64 at_, uint192 value) private {
         clock = at_;
         vm.warp(at_);
         seq++;
         T.Observation memory o = T.Observation(CS50, VERSION, at_, value, 9600, ROOT, keccak256("sources"), seq);
-        oracle.publish(o, pair(oracle.digest(o)));
+        oracle.onReport(CreReport.metadata(), CreReport.single(o));
     }
 
     /// Token-agnostic balance write: find the storage slot balanceOf reads and overwrite it.
@@ -113,23 +104,21 @@ contract ForkRehearsalTest {
         IndexRegistry registry = new IndexRegistry(
             access, [VERSION, VERSION, VERSION, VERSION, VERSION], [ROOT, ROOT, ROOT, ROOT, ROOT], keccak256("HRP")
         );
-        OracleSignerRegistry signers = new OracleSignerRegistry(access, [vm.addr(1), vm.addr(2), vm.addr(3)]);
-        oracle = new IndexOracle(registry, signers);
+        oracle = new IndexOracle(registry, address(this), CreReport.OWNER, CreReport.NAME);
         config = new ProtocolConfig(USDC, oracle, 10000e6);
         strike = new STRIKEToken(address(this));
         HsxV3Twap twap = new HsxV3Twap(IV3PoolOracle(POOL), address(HSX), WHYPE, 159, 1e4);
-        ref = new HsxSignedReference(signers);
+        ref = new HsxCreReference(access, address(this), CreReport.OWNER, CreReport.NAME);
         HsxPriceOracle prices = new HsxPriceOracle(access, twap, IHsxTwap(address(ref)));
         minter = new StrikeMinter(strike, IHSX(address(HSX)), access, prices, treasury);
         strike.setMinter(address(minter));
         fees = new FeeVault(USDC, treasury);
         settlement = new SettlementManager(oracle, access, treasury);
         factory = new MarketFactory(access, config, strike, settlement, fees, address(new NativeBinaryMarket()));
-        // Signed reference tracks the real pool TWAP (+1%: the cross-check tolerates 10%).
+        // The CRE reference tracks the real pool TWAP (+1%: the cross-check tolerates 10%).
         (uint192 poolUsdE8,) = twap.consult();
         emit Evidence("HSX pool TWAP usdE8", poolUsdE8);
-        HsxSignedReference.Reference memory r = HsxSignedReference.Reference(poolUsdE8 * 101 / 100, clock, 1);
-        ref.publish(r, pair(ref.digest(r)));
+        ref.onReport(CreReport.metadata(), CreReport.hsx(poolUsdE8 * 101 / 100, clock));
     }
 
     function mintCapacity() private {

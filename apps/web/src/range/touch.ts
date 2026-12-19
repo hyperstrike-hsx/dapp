@@ -128,6 +128,7 @@ export type TouchApi = {
   fire: (down: boolean) => void;
   aim: (on: boolean) => void;
   reload: () => void;
+  flashlight: () => void;
   nextWeapon: () => void;
   mode: () => void;
   pause: () => void;

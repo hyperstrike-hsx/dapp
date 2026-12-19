@@ -9,7 +9,7 @@ import {
 import type { ReferencePrice } from "@hyperstrike/index-core";
 import { replay } from "./pipeline";
 import { METHODOLOGY, type GenesisConfig } from "./genesis";
-import { VENUES, readVenues } from "./venues";
+import { activeSources, readVenues } from "./venues";
 import { buildInput, genesisNames, observationsOf } from "./oracle-engine";
 
 export const HISTORY_LIMIT = 1008; // one week of ten-minute snapshots
@@ -58,9 +58,10 @@ export function supersede(index: IndicativeIndex): PriorSegment[] {
   return segments;
 }
 /**
- * Public display feed for methodology HS-MVA-1: the same baskets, venue
+ * Public display feed for methodology HS-MVA-2: the same baskets, venue
  * adapters and integer arithmetic as the on-chain oracle, minus signatures.
- * It stays provenance INDICATIVE — only quorum-signed observations settle.
+ * It stays provenance INDICATIVE — only observations reported on chain through
+ * the Chainlink CRE workflow settle.
  */
 export async function refreshComposite(
   previous: IndicativeFeed | undefined,
@@ -83,7 +84,13 @@ export async function refreshComposite(
   const observedAt = Math.ceil(
     Math.max(clock(), ...snapshots.map((s) => s.receivedAtMs)) / 1000,
   );
-  const continued = previous?.methodology === METHODOLOGY ? previous : undefined;
+  // A revision of the multi-venue methodology replaces the baskets, and the
+  // series it replaces stays on the chart as earlier history.
+  const continued =
+    previous?.methodology === METHODOLOGY ||
+    previous?.methodology.startsWith("HS-MVA-")
+      ? previous
+      : undefined;
   const indexes = config.baskets.map((basket) => {
     const { constituents, index } = replay(
       buildInput(basket, observedAt, quotes),
@@ -145,9 +152,9 @@ export async function refreshComposite(
   if (!indexes.some((i) => i.status === "OK"))
     throw Error("No fresh index observations; preserving the published snapshot");
   return {
-    source: VENUES.map((v) => v.label).join(" · "),
+    source: activeSources().map((v) => v.label).join(" · "),
     sourceUrl: "/#Indexes",
-    venues: VENUES.map((v) => ({
+    venues: activeSources().map((v) => ({
       id: v.id,
       label: v.label,
       site: v.site,

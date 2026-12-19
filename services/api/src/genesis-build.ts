@@ -1,6 +1,6 @@
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { readVenues, VENUE_IDS } from "./venues";
+import { readVenues, activeSources } from "./venues";
 import { GENESIS_PATH } from "./oracle-engine";
 import {
   buildCandidates,
@@ -23,7 +23,7 @@ export async function committedAt(target = GENESIS_PATH) {
   return (JSON.parse(await readFile(target, "utf8")) as GenesisConfig)
     .generatedAt;
 }
-/** Reads the five venues and Skinport's sales tape once and selects the baskets as of now. */
+/** Reads every configured venue and Skinport's sales tape once and selects the baskets as of now. */
 export async function buildGenesis(
   request: typeof fetch = fetch,
   clock: () => number = Date.now,
@@ -49,7 +49,7 @@ export async function buildGenesis(
     methodology: METHODOLOGY,
     methodologyHash: METHODOLOGY_HASH,
     generatedAt: approvedAt,
-    venues: VENUE_IDS,
+    venues: activeSources().map((v) => v.id),
     rules: RULES,
     baskets: selectGenesis(candidates, approvedAt),
   };

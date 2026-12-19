@@ -320,7 +320,9 @@ export type WaterOptions = {
  */
 export function waterMaterial(options: WaterOptions) {
   const wind = new THREE.Vector2(...(options.wind ?? [0.34, -0.94])).normalize();
-  const rings = options.rings ?? { value: [] };
+  // Reserve slots for bullet wakes independently of the maps' ambient ring queues.
+  const impacts = Array.from({ length: options.lean ? 2 : 5 }, () => new THREE.Vector4(0, 0, -100, 0));
+  const rings = { value: [...(options.rings?.value ?? []), ...impacts] };
   const sources = options.sources ?? [];
   const uniforms: Record<string, { value: unknown }> = {
     waterTime: options.time,
@@ -467,6 +469,10 @@ export function waterMaterial(options: WaterOptions) {
   const key = `water:${options.key ?? "water"}:${options.lean ? 1 : 0}:${rings.value.length}:${sources.length}:${options.mirror ? 1 : 0}`;
   material.customProgramCacheKey = () => key;
   material.userData.water = uniforms;
+  let next = 0;
+  material.userData.waterStrike = (point: THREE.Vector3) => {
+    impacts[next++ % impacts.length].set(point.x, point.z, options.time.value, 0.39);
+  };
   return material;
 }
 

@@ -7,7 +7,7 @@ import {IndexOracle} from "./IndexOracle.sol";
 
 // Immutable launch policy. New policies/factories are versioned, never retroactive.
 contract ProtocolConfig {
-    bytes32 public constant SETTLEMENT_POLICY = keccak256("HS-TWAP-5M-15M-24H-V1");
+    bytes32 public constant SETTLEMENT_POLICY = keccak256("HS-CRE-MEDIAN-5M-15M-60M-V1");
     IERC20Metadata public immutable collateral;
     uint8 public immutable collateralDecimals;
     uint256 public immutable pilotCap;

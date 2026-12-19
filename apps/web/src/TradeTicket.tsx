@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { quoteBuy, quoteSell } from "@hyperstrike/sdk";
 import type { IndexMarket, VoteCount, VoteSide } from "./types";
 import { IndexBadge } from "./IndexViews";
+import type { IndicativeIndex } from "@hyperstrike/market-types";
+import { BasketBreakdown } from "./IndicativeIndex";
 export type Position = {
   id: string;
   marketId: string;
@@ -17,6 +19,7 @@ export const human = (v: number) =>
   v.toLocaleString("en-US", { maximumFractionDigits: 2 });
 export function TradeTicket({
   market,
+  index,
   votes,
   tape,
   positions,
@@ -27,6 +30,8 @@ export function TradeTicket({
   initialAction = "BUY",
 }: {
   market: IndexMarket;
+  /** The published basket behind this market's index, when the feed has it. */
+  index?: IndicativeIndex;
   votes: VoteCount;
   tape: Tape;
   positions: Position[];
@@ -189,6 +194,7 @@ export function TradeTicket({
           </p>
         </header>
         <div className="ticket-body">
+        <BasketBreakdown index={index} compact />
         <div className="trade-tabs">
           {(["BUY", "SELL"] as const).map((v) => (
             <button
@@ -310,7 +316,8 @@ export function TradeTicket({
               ? "At or above"
               : "At or below"}{" "}
             {human(Number(market.definition.thresholdE8) / 1e8)} at expiry.
-            Canonical index TWAP over ±5 minutes; ±15-minute fallback.
+            Median of the canonical index over ±5 minutes; ±15-minute and
+            ±1-hour fallbacks.
             Unresolvable after 24h: each side pays 0.5.
           </p>
           <small>

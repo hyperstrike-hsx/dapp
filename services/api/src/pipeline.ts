@@ -51,7 +51,7 @@ export type ReplayInput = {
   observedAt: number;
   divisorE8: string;
   /** Absent = two-sided HRP-1. The methodology is part of the committed input. */
-  methodology?: "HS-MVA-1";
+  methodology?: "HS-MVA-2";
   basket: {
     constituentId: string;
     weightE18: string;
@@ -142,7 +142,7 @@ export function replay(input: ReplayInput) {
         i.venueBaseE8,
       ),
       input.observedAt * 1000,
-      input.methodology === "HS-MVA-1"
+      input.methodology === "HS-MVA-2"
         ? ASK_REFERENCE_POLICY
         : DEFAULT_HRP_POLICY,
     ),

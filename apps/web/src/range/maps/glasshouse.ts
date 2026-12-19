@@ -726,8 +726,7 @@ function blade(out: Sink, cell: Rect, base: V3, yaw: number, pitch: number, leng
   }
 }
 
-export function buildGlasshouse(options: RangeOptions): RangeEnvironment {
-  const kit = createKit(options);
+export function buildGlasshouse(options: RangeOptions, kit = createKit(options)): RangeEnvironment {
   const { scene, high, anisotropy, track, photoSet, wall } = kit;
   const metals = kit.metals();
   const random = rng(1871);
@@ -948,7 +947,13 @@ export function buildGlasshouse(options: RangeOptions): RangeEnvironment {
       for (const x of [-0.5, 0.5]) at(iron, box(0.04, 0.95, 0.05), [x, DECK + 0.6, 0]);
       for (const x of [-1, 0, 1]) at(iron, head, [x, DECK + 0.94, 0]);
     }
-    plain(glass, scaleUv(new THREE.PlaneGeometry(NAVE_LEN, SPRING - DECK).rotateY(HALF), NAVE_LEN / 0.5, 1), [side * (COL_X + 0.02), (SPRING + DECK) / 2, NAVE_MID]);
+    const clerestory = kit.instances(scaleUv(new THREE.PlaneGeometry(1, SPRING - DECK), 2, 1), glass,
+      LINES.slice(0,-1).flatMap(z => [-1,0,1].map(offset => ({
+        position: [side * (COL_X + .02), (SPRING + DECK) / 2, z - BAY/2 + offset] as V3,
+        rotation: [0,-side*HALF,0] as V3,
+      }))), true, false);
+    clerestory.name = "Clerestory glass";
+    kit.targets.push({parts:[clerestory], kind:"pane"});
 
     // Gallery: five flat bars for a deck (their shadow is a ladder, not a slab), and a light rail.
     for (let k = 0; k < 5; k += 1) cast(iron, worldBox(0.07, 0.03, NAVE_LEN - 0.6, 1.2), [side * (COL_X - 0.2 - k * 0.165), DECK + 0.155, NAVE_MID]);

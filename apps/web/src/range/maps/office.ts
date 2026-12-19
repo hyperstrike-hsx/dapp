@@ -536,8 +536,7 @@ function signAtlas() {
   return { texture, rects, aspect };
 }
 
-export function buildOffice(options: RangeOptions): RangeEnvironment {
-  const kit = createKit(options);
+export function buildOffice(options: RangeOptions, kit = createKit(options)): RangeEnvironment {
   const { scene, high, anisotropy, keep, track } = kit;
   const metals = kit.metals();
   const wind = createWind({ heading: 0, strength: 0.06, gustiness: 0.25 });

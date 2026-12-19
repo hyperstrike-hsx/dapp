@@ -1,3 +1,4 @@
+import { canalBirds } from "../wildlife";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -113,6 +114,9 @@ function ridgePrism(span: number, height: number, length: number, axis: "x" | "z
   face([[-a, 0, -l], [-a, 0, l], [0, height, l], [0, height, -l]], [-height / slope, a / slope, 0], [[u, 0], [0, 0], [0, v], [u, v]]);
   face([[-a, 0, l], [a, 0, l], [0, height, l]], [0, 0, 1], [[0, 0], [span / metres, 0], [a / metres, height / metres]]);
   face([[a, 0, -l], [-a, 0, -l], [0, height, -l]], [0, 0, -1], [[0, 0], [span / metres, 0], [a / metres, height / metres]]);
+  // The eaves project past the masonry. Close the soffit with a downward
+  // face so the sky cannot show through the back of the tiled slopes.
+  face([[-a, 0, -l], [a, 0, -l], [a, 0, l], [-a, 0, l]], [0, -1, 0], [[0, 0], [span / metres, 0], [span / metres, u], [0, u]]);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
@@ -661,8 +665,7 @@ type HouseSpec = {
   seed: number;
 };
 
-export function buildCanal(options: RangeOptions): RangeEnvironment {
-  const kit = createKit(options);
+export function buildCanal(options: RangeOptions, kit = createKit(options)): RangeEnvironment {
   const { scene, high, anisotropy, track, photoSet, wall } = kit;
   const metals = kit.metals();
   const random = rng(1307);
@@ -1525,6 +1528,18 @@ export function buildCanal(options: RangeOptions): RangeEnvironment {
     const HX = -10.3 + 0.4 + 2.5 * ((20.6 - 0.8) / 7);
     built(box(2, 2.1, 0.7, 1.7), wareBrick, HX, WARE.eaves + 1.05, -0.36);
     built(ridgePrism(2.3, 0.8, 1.5, "z"), paint(M.tile, 0xa8684a), HX, WARE.eaves + 2.1, -0.55);
+    // Timber soffit, verge boards and ridge flashing on the loading dormer.
+    const sill = WARE.eaves + 2.1;
+    built(box(2.32, 0.095, 1.56), TAR, HX, sill - 0.04, -0.55);
+    built(cyl(0.06, 1.58, "z", 10), paint(M.tile, 0x894435), HX, sill + 0.8, -0.55);
+    for (const side of [-1, 1]) {
+      built(box(1.46, 0.112, 0.12), STONE_PALE, HX + side * 0.584, sill + 0.4, 0.22, [0, 0, -side * Math.atan2(0.8, 1.15)]);
+      built(box(0.1, 0.14, 1.55), wareDoor, HX + side * 1.12, sill - 0.045, -0.55);
+      W(box(0.085, 1.64, 0.1), TAR, HX + side * 0.69, WARE.eaves + 0.88, 0.036);
+      for (const dy of [0.42, 1.38]) W(box(0.44, 0.065, 0.044), IRON, HX + side * 0.46, WARE.eaves + dy, 0.054);
+    }
+    W(box(0.04, 1.52, 0.04), TAR, HX, WARE.eaves + 0.9, 0.032);
+    built(rod([HX, WARE.eaves + 1.28, 0.02], [HX, WARE.eaves + 1.88, 1.06], 0.066, 8), TAR);
     W(box(1.3, 1.5, 0.05, 1.3), wareDoor, HX, WARE.eaves + 0.9, 0);
     built(box(0.17, 0.22, 1.9, 1.2), TAR, HX, WARE.eaves + 1.92, 0.7);
     W(cyl(0.11, 0.05, "x", 12), IRON, HX, WARE.eaves + 1.74, 1.5);
@@ -1779,6 +1794,8 @@ export function buildCanal(options: RangeOptions): RangeEnvironment {
   /** Starts a ring spreading on the water. */
   let ringAt = 0;
   const ripple = (x: number, z: number, strength: number) => { rings.value[ringAt].set(x, z, clock.value, strength); ringAt = (ringAt + 1) % rings.value.length; };
+
+  const startleDucks = canalBirds(kit, WATER_Y, ripple, options.cue);
 
   // Mist in sheets over the water.
   const mistUniforms = { time: clock, mistColour: { value: new THREE.Color(FOG) } };
@@ -2112,7 +2129,7 @@ export function buildCanal(options: RangeOptions): RangeEnvironment {
   });
   return {
     ...range,
-    startle: life.startle,
+    startle(at, loudness) { life.startle(at, loudness); startleDucks(at); },
     struck: (object, point) => { answering = true; const dealt = life.struck(object, point); answering = false; return dealt; },
   };
 

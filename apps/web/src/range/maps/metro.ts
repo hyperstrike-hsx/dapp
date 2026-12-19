@@ -708,8 +708,7 @@ function ribGeometry(depth: number, width: number) {
   return projectUv(geometry, 3);
 }
 
-export function buildMetro(options: RangeOptions): RangeEnvironment {
-  const kit = createKit(options);
+export function buildMetro(options: RangeOptions, kit = createKit(options)): RangeEnvironment {
   const { scene, high, anisotropy, keep, track, photoSet, wall, place, instances } = kit;
   const metals = kit.metals();
   const props = createProps(kit);

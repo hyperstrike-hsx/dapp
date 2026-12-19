@@ -2,8 +2,8 @@ import type * as THREE from "three";
 
 // Weapon skins.
 //
-// The finishes follow the index illustrations in public/indexes: every weapon wears the green
-// lacquer, gilt serpent and ivory of HS-BLUE20.
+// The AK carries the HS-BLUE20 serpent. Each other rig has its own palette,
+// pattern scale and finish response in the same weapon-space projection.
 //
 // A skin is painted in the shader, not into a texture: every weapon is modelled in the same
 // space (metres, bore along -Z, +Y up), so a few lines of code can say "a band here, a stripe
@@ -165,150 +165,97 @@ export const AK_SKINS: Record<string, Skin> = {
   Material_5: GILDED,
 };
 
-/** M4A1 (bore at y 0.066): the serpent runs the receivers and the handguard. */
-export const M4_SKINS: Record<string, Skin> = {
-  anodized: lacquer("m4-metal", /* glsl */`
-    ${serpent(0.04, -0.348, "0.058", [0.012, 0.019], [0.0032, 0.0105], 42)}
-    float guard = skinIn(p.z, -0.38, -0.178);
-    float receivers = skinIn(p.z, -0.17, 0.05) * (1.0 - skinOver(p.y, 0.0975));
-    a = max(guard, receivers);
-    c = guard * (1.0 - skinOver(p.z, -0.358));
-    b = max(a * figure * (1.0 - c), guard * max(skinIn(p.z, -0.358, -0.351), skinIn(p.z, -0.19, -0.181)));
-  `),
-  polymer: lacquer("m4-polymer", /* glsl */`
-    ${CLOUDS}
-    float stock = skinOver(p.z, 0.12);
-    float grip = skinIn(p.z, -0.04, 0.07);
-    float magazine = skinIn(p.z, -0.17, -0.08);
-    a = 1.0;
-    c = max(max(stock * skinOver(p.z, 0.258), grip * (1.0 - skinOver(p.y, -0.089))), magazine * (1.0 - skinOver(p.y, -0.168)));
-    // A gilt line down the middle of the magazine.
-    float spine = p.z - (-0.116 + 0.105 * p.y);
-    float bands = max(max(stock * skinIn(p.z, 0.25, 0.258), grip * skinIn(p.y, -0.089, -0.083)), magazine * max(skinIn(p.y, -0.168, -0.161), skinIn(spine, -0.0028, 0.0028) * skinIn(p.y, -0.155, -0.03)));
-    b = max(figure * (1.0 - c), bands);
-  `),
+function finishSet(base:Coat, trim:Coat, accent:Coat){
+  return (key:string,paint:string):Skin=>({key,paint,coats:[base,trim,accent]});
+}
+// Bathymetric contour lines in silver over marine anodizing. Leave the optic
+// dark on top so the red dot has a neutral surround.
+const marine=finishSet({color:0x15426a,roughness:.34,metalness:.59},{color:0xc2e8fd,roughness:.31,metalness:.79},{color:0xff6935,roughness:.41,metalness:.14});
+export const M4_SKINS:Record<string,Skin>={
+ anodized:marine("m4-hydro",`
+   a=1.-skinOver(p.y,.1);
+   float contour=skinLines(skinFlow(p*1.6)+p.y*1.4,8.,.065);
+   b=a*contour*.88;
+   c=a*max(skinIn(p.z,-.197,-.19),skinIn(p.z,-.358,-.354));
+ `),
+ polymer:marine("m4-grip",`
+   a=.38;
+   float stripe=p.z-.13*p.y;
+   float mag=skinIn(p.z,-.18,-.08);
+   b=.75*skinIn(stripe,-.126,-.122)*mag;
+   c=max(mag*skinIn(p.y,-.181,-.173),skinIn(p.z,.241,.248));
+ `),
 };
-/** Gilt furniture on the M4's steel: delta ring, foresight block, castle nut, crown and flash hider. */
-const M4_TRIM = lacquer("m4-trim", /* glsl */`
-  b = max(max(skinIn(p.z, -0.182, -0.166), skinIn(p.z, -0.42, -0.384)), max(skinIn(p.z, 0.044, 0.06), 1.0 - skinOver(p.z, -0.53)));
-`);
-M4_SKINS.parkerized = M4_TRIM;
-M4_SKINS.blued = M4_TRIM;
-
-/** FAMAS (bore at y 0.05): the serpent runs the whole one-piece body, butt to muzzle. */
-export const FAMAS_SKINS: Record<string, Skin> = {
-  grey: lacquer("famas-body", /* glsl */`
-    ${serpent(0.37, -0.19, "mix(0.047, 0.012, smoothstep(0.0, 0.25, p.z))", [0.03, 0.012], [0.0035, 0.0105], 40)}
-    float body = 1.0 - skinOver(p.y, 0.083);
-    float grip = skinIn(p.z, -0.004, 0.06) * (1.0 - skinOver(p.y, -0.04));
-    a = 1.0;
-    c = max(body * max(skinOver(p.z, 0.376), 1.0 - skinOver(p.z, -0.198)), grip * (1.0 - skinOver(p.y, -0.094)));
-    float bands = max(body * max(skinIn(p.z, 0.368, 0.376), skinIn(p.z, -0.198, -0.191)), grip * skinIn(p.y, -0.094, -0.088));
-    // One gilt line along the carrying handle.
-    bands = max(bands, skinIn(p.y, 0.1505, 0.1555) * skinIn(p.z, -0.17, 0.1));
-    b = max(figure * (1.0 - c), bands);
-  `),
+// Porcelain composite panels and vermilion chevrons around a graphite bridge.
+const ceramic=finishSet({color:0xe1dfd2,roughness:.44,metalness:.08},{color:0xad2720,roughness:.33,metalness:.34},{color:0x262f39,roughness:.33,metalness:.64});
+export const FAMAS_SKINS:Record<string,Skin>={
+ grey:ceramic("famas-shell",`
+   float line=p.z-.53*abs(p.y-.047);
+   float bridge=skinOver(p.y,.083);
+   a=1.;
+   c=max(bridge,max(skinOver(p.z,.204),skinIn(p.z,-.219,-.18)));
+   b=max(skinIn(line,-.133,-.085),skinIn(line,-.144,-.138));
+   b=max(b,bridge*skinIn(p.y,.147,.152));
+   c*=1.-b;
+ `),
+ parkerized:ceramic("famas-stripe",`
+   b=skinIn(p.y,-.171,-.161)*skinIn(p.z,.063,.17);
+   a=skinIn(p.z,-.285,-.262);
+ `),
 };
-/** The FAMAS's steel: a lacquered magazine with an ivory foot; gilt launcher rings, flash hider and cocking handle. */
-const FAMAS_TRIM = lacquer("famas-trim", /* glsl */`
-  ${CLOUDS}
-  float magazine = skinIn(p.z, 0.09, 0.17) * (1.0 - skinOver(p.y, -0.004));
-  a = magazine;
-  c = magazine * (1.0 - skinOver(p.y, -0.17));
-  b = magazine * max(figure * (1.0 - c), skinIn(p.y, -0.17, -0.163));
-  float off = length(p.xy - vec2(0.0, 0.05));
-  float rings = skinIn(off, 0.0102, 0.02) * skinIn(p.z, -0.295, -0.23);
-  b = max(b, max(max(rings, 1.0 - skinOver(p.z, -0.33)), skinOver(p.y, 0.093) * skinIn(p.z, -0.085, -0.052)));
-`);
-FAMAS_SKINS.parkerized = FAMAS_TRIM;
-FAMAS_SKINS.blued = FAMAS_TRIM;
-
-/** Uzi: the serpent runs the receiver; ivory at the nose of the fore-end, under the grip and at the foot of the magazine. */
-export const UZI_SKINS: Record<string, Skin> = {
-  parkerized: lacquer("uzi-receiver", /* glsl */`
-    ${serpent(0.108, -0.155, "0.04", [0.009, 0.014], [0.003, 0.009], 48)}
-    float body = skinIn(p.z, -0.165, 0.152) * skinOver(p.y, 0.004);
-    a = body;
-    // Gilt sight ears stand over the lacquer, and a gilt band closes the receiver ahead of the butt plate.
-    b = max(body * max(figure, skinIn(p.z, 0.126, 0.133)), skinOver(p.y, 0.0815));
-  `),
-  polymer: lacquer("uzi-polymer", /* glsl */`
-    ${CLOUDS}
-    float fore = 1.0 - skinOver(p.z, -0.038);
-    float knob = skinOver(p.y, 0.07);
-    a = 1.0 - knob;
-    c = a * max(fore * (1.0 - skinOver(p.z, -0.149)), (1.0 - fore) * (1.0 - skinOver(p.y, -0.097)));
-    float bands = max(fore * skinIn(p.z, -0.149, -0.142), (1.0 - fore) * max(skinIn(p.y, -0.097, -0.091), skinIn(p.y, -0.004, 0.012)));
-    b = max(a * max(figure * (1.0 - c), bands), knob);
-  `),
-  blued: lacquer("uzi-steel", /* glsl */`
-    ${CLOUDS}
-    // The magazine below the grip is lacquered, with an ivory foot; the barrel nut is gilt.
-    float magazine = 1.0 - skinOver(p.y, -0.1);
-    a = magazine;
-    c = magazine * (1.0 - skinOver(p.y, -0.226));
-    b = max(magazine * max(figure * (1.0 - c), skinIn(p.y, -0.226, -0.219)), skinIn(p.z, -0.195, -0.158) * skinOver(p.y, 0.02));
-  `),
+// Phosphate, warm brass and diagonal safety enamel on the folded receiver.
+const hazard=finishSet({color:0x363938,roughness:.46,metalness:.7},{color:0xe9a835,roughness:.39,metalness:.23},{color:0xc3a36a,roughness:.28,metalness:.85});
+export const UZI_SKINS:Record<string,Skin>={
+ parkerized:hazard("uzi-stripe",`
+   a=.87;
+   float cut=p.z+.68*p.y;
+   b=skinIn(cut,-.099,-.003)*skinIn(fract(cut*32.),.13,.72);
+   c=max(skinIn(p.z,.097,.101),skinIn(p.z,.111,.113));
+ `),
+ polymer:hazard("uzi-furniture",`
+   b=max(skinIn(p.z,-.155,-.139),skinIn(p.y,-.107,-.101));
+   c=skinOver(p.y,.085);
+ `),
+ blued:hazard("uzi-mag",`
+   b=skinIn(p.y,-.221,-.205);
+   c=skinIn(p.z,-.19,-.186);
+ `),
+};
+// Layered steel follows the flats of the slide. Pearl stays confined to the grips.
+const damask=finishSet({color:0x531d32,roughness:.23,metalness:.53},{color:0xe5ac61,roughness:.24,metalness:.87},{color:0xf0d6b3,roughness:.3,metalness:.16});
+export const DEAGLE_SKINS: Record<string,Skin>={
+ anodized:damask("deagle-fold",`
+   float fold=skinFlow(p*2.7)+p.y*7.+.085*sin(p.z*170.);
+   a=1.;
+   coatA*=.8+.54*sin(fold*29.);
+   b=max(.68*skinLines(fold,6.,.074),max(skinIn(p.z,-.078,-.073),skinIn(p.z,.035,.038)));
+ `),
+ parkerized:damask("deagle-frame",`
+   a=.4;b=skinIn(p.z,-.205,-.199);
+ `),
+ polymer:damask("deagle-inlay",`
+   b=max(skinIn(p.y,-.014,-.011),skinIn(p.y,-.083,-.08));
+   c=1.-b;
+   coatC*=.8+.35*wearNoise(vec3(p.z*49.,p.y*253.,3.));
+ `),
 };
 
-/**
- * Desert Eagle (bore at y 0.043): the serpent runs the slide and the fixed barrel, tail at the
- * hammer and head at the muzzle; the frame is lacquer and cloud, the grips ivory, and every small
- * part — sights, trigger, hammer, safety, crown, the foot of the magazine — is gilt.
- */
-export const DEAGLE_SKINS: Record<string, Skin> = {
-  anodized: lacquer("deagle-slide", /* glsl */`
-    ${serpent(0.04, -0.214, "0.0335", [0.0045, 0.008], [0.0022, 0.006], 62)}
-    a = 1.0;
-    // Gilt closes the muzzle, the front of the slide where it meets the barrel, and the slide's heel.
-    float bands = max(max(1.0 - skinOver(p.z, -0.2185), skinIn(p.z, -0.0715, -0.0665)), skinIn(p.z, 0.0365, 0.0405));
-    b = max(figure, bands);
-  `),
-  parkerized: lacquer("deagle-frame", /* glsl */`
-    ${CLOUDS}
-    a = 1.0;
-    b = max(figure, 1.0 - skinOver(p.z, -0.2005));
-  `),
-  polymer: lacquer("deagle-grips", /* glsl */`
-    // Ivory panels with the grain running down them, closed top and bottom with a gilt line.
-    b = max(skinIn(p.y, -0.0145, -0.0115), skinIn(p.y, -0.0825, -0.0795));
-    c = 1.0 - b;
-    coatC *= 0.92 + 0.12 * wearNoise(vec3(p.z * 46.0, p.y * 260.0, 3.0));
-  `),
-  blued: GILDED,
-};
-
-// ---- The bolt-action itself: the same scheme over its own baked surfaces ------
-
+const WALNUT:Coat={color:0x894627,roughness:.39,metalness:.03};
+const BRONZE:Coat={color:0xd19c56,roughness:.28,metalness:.88};
+const GRAPHITE:Coat={color:0x272d33,roughness:.42,metalness:.66};
 
 /** Bolt-action rifle, by the model's material names. Its baked maps say which texels are timber. */
 export const RIFLE_SKINS: Record<string, Skin> = {
   bolt_action_rifle_7_62: {
-    key: "rifle-lacquer",
-    coats: [LACQUER, GILT, IVORY],
+    key: "rifle-walnut",
+    coats: [WALNUT, BRONZE, GRAPHITE],
     paint: /* glsl */`
       float timber = 1.0 - smoothstep(0.3, 0.6, metalnessFactor);
-      // Lacquer over the stock, with a breath of the grain left in it.
-      float figure = dot(diffuseColor.rgb, vec3(0.4, 0.5, 0.1));
-      coatA *= 0.62 + figure * 1.5;
-      a = timber;
-      // A scaled serpent winds the length of the stock, thickening toward the butt...
-      float along = clamp((p.z + 0.88) / 1.16, 0.0, 1.0);
-      float mid = mix(mix(0.047, 0.008, smoothstep(-0.3, -0.1, p.z)), -0.03, smoothstep(0.05, 0.29, p.z));
-      float sway = mix(0.011, 0.03, smoothstep(0.0, 0.25, p.z));
-      float body = p.y - (mid + sway * sin(p.z * 46.0 + 0.6));
-      float girth = mix(0.0035, 0.0125, smoothstep(0.05, 0.9, along)) * (1.0 - smoothstep(0.93, 1.0, along));
-      float serpent = 1.0 - skinOver(abs(body), girth);
-      float scales = skinScales(vec2(p.z * 210.0, body * 150.0));
-      // ...with a crest of fins along its back, among scrolls of cloud.
-      float crest = skinIn(body, girth, girth + 0.0045) * step(0.35, fract(p.z * 95.0));
-      float flow = skinFlow(p * 1.3 + 4.0);
-      float cloud = skinLines(flow, 7.0, 0.075) * (1.0 - skinIn(abs(body), 0.0, girth + 0.006));
-      b = timber * max(max(serpent, crest), cloud);
-      coatB *= mix(1.0, 0.5 + 0.6 * scales, serpent);
-      // Ivory at the butt and the fore-end cap, each closed with a gilt band.
-      c = timber * max(skinOver(p.z, 0.262), 1.0 - skinOver(p.z, -0.84));
-      b = max(b * (1.0 - c), timber * max(skinIn(p.z, 0.254, 0.262), skinIn(p.z, -0.84, -0.833)));
+      float stockGrain=wearFbm(vec3(p.x*97.,p.y*204.,p.z*8.));
+      coatA*=.49+stockGrain*.48+dot(diffuseColor.rgb,vec3(.8,1.1,.3));
+      a=timber*.86;
+      b=timber*max(skinIn(p.z,-.648,-.643),skinIn(p.z,-.661,-.658));
+      c=timber*max(skinOver(p.z,.268),1.-skinOver(p.z,-.84));
       // Steel is blacked, with gilt furniture: crown and foresight, bolt handle, guard and butt plate.
       float metal = 1.0 - timber;
       diffuseColor.rgb *= mix(1.0, 0.42, metal);
@@ -318,9 +265,9 @@ export const RIFLE_SKINS: Record<string, Skin> = {
   },
   bolt_action_rifle_7_62_accesories: {
     key: "rifle-scope",
-    coats: [LACQUER, GILT, IVORY],
+    coats: [GRAPHITE, BRONZE, {color:0x48515b,roughness:.34,metalness:.73}],
     paint: /* glsl */`
-      // The scope: a lacquered tube, ivory toward each end, gilt rings and mount.
+      // The scope: a graphite tube, steel collars, bronze rings and mount.
       float tube = skinOver(p.y, 0.089);
       a = tube;
       c = tube * max(skinIn(p.z, -0.176, -0.162), skinIn(p.z, -0.104, -0.092));

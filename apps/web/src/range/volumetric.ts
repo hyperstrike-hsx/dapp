@@ -8,17 +8,17 @@ import { FullScreenQuad, Pass } from "three/addons/postprocessing/Pass.js";
 // at every step, asks the sun's own shadow map whether that point is lit. The
 // result is true light shafts that are occluded by trusses, ducts and props.
 // Local emitters (furnace, lamps) add an analytic in-scatter glow that needs no
-// marching. Marching runs at half resolution with an ordered dither that the
+// marching. Marching runs at reduced resolution with an ordered dither that the
 // depth-aware upsample removes.
 
 const MAX_GLOWS = 4;
 
 const MARCH_SHADER = {
-  vertexShader: /* glsl */`
+  vertexShader: /* glsl */ `
     varying vec2 vUv;
     void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
   `,
-  fragmentShader: /* glsl */`
+  fragmentShader: /* glsl */ `
     #define STEPS 18
     #define MAX_GLOWS ${MAX_GLOWS}
     uniform sampler2D tDepth;
@@ -31,6 +31,7 @@ const MARCH_SHADER = {
     uniform vec3 sunColor;
     uniform vec3 hazeColor;
     uniform float density;
+    uniform float skylightPitch;
     uniform float hazeTop;
     uniform float hazeFade;
     uniform float time;
@@ -44,6 +45,13 @@ const MARCH_SHADER = {
       float pattern[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
       return (pattern[index] + 0.5) / 16.0;
     }
+    #ifdef DENSITY_VOLUME
+    uniform highp sampler3D densityVolume;
+    float noise(vec3 p) {
+      vec3 f = fract(p);
+      return texture(densityVolume,(floor(p) + f*f*(3.-2.*f) + .5)/32.).r;
+    }
+    #else
     float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
     float noise(vec3 p) {
       vec3 i = floor(p), f = fract(p);
@@ -53,6 +61,7 @@ const MARCH_SHADER = {
         mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y),
         f.z);
     }
+    #endif
 
     void main() {
       float depth = texture2D(tDepth, vUv).x;
@@ -81,6 +90,13 @@ const MARCH_SHADER = {
         if (coordinate.x > 0.0 && coordinate.x < 1.0 && coordinate.y > 0.0 && coordinate.y < 1.0 && coordinate.z < 1.0) {
           lit = texture(tShadow, vec3(coordinate.xy, coordinate.z - 0.0006));
         }
+        // Project each sample back to the roof. Dusty mullion edges transmit
+        // less light than the clear middle of each pane.
+        if (skylightPitch > 0.) {
+          float x = p.x + (hazeTop-p.y)*sunDirection.x/min(-.01,sunDirection.y);
+          float openPane = smoothstep(.085,.29,abs(fract(x/skylightPitch+.5)-.5));
+          lit *= mix(.13,1.74,smoothstep(-1.25,2.,x)) * (.12+1.18*openPane);
+        }
         float swirl = 0.55 + 0.9 * noise(p * 0.55 + drift);
         // The haze belongs to the venue: nothing scatters above its ceiling.
         float local = density * swirl * (1.0 + 0.5 * smoothstep(2.4, 0.0, p.y)) * (1.0 - smoothstep(hazeTop - hazeFade, hazeTop, p.y));
@@ -103,7 +119,7 @@ const MARCH_SHADER = {
 
 const COMPOSITE_SHADER = {
   vertexShader: MARCH_SHADER.vertexShader,
-  fragmentShader: /* glsl */`
+  fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
     uniform sampler2D tVolume;
     uniform sampler2D tDepth;
@@ -135,6 +151,10 @@ export type Glow = { position: THREE.Vector3; color: THREE.Color };
 
 export class VolumetricPass extends Pass {
   readonly glows: Glow[] = [];
+  /** Fraction of display resolution along each axis for the low-frequency haze. */
+  resolutionScale = 0.5;
+  sunScatter = 1;
+  skylightPitch = 0;
   density = 0.015;
   /** World height above which the air is clear, and how gradually it clears. */
   ceiling = 6.3;
@@ -149,6 +169,22 @@ export class VolumetricPass extends Pass {
   private readonly composite: THREE.ShaderMaterial;
   private readonly quad = new FullScreenQuad();
   private elapsed = 0;
+  private densityVolume?: THREE.Data3DTexture;
+  /** Cache the 8 hash evaluations per march step in a 32 KiB wrapping volume. */
+  useDensityVolume() {
+    if (this.densityVolume) return;
+    let seed = 412;
+    const values = Uint8Array.from({ length: 32 ** 3 }, () => (seed = (seed * 16807) % 2147483647) & 255);
+    const volume = new THREE.Data3DTexture(values, 32, 32, 32);
+    volume.format = THREE.RedFormat;
+    volume.wrapS = volume.wrapT = volume.wrapR = THREE.RepeatWrapping;
+    volume.minFilter = volume.magFilter = THREE.LinearFilter;
+    volume.needsUpdate = true;
+    this.densityVolume = volume;
+    this.march.defines.DENSITY_VOLUME = 1;
+    this.march.uniforms.densityVolume = { value: volume };
+    this.march.needsUpdate = true;
+  }
 
   constructor(camera: THREE.PerspectiveCamera, sun: THREE.DirectionalLight, depth: THREE.Texture, haze: THREE.Color) {
     super();
@@ -172,6 +208,7 @@ export class VolumetricPass extends Pass {
         sunColor: { value: new THREE.Color() },
         hazeColor: { value: haze },
         density: { value: this.density },
+        skylightPitch: { value: 0 },
         hazeTop: { value: this.ceiling },
         hazeFade: { value: this.ceilingFade },
         time: { value: 0 },
@@ -195,12 +232,18 @@ export class VolumetricPass extends Pass {
   }
 
   setSize(width: number, height: number) {
-    const w = Math.max(2, Math.floor(width / 2)), h = Math.max(2, Math.floor(height / 2));
+    const w = Math.max(2, Math.floor(width * this.resolutionScale)),
+      h = Math.max(2, Math.floor(height * this.resolutionScale));
     this.target.setSize(w, h);
     this.composite.uniforms.texel.value.set(1 / w, 1 / h);
   }
 
-  render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget, deltaTime: number) {
+  render(
+    renderer: THREE.WebGLRenderer,
+    writeBuffer: THREE.WebGLRenderTarget,
+    readBuffer: THREE.WebGLRenderTarget,
+    deltaTime: number,
+  ) {
     const shadow = this.sun.shadow.map?.depthTexture ?? null;
     const u = this.march.uniforms;
     this.elapsed += deltaTime;
@@ -210,15 +253,18 @@ export class VolumetricPass extends Pass {
     u.cameraWorld.value.copy(this.camera.matrixWorld);
     u.eye.value.setFromMatrixPosition(this.camera.matrixWorld);
     u.sunDirection.value.copy(this.sun.target.position).sub(this.sun.position).normalize();
-    u.sunColor.value.copy(this.sun.color).multiplyScalar(shadow ? this.sun.intensity : 0);
+    u.sunColor.value.copy(this.sun.color).multiplyScalar(shadow ? this.sun.intensity * this.sunScatter : 0);
     u.density.value = this.density;
+    u.skylightPitch.value = this.skylightPitch;
     u.hazeTop.value = this.ceiling;
     u.hazeFade.value = this.ceilingFade;
     u.time.value = this.elapsed;
     for (let i = 0; i < MAX_GLOWS; i += 1) {
       const glow = this.glows[i];
-      if (glow) { u.glowPosition.value[i].copy(glow.position); u.glowColor.value[i].copy(glow.color); }
-      else u.glowColor.value[i].setScalar(0);
+      if (glow) {
+        u.glowPosition.value[i].copy(glow.position);
+        u.glowColor.value[i].copy(glow.color);
+      } else u.glowColor.value[i].setScalar(0);
     }
     this.quad.material = this.march;
     renderer.setRenderTarget(this.target);
@@ -232,6 +278,7 @@ export class VolumetricPass extends Pass {
 
   dispose() {
     this.target.dispose();
+    this.densityVolume?.dispose();
     this.march.dispose();
     this.composite.dispose();
     this.quad.dispose();

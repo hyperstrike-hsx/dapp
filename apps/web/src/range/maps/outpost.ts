@@ -962,8 +962,7 @@ function weathered<T extends THREE.MeshStandardMaterial>(material: T, key: strin
   return material;
 }
 
-export function buildOutpost(options: RangeOptions): RangeEnvironment {
-  const kit = createKit(options);
+export function buildOutpost(options: RangeOptions, kit = createKit(options)): RangeEnvironment {
   const props = createProps(kit);
   // One wind for the whole place, hard and gusty: the trees, the cloth, the smoke, the snow in the air and on the
   // ground, and the gusts that are heard all read this field, so a front is seen to cross the yard.

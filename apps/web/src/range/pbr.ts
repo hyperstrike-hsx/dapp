@@ -137,24 +137,49 @@ class Surface {
         orm[o + 3] = 255;
       }
     }
-    const texture = (full: Uint8Array, srgb: boolean) => {
-      const { data, width, height } = shrinkRgba(full, n, n);
-      const result = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.UnsignedByteType);
-      result.wrapS = result.wrapT = THREE.RepeatWrapping;
-      result.magFilter = THREE.LinearFilter;
-      result.minFilter = THREE.LinearMipmapLinearFilter;
-      result.generateMipmaps = true;
-      result.anisotropy = anisotropy;
-      if (srgb) result.colorSpace = THREE.SRGBColorSpace;
-      result.needsUpdate = true;
-      return drawnOnce(result);
-    };
+    const texture = (full: Uint8Array<ArrayBuffer>, srgb: boolean) => surfaceTexture(anisotropy, srgb, full, n);
     return { map: texture(albedo, true), normalMap: texture(normal, false), ormMap: texture(orm, false) };
   }
 }
 
+function surfaceTexture(anisotropy: number, srgb: boolean, full = new Uint8Array(4), n = 1) {
+  const { data, width, height } = shrinkRgba(full, n, n);
+  const result = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.UnsignedByteType);
+  result.wrapS = result.wrapT = THREE.RepeatWrapping;
+  result.magFilter = THREE.LinearFilter;
+  result.minFilter = THREE.LinearMipmapLinearFilter;
+  result.generateMipmaps = true;
+  result.anisotropy = anisotropy;
+  if (srgb) result.colorSpace = THREE.SRGBColorSpace;
+  result.needsUpdate = true;
+  return drawnOnce(result);
+}
+
+type PaintArgs = [number, ...(number | RGB | undefined)[]];
+export type PaintJob = { name: keyof typeof recipes; args: PaintArgs };
+type Submit = (job: PaintJob, target: PbrSet) => void;
+let submit: Submit | undefined;
+
+/** Collect only the synchronous construction of this world. Retiled clones share the
+ * source of each placeholder, so the finished image reaches every material at once. */
+export function collectSurfaces<T>(queue: Submit, build: () => T) {
+  const previous = submit;
+  submit = queue;
+  try { return build(); }
+  finally { submit = previous; }
+}
+
+function recipe<A extends PaintArgs>(name: PaintJob["name"], paint: (...args: A) => PbrSet) {
+  return (...args: A) => {
+    if (!submit) return paint(...args);
+    const target = { map: surfaceTexture(args[0], true), normalMap: surfaceTexture(args[0], false), ormMap: surfaceTexture(args[0], false) };
+    submit({ name, args }, target);
+    return target;
+  };
+}
+
 /** Factory-painted steel plate: panel seams, rivets, chipped edges, rust and grime runs. */
-export function paintedSteel(anisotropy: number, paint: RGB, seed = 11, wear = 0.5, n = 1024): PbrSet {
+function makePaintedSteel(anisotropy: number, paint: RGB, seed = 11, wear = 0.5, n = 1024): PbrSet {
   const s = new Surface(n, paint, 0.52, 0);
   const tone = fbm(n, 3, 3, 4, seed), peel = fbm(n, 96, 96, 2, seed + 1), chips = fbm(n, 28, 28, 4, seed + 2, 0.55);
   const streak = fbm(n, 64, 2, 3, seed + 3), grime = fbm(n, 5, 5, 4, seed + 4);
@@ -211,7 +236,7 @@ export function paintedSteel(anisotropy: number, paint: RGB, seed = 11, wear = 0
 }
 
 /** Bare machined or blued steel with fine directional scratching. */
-export function steel(anisotropy: number, color: RGB, roughness = 0.4, seed = 23, n = 512): PbrSet {
+function makeSteel(anisotropy: number, color: RGB, roughness = 0.4, seed = 23, n = 512): PbrSet {
   const s = new Surface(n, color, roughness, 1);
   const tone = fbm(n, 4, 4, 4, seed), grain = fbm(n, 128, 128, 2, seed + 1), smear = fbm(n, 3, 24, 3, seed + 2);
   const next = random(seed + 3);
@@ -234,7 +259,7 @@ export function steel(anisotropy: number, color: RGB, roughness = 0.4, seed = 23
 }
 
 /** Linear brushed metal for ducting and rails. */
-export function brushedMetal(anisotropy: number, color: RGB, seed = 31, n = 512): PbrSet {
+function makeBrushedMetal(anisotropy: number, color: RGB, seed = 31, n = 512): PbrSet {
   const s = new Surface(n, color, 0.34, 1);
   const lines = fbm(n, 2, 256, 2, seed), tone = fbm(n, 4, 4, 3, seed + 1), spots = fbm(n, 22, 22, 3, seed + 2);
   for (let i = 0; i < n * n; i += 1) {
@@ -248,7 +273,7 @@ export function brushedMetal(anisotropy: number, color: RGB, seed = 31, n = 512)
 }
 
 /** Corrugated galvanised roof deck (ribs run along V). */
-export function roofDeck(anisotropy: number, seed = 41, n = 1024): PbrSet {
+function makeRoofDeck(anisotropy: number, seed = 41, n = 1024): PbrSet {
   const s = new Surface(n, [0.3, 0.33, 0.34], 0.5, 1);
   const tone = fbm(n, 6, 6, 4, seed), spangle = fbm(n, 90, 90, 2, seed + 1), streak = fbm(n, 48, 2, 3, seed + 2);
   const ribs = 8, period = n / ribs;
@@ -271,7 +296,7 @@ export function roofDeck(anisotropy: number, seed = 41, n = 1024): PbrSet {
 }
 
 /** Timber. `planks` > 0 lays boards along V with dark gaps; 0 gives one continuous stock blank. */
-export function timber(anisotropy: number, dark: RGB, light: RGB, planks: number, seed = 53, n = 512): PbrSet {
+function makeTimber(anisotropy: number, dark: RGB, light: RGB, planks: number, seed = 53, n = 512): PbrSet {
   const s = new Surface(n, light, 0.62, 0);
   const warp = fbm(n, 3, 2, 4, seed), fine = fbm(n, 160, 6, 2, seed + 1), tone = fbm(n, 4, 4, 3, seed + 2), pores = fbm(n, 200, 24, 2, seed + 3);
   const next = random(seed + 4);
@@ -315,7 +340,7 @@ export function timber(anisotropy: number, dark: RGB, light: RGB, planks: number
 }
 
 /** Moulded polymer / rubber: tight stipple, no metal. */
-export function polymer(anisotropy: number, color: RGB, seed = 67, n = 256): PbrSet {
+function makePolymer(anisotropy: number, color: RGB, seed = 67, n = 256): PbrSet {
   const s = new Surface(n, color, 0.62, 0);
   const stipple = fbm(n, 128, 128, 1, seed), tone = fbm(n, 5, 5, 3, seed + 1);
   for (let i = 0; i < n * n; i += 1) {
@@ -356,4 +381,28 @@ export function tile(set: PbrSet, x: number, y: number) {
 export function retile(set: PbrSet, x: number, y: number): PbrSet {
   const copy = (texture: THREE.DataTexture) => { const next = texture.clone(); next.needsUpdate = true; return next; };
   return tile({ map: copy(set.map), normalMap: copy(set.normalMap), ormMap: copy(set.ormMap) }, x, y);
+}
+
+const recipes = {
+  paintedSteel: makePaintedSteel,
+  steel: makeSteel,
+  brushedMetal: makeBrushedMetal,
+  roofDeck: makeRoofDeck,
+  timber: makeTimber,
+  polymer: makePolymer,
+};
+export const paintedSteel = recipe("paintedSteel", recipes.paintedSteel);
+export const steel = recipe("steel", recipes.steel);
+export const brushedMetal = recipe("brushedMetal", recipes.brushedMetal);
+export const roofDeck = recipe("roofDeck", recipes.roofDeck);
+export const timber = recipe("timber", recipes.timber);
+export const polymer = recipe("polymer", recipes.polymer);
+
+export function paintSurface({ name, args }: PaintJob, limit: number) {
+  const result = (recipes[name] as (...args: PaintArgs) => PbrSet)(...args);
+  const image = (texture: THREE.DataTexture) => {
+    const { data, width, height } = texture.image;
+    return shrinkRgba(data as Uint8Array, width, height, limit);
+  };
+  return { map: image(result.map), normalMap: image(result.normalMap), ormMap: image(result.ormMap) };
 }

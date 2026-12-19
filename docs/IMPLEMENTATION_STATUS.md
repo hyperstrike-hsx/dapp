@@ -1,8 +1,12 @@
 # Implementation and release status
 
 **Launch candidate. Not deployed to mainnet, not externally audited.** The
-indexes run on real prices from five marketplaces
-([methodology](INDEX_METHODOLOGY.md)). The contracts, deployment script, oracle
+indexes run on real prices from seven directly read marketplaces, optionally
+joined by seven relayed ones
+([methodology](INDEX_METHODOLOGY.md)). Index values reach the chain as the median of reporter hosts through a
+Chainlink CRE workflow ([CRE_ORACLE.md](CRE_ORACLE.md)), and the HSX reference
+price that STRIKE minting checks comes from the same workflow; it is written
+and typechecked but has not been simulated or deployed to a DON. The contracts, deployment script, oracle
 daemon and settlement keeper pass a full lifecycle on a fork of HyperEVM mainnet
 with real USDC, real HSX and the real HSX/WHYPE pool. The remaining steps need
 keys, a multisig and decisions only the operator can supply; they are listed in
@@ -18,7 +22,7 @@ as a launch risk, or deferred.
 |---|---|---|
 | 1–4, 16–19, 53 | Index-only domains, 5 keccak IDs, LEVEL/MOVE, canonical calendar, grid, uniqueness, monorepo packages | Approve grid clarification in INDEX_NATIVE_SPEC |
 | 5–7, 12 | Weight validation, sleeve/equal weighting, source/history/uptime eligibility gates, versioned normalized eligibility score, family/finish caps, continuity function, 7-day announcement, stored inclusion scores | Approved constituents and empirical metric calibration, exclusion decisions, automated quarterly rebalance and empirical continuity acceptance |
-| 8–11, 14 | Normalized HTTPS adapter, raw-before-normalization store, HRP/outlier/40% cap, missing-weight handling, harmonic confidence, 60s calculation / 5m candidate, isolated replay signer, quorum-verifying publisher CLI, EIP-712 quorum contract | Licensed provider-specific bindings and executable feeds; independent signer hosts and scheduled broadcaster service; calibrated cross-sectional/version confidence penalties; production uptime |
+| 8–11, 14 | Normalized HTTPS adapter, raw-before-normalization store, HRP/outlier/40% cap, missing-weight handling, harmonic confidence, 60s calculation / 5m candidate, reporter hosts, Chainlink CRE workflow (reporter median, then DON median) and on-chain CRE receivers | Licensed provider-specific bindings and executable feeds; independent reporter hosts and a DON-simulated workflow; calibrated cross-sectional/version confidence penalties; production uptime |
 | 13, 43–44 | Append-only SQLite audit/replay/observations; canonical/backfilled schema separation; replay CLI; source commitments | 30-day reconstruction, PostgreSQL/object-store deployment, independent restore/audit, signed backfill publication procedure |
 | 15, 31–32 | Primary/fallback TWAP, lock, proposals, bond/challenge/adjudication/finalize, INVALID, pause-safe claims | Independent review of challenge liveness/griefing and operational resolution drills |
 | 20 | Canonical opportunity slots, existing-key filtering, fees/liquidity metadata, strict creation validation | Relevance scoring against real history/volume; opportunity consumption analytics |
@@ -27,7 +31,7 @@ as a launch risk, or deferred.
 | 33–35 | Native-only execution, immutable markets, access roles, default-admin delay, no active HIP-4 dependency | Routing is consolidated (no separate RailRouter/NativeRailAdapter/TradeRouter). Internal claims, not external OutcomeToken1155. No future HIP-4 adapter implemented |
 | 37–41 | Six-section UI; paper buy/sell + persistent portfolio; canonical observation/history/composition reads; native create/quote/trade/redeem; STRIKE quote/mint; creator fee/pool claims; legacy archive; range order staging | Live-config wallet end-to-end acceptance; depth/orderbook UI not applicable to this AMM prototype; contribution visualization, rankings, full opportunity UI and historical return analytics incomplete |
 | 42 | Index/latest/history/composition/contributions, oracle status, opportunities, market detail/trades/resolution, prepare/quote, STRIKE quote and token stats | Production pagination/auth/rate limiting/load tests, complete API schema generation |
-| 45–46, 49–51 | Metrics and alert definitions, incident runbook, chain-event read model/checkpoint reorg halt, collateral reconciliation, fail-closed deployment preflight, incrementally recorded deployment manifest, CI | Hosted monitoring, device/load/failover tests, multi-provider RPC, production services/secrets, signer key ceremony, public incident pages and external review |
+| 45–46, 49–51 | Metrics and alert definitions, incident runbook, chain-event read model/checkpoint reorg halt, collateral reconciliation, fail-closed deployment preflight, incrementally recorded deployment manifest, CI | Hosted monitoring, device/load/failover tests, multi-provider RPC, production services/secrets, CRE workflow-owner key custody, public incident pages and external review |
 | 48, 54–56 | Unit/golden/property-style tests, API failure tests, contract integration/fuzz coverage, strict TypeScript and production build | Thirty-day evidence, independent audits, real-user pilot and all original release gates are **not yet satisfied** |
 
 ## Implemented visual changes
@@ -62,8 +66,8 @@ evidence, **not an audit**.
 ## Live launch blockers
 
 See [LAUNCH.md](LAUNCH.md). In short: a Safe and a treasury on HyperEVM, three
-signer keys on three hosts, funded deployer and publisher keys, the explicit
-collateral choice, and a signed-off review report for the commit being
+reporter hosts, the CRE workflow owner, funded deployer and keeper keys, the
+explicit collateral choice, and a signed-off review report for the commit being
 deployed. `pnpm production:check` fails until those are supplied and
 `pnpm native:deploy` sends nothing without `--broadcast`. The script records
 each deployment progressively but does not resume a partial deployment; inspect

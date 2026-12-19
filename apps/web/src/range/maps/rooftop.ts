@@ -1,3 +1,4 @@
+import { expressway } from "./traffic";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { paintedSteel, pbrMaterial } from "../pbr";
@@ -401,11 +402,24 @@ const CITY_FRAGMENT = /* glsl */`
       vec2 w = vWorld.xz;
       vec2 sx = abs(mod(w + vec2(17.0, 31.0), 86.0) - 43.0);
       float road = max(smoothstep(31.0, 33.5, sx.x), smoothstep(31.0, 33.5, sx.y));
-      vec2 cellId = floor(w / 6.0);
-      float flow = step(0.72, h21(vec2(floor((w.x + w.y) / 9.0 - time * 1.3), cellId.x - cellId.y)));
-      vec3 lot = vec3(0.016, 0.014, 0.018) + vec3(1.0, 0.72, 0.42) * 0.9 * step(0.975, h21(cellId));
-      vec3 lane = vec3(0.34, 0.19, 0.075) + vec3(1.0, 0.85, 0.7) * 1.4 * flow;
-      col = mix(lot, lane, road) * cityGain;
+      // Far below the viaduct, track lights along the street grid. A
+      // threshold on whole city cells used to flash six-metre white tiles.
+      float across = 43.0 - max(sx.x, sx.y);
+      float along = sx.x > sx.y ? w.y : w.x;
+      float away = sx.x > sx.y ? mod(w.x+17.,86.) : mod(w.y+31.,86.);
+      float lane = floor(across/3.3);
+      float travel = along + sign(away-43.) * time * (10. + lane*2.);
+      float stride = travel/22. + lane*.37;
+      float occupied = step(.36,h21(vec2(floor(stride),lane)));
+      float dx = mod(across,3.3)-1.65;
+      float dz = (fract(stride)-.5)*22.;
+      float moving = occupied * exp(-.72*dx*dx-.084*dz*dz);
+      float pole = mod(along,27.)-13.5;
+      float light = exp(-.029*pole*pole-.07*(across-7.)*(across-7.));
+      vec3 street = vec3(.083,.052,.045)+vec3(.44,.24,.085)*light;
+      street += mix(vec3(1.,.79,.52),vec3(.86,.053,.015),step(43.,away))*moving;
+      vec3 lot = vec3(.025,.022,.032)*(.6+.75*vnoise(w*.14));
+      col = mix(lot, street, road) * cityGain;
     } else {
       // Walls.
       float big = vnoise(vUv * 0.11 + seed * 3.7);
@@ -816,8 +830,7 @@ function createCity(sheets: Array<{ map: THREE.Texture; normalMap: THREE.Texture
 
 const SKY_INTENSITY = 1.1;
 
-export function buildRooftop(options: RangeOptions): RangeEnvironment {
-  const kit = createKit(options);
+export function buildRooftop(options: RangeOptions, kit = createKit(options)): RangeEnvironment {
   const { scene, high, anisotropy, keep, track, photoSet } = kit;
   const metals = kit.metals();
   const props = createProps(kit);
@@ -2537,59 +2550,7 @@ export function buildRooftop(options: RangeOptions): RangeEnvironment {
   scene.add(horizon);
   kit.mirrorHidden.push(horizon);
 
-  // Traffic: cars as lit boxes carried along the lanes, and the light they throw on the wet road.
-  {
-    const count = high ? 104 : 60, loop = 720;
-    const parts: THREE.BufferGeometry[] = [];
-    const piece = (w: number, h: number, d: number, x: number, y: number, z: number, colour: V3, roofColour: V3 = colour) => {
-      const g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
-      g.translate(x, y, z);
-      const colours = new Float32Array(g.attributes.position.count * 3), normal = g.attributes.normal;
-      for (let i = 0; i < normal.count; i += 1) colours.set(normal.getY(i) > 0.5 ? roofColour : colour, i * 3);
-      g.setAttribute("color", new THREE.BufferAttribute(colours, 3));
-      parts.push(g);
-    };
-    // Facing +z: body, cabin, head lamps, tail lamps.
-    piece(1.8, 0.62, 4.4, 0, 0.56, 0, [0.03, 0.032, 0.04], [0.09, 0.08, 0.12]);
-    piece(1.6, 0.5, 2.3, 0, 1.1, -0.25, [0.012, 0.014, 0.02], [0.08, 0.07, 0.11]);
-    for (const side of [-0.62, 0.62]) { piece(0.34, 0.16, 0.06, side, 0.68, 2.21, [11, 10, 8]); piece(0.36, 0.14, 0.06, side, 0.74, -2.21, [7, 0.22, 0.1]); }
-    const carGeometry = track(mergeGeometries(parts));
-    parts.forEach((part) => part.dispose());
-    const cars = new THREE.InstancedMesh(carGeometry, track(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false })), count);
-    // Light on the road: a long warm throw ahead, a short red smear behind.
-    const throwGeometry = track(new THREE.BufferGeometry());
-    throwGeometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1.5, 0.05, 2.2, 1.5, 0.05, 2.2, 2.6, 0.05, 15, -2.6, 0.05, 15, -1.3, 0.05, -2.2, 1.3, 0.05, -2.2, 1.7, 0.05, -6.5, -1.7, 0.05, -6.5]), 3));
-    throwGeometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array([0.5, 0.45, 0.34, 0.5, 0.45, 0.34, 0, 0, 0, 0, 0, 0, 0.42, 0.02, 0.01, 0.42, 0.02, 0.01, 0, 0, 0, 0, 0, 0]), 3));
-    throwGeometry.setIndex([0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7]);
-    const throws = new THREE.InstancedMesh(throwGeometry, track(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })), count);
-    throws.instanceMatrix = cars.instanceMatrix;
-    const lanes = [47.12, 50.38, 53.62, 56.88], pick = rng(515);
-    const fleet = Array.from({ length: count }, (_, i) => {
-      const lane = i % 4, long = pick() < 0.14;
-      return { x: lanes[lane], way: lane < 2 ? 1 : -1, start: (Math.floor(i / 4) + pick() * 0.7) * loop / (count / 4), speed: (lane % 3 === 0 ? 17 : 22) + pick() * 3, scale: [long ? 1.25 : 1, long ? 1.9 : 0.9 + pick() * 0.25, long ? 2.4 : 0.9 + pick() * 0.3] as V3 };
-    });
-    const shade = new THREE.Color();
-    fleet.forEach((_, i) => cars.setColorAt(i, shade.setScalar(0.75 + pick() * 0.5)));
-    for (const mesh of [cars, throws]) {
-      mesh.frustumCulled = false;
-      mesh.castShadow = mesh.receiveShadow = false;
-      scene.add(mesh);
-      kit.mirrorHidden.push(mesh);
-      kit.probeHidden.push(mesh);
-    }
-    const carMatrix = new THREE.Matrix4(), carTurn = new THREE.Quaternion(), carAt = new THREE.Vector3(), carScale = new THREE.Vector3(), about = new THREE.Vector3(0, 1, 0);
-    const half = new THREE.Quaternion().setFromAxisAngle(about, Math.PI), none = new THREE.Quaternion();
-    kit.updates.push((now) => {
-      const seconds = now / 1000;
-      fleet.forEach((car, i) => {
-        const along = ((car.start + seconds * car.speed) % loop) - loop / 2;
-        carAt.set(car.x, roadY, car.way * along);
-        carTurn.copy(car.way > 0 ? none : half);
-        cars.setMatrixAt(i, carMatrix.compose(carAt, carTurn, carScale.set(...car.scale)));
-      });
-      cars.instanceMatrix.needsUpdate = true;
-    });
-  }
+  expressway(kit, roadY, rng(515), options.cue);
 
   // Signs: lit letters cut out of one sheet, standing on the lattices built above. A small line under or over
   // a big one says what the business is.

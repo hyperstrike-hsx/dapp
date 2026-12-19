@@ -106,6 +106,7 @@ export function RangeTouch({ api, weapon }: { api: { current: TouchApi | null };
       <button type="button" className="touch-pause" aria-label="Pause" onPointerDown={tap((controls) => controls.pause())}>
         <i aria-hidden="true" /> PAUSE
       </button>
+      <button type="button" className="touch-light" aria-label="Flashlight" onPointerDown={tap((controls) => controls.flashlight())}>LIGHT</button>
       {weapon && (
         <div className="touch-weapon">
           <button type="button" aria-label="Next weapon" onPointerDown={tap((controls) => controls.nextWeapon())}>

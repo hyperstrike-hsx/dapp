@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { coat } from "./animalCoats";
 import type { Kit, RangeOptions } from "./kit";
 import type { CueName } from "./cues";
 import { WIND_GLSL, applyWind, type Wind } from "./wind";
@@ -764,10 +765,16 @@ vec3 avianAt = position;
     // Wing: beat about the shoulder (the hand trails and folds in on the upstroke), then swept back and draped over the flank as it folds.
     float side = part < 1.5 ? 1.0 : -1.0, fold = poseA.z, shut = smoothstep(0.25, 1.0, fold);
     float lift = mix(poseA.x, poseA.y, smoothstep(0.25, 1.0, w)) * (1.0 - fold);
+    // Distal primaries twist under load and lag behind the elbow on reversal.
+    float hand = smoothstep(.5,1.,w)*(1.-fold);
+    float trail = hand * (poseA.y - poseA.x);
+    lift += .21*trail - .06*hand;
     float flex = clamp((poseA.x - poseA.y) * 0.8, 0.0, 0.45) * w * (1.0 - fold);
     vec3 q = vec3(avianWing.x * mix(1.0, avianRig.z, fold) * (1.0 - flex), avianWing.y, avianWing.z * mix(1.0, 0.9, fold));
+    q = avianTurnX(q,.34*trail);
     q = avianTurnY(avianTurnZ(q, lift), 1.42 * fold);
     vec3 n = vec3(avianPivot.w, sqrt(max(0.0, 1.0 - avianPivot.w * avianPivot.w - avianWing.w * avianWing.w)), avianWing.w);
+    n = avianTurnX(n,.34*trail);
     n = avianTurnY(avianTurnZ(n, lift), 1.42 * fold);
     avianAt = mix(joint + vec3(q.x * side, q.y, q.z), position, shut);
     objectNormal = normalize(mix(vec3(n.x * side, n.y, n.z), normal, shut));
@@ -812,6 +819,7 @@ vec3 avianAt = position;
 `;
 
 const AVIAN_FRAGMENT_PARS = /* glsl */ `
+uniform sampler2D plumageMap;
 varying vec4 vAvian;
 varying vec2 vFeather;
 varying vec2 vAvianLook;
@@ -827,7 +835,8 @@ const AVIAN_FRAGMENT = /* glsl */ `
   float rim = smoothstep(0.12, 0.52, length(f * vec2(0.9, 1.0)) * (0.85 + 0.3 * f.y));
   float shaft = 1.0 - smoothstep(0.0, 0.06, abs(f.x));
   float lace = (rim * vAvianLook.y - shaft * 0.05 + (tone - 0.5) * 0.45 * vAvianLook.y) * vAvian.a;
-  vec3 colour = vAvian.rgb * (1.0 - lace);
+  vec3 pigment = texture2D(plumageMap, vFeather * .25).rgb;
+  vec3 colour = vAvian.rgb * (1.0 - lace) * mix(vec3(1.),pigment*1.28,vAvian.a);
   // Gloss where the plumage has a sheen: dark green that turns to purple with the angle of view.
   float facing = abs(dot(normalize(vViewPosition), normalize(vNormal)));
   vec3 shine = mix(vec3(0.11, 0.05, 0.17), vec3(0.03, 0.19, 0.12), smoothstep(0.35, 0.85, facing + 0.25 * sin(g.y * 1.7)));
@@ -1047,7 +1056,8 @@ function wings(form: Form, shoulder: V3, shape: WingShape, ns: number, nc: numbe
     const chord = shape.chord * (1 - 0.18 * t) * Math.max(taper, 0.03), lead = shape.chord * 0.32 - shape.sweep * shape.chord * 1.7 * t * t;
     for (let j = 0; j <= nc; j += 1) {
       const c = j / nc, [tint, sheen] = colour(t, c);
-      const q: V3 = [t * shape.span, shape.camber * shape.chord * 4 * c * (1 - c) - 0.04 * shape.span * t * t, lead - c * chord];
+      const notch = (i%2===1 ? 0.116 : 0)*THREE.MathUtils.smoothstep(t,0.35,1)*Math.pow(c,4);
+      const q: V3 = [t * shape.span, shape.camber * shape.chord * 4 * c * (1 - c) - 0.04 * shape.span * t * t, lead - (c-notch) * chord];
       form.add(0, 0, 0, { colour: tint, sheen, part: WING, w: t, w2: rest.length / shape.span, pivot: shoulder, aux: q, u: (t * shape.span) / cell, v: (c * shape.chord) / cell });
       // Folded: the span runs back along the flank, the chord wraps up round the body toward the spine.
       const reach = (c * chord) / shape.chord, radius = 1 - rest.taper * Math.pow(t, 2.5), theta = Math.min(1.45, rest.from + rest.lift * t * t + reach * (rest.to - rest.from));
@@ -1092,15 +1102,20 @@ function tailFan(form: Form, root: V3, length: number, angle: number, o: { fork?
 
 /** An eye on each side of the head: a dark pupil proud of a ring of iris. */
 function eyes(form: Form, at: V3, radius: number, iris: Paint, rig: Vertex) {
-  for (const side of [1, -1]) {
+  for (const side of [1,-1]) {
     const from = form.count, indexFrom = form.index.length;
-    form.add(side * (at[0] + radius * 0.55), at[1], at[2], { ...rig, colour: [0.004, 0.004, 0.005], plumage: 0 });
-    for (let j = 0; j < 7; j += 1) {
-      const a = (j / 7) * TAU;
-      form.add(side * (at[0] - radius * 0.2), at[1] + Math.cos(a) * radius, at[2] + Math.sin(a) * radius, { ...rig, colour: iris, plumage: 0 });
+    const rings: [number,number,Paint][] = [[0,.81,paint(0x10111a)],[.48,.68,paint(0x050608)],[.52,.645,iris],[.84,.37,iris],[1.04,-.11,paint(0x382820)]];
+    for (const [r,depth,colour] of rings) for(let j=0;j<16;j++){
+      const a=j*TAU/16;
+      const highlight = j===2 && r===.48;
+      form.add(side * (at[0]+radius*depth),at[1]+Math.cos(a)*radius*r,at[2]+Math.sin(a)*radius*r,
+        {...rig,colour:highlight?[1.56,1.56,1.42]:colour,plumage:0});
     }
-    for (let j = 0; j < 7; j += 1) { if (side > 0) form.tri(from, from + 1 + j, from + 1 + ((j + 1) % 7)); else form.tri(from, from + 1 + ((j + 1) % 7), from + 1 + j); }
-    form.shade(from, indexFrom);
+    for(let i=0;i<rings.length-1;i++) for(let j=0;j<16;j++){
+      const u=from+i*16+j,v=from+i*16+(j+1)%16;
+      if(side>0)form.quad(u,u+16,v+16,v);else form.quad(v,v+16,u+16,u);
+    }
+    form.shade(from,indexFrom);
   }
 }
 
@@ -1129,7 +1144,7 @@ const BIRD_TEMPLATE: Array<[number, number, number, number]> = [
 ];
 
 function buildBird(look: BirdLook, high: boolean) {
-  const form = new Form(), s = look.size, hip = look.leg.length, segs = high ? 12 : 8;
+  const form = new Form(), s = look.size, hip = look.leg.length, segs = high ? 24 : 14;
   const nbz = 0.068 * s, nby = hip + 0.076 * s, ntz = nbz + 0.014 * s * look.neck, nty = nby + 0.036 * s * look.neck;
   const neckBase: V3 = [0, nby, nbz], skull: V3 = [0, nty + 0.002 * s, ntz + 0.004 * s * look.head];
   const rings: Ring[] = BIRD_TEMPLATE.map(([z, y, w, h], i) => {
@@ -1150,7 +1165,7 @@ function buildBird(look: BirdLook, high: boolean) {
   rings.push({ at: beakAt(1), w: 0, h: 0, vertex: () => ({ ...headRig, colour: paint(beak.tip ?? beak.colour) }) });
   tube(form, rings, segs, Math.round(14 * Math.sqrt(look.girth)), 1 / (0.02 * s));
   eyes(form, [0.0178 * s * look.head, nty + 0.007 * s * look.head, ntz + 0.012 * s * look.head], 0.0044 * s * look.head, paint(look.eye), headRig);
-  wings(form, [0.034 * s * look.girth, hip + 0.06 * s, 0.036 * s], look.wing, high ? 8 : 5, 3,
+  wings(form, [0.034 * s * look.girth, hip + 0.06 * s, 0.036 * s], look.wing, high ? 28 : 18, high ? 8 : 5,
     { rx: 0.054 * s * look.girth, ry: 0.053 * s * look.girth, y0: hip + 0.052 * s, y1: hip + 0.021 * s, taper: 0.6, from: -0.45, to: 1.2, lift: 1.15, length: look.fold * look.wing.span, z0: 0.05 * s }, 0.026 * s, look.wingColour);
   tailFan(form, [0, hip + 0.02 * s, -0.086 * s], look.tail.length, look.tail.angle, { fork: look.tail.fork, nf: high ? 6 : 4, cell: 0.03 * s }, look.tailColour);
   // Legs: thin shanks and four toes that lie on the perch.
@@ -1230,7 +1245,7 @@ const BIRD_LOOKS: Record<BirdSpecies, BirdLook> = {
 
 /** A hen or a cock: plumage is left near white so the instance tint is the breed. */
 function buildChicken(cock: boolean, high: boolean) {
-  const form = new Form(), k = cock ? 1.16 : 1, segs = high ? 16 : 10;
+  const form = new Form(), k = cock ? 1.16 : 1, segs = high ? 26 : 16;
   const at = (y: number, z: number): V3 => [0, y * k, z * k];
   const neckBase = at(0.3, 0.128), skull = at(0.392 + (cock ? 0.012 : 0), 0.15);
   const white: Paint = [1, 1, 1], hackle: Paint = cock ? paint(0xa9702a) : [1.12, 1.04, 0.9], saddle: Paint = cock ? paint(0x6a2c14) : white, dark: Paint = cock ? paint(0x0d1512) : [0.62, 0.6, 0.58];
@@ -1287,7 +1302,7 @@ function buildChicken(cock: boolean, high: boolean) {
   // Wings, small and rounded; they only open when she bolts.
   const wingTint = (t: number, c: number): [Paint, number] => cock ? [c > 0.45 && c < 0.7 && t < 0.7 ? paint(0x12303a) : t > 0.55 ? paint(0x7c4c22) : saddle, c > 0.45 && c < 0.7 && t < 0.7 ? 0.5 : 0] : [blend(white, [0.72, 0.7, 0.68], t * c), 0];
   const before = form.count;
-  wings(form, [0.078 * k, 0.292 * k, 0.062 * k], { span: 0.225 * k, chord: 0.15 * k, point: 0.15, sweep: 0.1, camber: 0.1 }, high ? 7 : 5, high ? 4 : 3,
+  wings(form, [0.078 * k, 0.292 * k, 0.062 * k], { span: 0.225 * k, chord: 0.15 * k, point: 0.15, sweep: 0.1, camber: 0.1 }, high ? 24 : 14, high ? 8 : 5,
     { rx: 0.105 * k, ry: 0.098 * k, y0: 0.243 * k, y1: 0.262 * k, taper: 0.18, from: -0.55, to: 0.75, lift: 0.5, length: 0.18 * k, z0: 0.078 * k }, 0.025, wingTint);
   if (cock) for (let i = before; i < form.count; i += 1) form.colour[i * 4 + 3] = 0.25;
   // Tail: a tented fan held high; the cock adds a spray of sickles that arch over and droop.
@@ -1810,8 +1825,10 @@ export function createLife(kit: Kit, options: RangeOptions, config: { seed?: num
   let avianShared: THREE.MeshStandardMaterial | null = null;
   const avianMaterial = () => {
     if (avianShared) return avianShared;
+    const featherMap = own(coat("plumes"));
     const material = own(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.85 }));
     material.onBeforeCompile = (shader) => {
+      shader.uniforms.plumageMap = { value: featherMap };
       shader.vertexShader = shader.vertexShader
         .replace("void main() {", `${AVIAN_PARS}\nvoid main() {`)
         .replace("#include <beginnormal_vertex>", AVIAN_VERTEX)

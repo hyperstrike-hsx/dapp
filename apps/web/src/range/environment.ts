@@ -3,6 +3,9 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { brushedMetal, paintedSteel, pbrMaterial, steel, tile } from "./pbr";
 import { BRAND, FIRE_SHADER, STRIKE_ORANGE, canvasTexture, createKit, hazardTexture, iBeam, jerseyBarrier, projectUv, softBox, softDiscTexture, worldBox, type RangeEnvironment, type RangeOptions, type Transform } from "./kit";
+import { createBreakables } from "./breakables";
+import { foundryWater } from "./puddles";
+import { FOUNDRY_FLOOR } from "./foundryLook";
 import { createLife } from "./life";
 import { createProps, type PropItem, type PropKind } from "./props";
 import { createTrees, type TreeItem } from "./trees";
@@ -96,6 +99,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   const wind = createWind({ heading: -0.95, strength: 0.14, gustiness: 0.5 });
   const life = createLife(kit, options, { wind, seed: 61 });
   const cue = options.cue;
+  const fragile = createBreakables(kit, cue);
   const PI = Math.PI;
   const side2 = [-1, 1];
   const T = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, s?: [number, number, number]): Transform => ({ position: [x, y, z], rotation: [rx, ry, rz], ...(s ? { scale: s } : {}) });
@@ -124,11 +128,11 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   const yellowSet = keep(paintedSteel(anisotropy, [0.5, 0.3, 0.025], 411, 0.55, 512));
 
   // Photographed corrugated sheet pulled toward the room's teal grade.
-  const claddingMaterial = new THREE.MeshStandardMaterial({ ...corrugated, color: new THREE.Color(0.8, 1.22, 1.3), roughness: 0.9, metalness: 0.45, normalScale: new THREE.Vector2(1.4, 1.4), envMapIntensity: 0.9 });
+  const claddingMaterial = new THREE.MeshStandardMaterial({ ...corrugated, color: new THREE.Color(0.93, 1.1, 1.22), roughness: 0.9, metalness: 0.45, normalScale: new THREE.Vector2(1.4, 1.4), envMapIntensity: 0.9 });
   const machineMaterial = pbrMaterial(machinePaint, { envMapIntensity: 1 });
   const structural = pbrMaterial(beamSteel, { envMapIntensity: 0.9 });
   const darkMetal = pbrMaterial(darkSteel, { envMapIntensity: 1.1 });
-  const ductMaterial = pbrMaterial(duct, { envMapIntensity: 1.1 });
+  const ductMaterial = pbrMaterial(duct, { envMapIntensity: 1.32 });
   const deckMaterial = new THREE.MeshStandardMaterial({ ...corrugated, color: new THREE.Color(1.5, 1.72, 1.75), roughness: 0.8, metalness: 0.6, normalScale: new THREE.Vector2(1.8, 1.8), envMapIntensity: 0.8 });
   const plateMaterial = new THREE.MeshStandardMaterial({ ...treadPlate, color: new THREE.Color(0.85, 1.05, 1.1), roughness: 0.85, metalness: 0.65, normalScale: new THREE.Vector2(1.5, 1.5), envMapIntensity: 0.9 });
   const greenPaint = new THREE.MeshStandardMaterial({ ...greenSteel, color: new THREE.Color(0.62, 0.95, 1.25), roughness: 0.8, metalness: 0.3, envMapIntensity: 0.9 });
@@ -139,7 +143,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   const redPaint = new THREE.MeshStandardMaterial({ color: 0x8e1710, roughness: 0.36, metalness: 0.25, envMapIntensity: 1 });
   const conePlastic = new THREE.MeshStandardMaterial({ color: 0xc4521a, roughness: 0.55, metalness: 0, envMapIntensity: 0.7 });
   const darkGlass = new THREE.MeshStandardMaterial({ color: 0x05090a, roughness: 0.08, metalness: 0.2, envMapIntensity: 1.6 });
-  const concrete = new THREE.MeshStandardMaterial({ ...cast, normalScale: new THREE.Vector2(0.9, 0.9), color: 0xa3a69d, roughness: 0.95, metalness: 0, envMapIntensity: 0.5 });
+  const concrete = new THREE.MeshStandardMaterial({ ...cast, normalScale: new THREE.Vector2(0.9, 0.9), color: 0xc0bfb4, roughness: 0.85, metalness: 0, envMapIntensity: 0.5 });
   // Lamp light the shadowless point lights cannot give the lower walls is painted once into a light map:
   // a warm pool round every bulkhead lamp and the wash of the LED guide along the foot of each wall.
   const bayZ = [4, -2, -8, -14, -20, -26];
@@ -155,14 +159,17 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
       c.fillStyle = wash; c.fillRect(0, py(1.5), 2048, py(0.2) - py(1.5));
       for (const z of bayZ) {
         const pool = c.createRadialGradient(0, 0, 0, 0, 0, 1);
-        pool.addColorStop(0, "rgba(255,150,62,0.95)"); pool.addColorStop(0.2, "rgba(255,132,50,0.62)"); pool.addColorStop(0.5, "rgba(214,98,34,0.24)"); pool.addColorStop(1, "rgba(160,70,20,0)");
+        pool.addColorStop(0, "rgba(255,219,146,1)"); pool.addColorStop(0.2, "rgba(255,185,104,0.84)"); pool.addColorStop(0.5, "rgba(214,127,61,0.3)"); pool.addColorStop(1, "rgba(160,70,20,0)");
         c.save(); c.translate(px(z), py(2.95)); c.scale(3.1 * 48.76, 2.3 * 60.95); c.fillStyle = pool; c.beginPath(); c.arc(0, 0, 1, 0, PI * 2); c.fill(); c.restore();
       }
       c.restore();
     });
   }));
   wallLight.channel = 1;
-  const brickMaterial = new THREE.MeshStandardMaterial({ ...brick, normalScale: new THREE.Vector2(1.25, 1.25), color: 0xc9b9aa, roughness: 0.96, metalness: 0, aoMapIntensity: 0.9, envMapIntensity: 0.45, lightMap: wallLight, lightMapIntensity: 4.5 });
+  const brickMaterial = new THREE.MeshStandardMaterial({
+    ...brick, normalScale: new THREE.Vector2(1.38, 1.38), color: new THREE.Color(.45, .81, .93),
+    roughness: 0.93, metalness: 0, aoMapIntensity: 0.94, envMapIntensity: 0.38, lightMap: wallLight, lightMapIntensity: 17,
+  });
   // Furnace finishes: plate that has been hot for years, and a refractory lining lit by its own fire.
   const casingMaterial = new THREE.MeshStandardMaterial({ ...rustySteel, color: new THREE.Color(0.34, 0.3, 0.275), roughness: 0.8, metalness: 0.6, envMapIntensity: 0.8 });
   const fireBrick = new THREE.MeshStandardMaterial({ ...brick, color: new THREE.Color(0.72, 0.58, 0.48), roughness: 1, metalness: 0, envMapIntensity: 0.15, emissive: new THREE.Color(1, 0.3, 0.06), emissiveMap: brick.map, emissiveIntensity: 1.5 });
@@ -170,14 +177,18 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   // ---- Floor ---------------------------------------------------------------
   const floorMaterial = new THREE.MeshStandardMaterial({
     ...slab,
-    normalScale: new THREE.Vector2(1.15, 1.15),
-    color: 0xa9aca6,
+    normalScale: new THREE.Vector2(1.65, 1.65),
+    color: 0xbdb9ad,
     roughness: 0.86,
     metalness: 0,
     aoMapIntensity: 0.85,
     envMapIntensity: 0.4,
   });
+  concrete.userData.impact = floorMaterial.userData.impact = "concrete";
+  brickMaterial.userData.impact = fireBrick.userData.impact = "brick";
+  const water = foundryWater(kit, cue);
   const reflection = kit.floor(floorMaterial, { width: 38, depth: 52, z: -8 }, {
+    surface: FOUNDRY_FLOOR, water, idleReflectionMs: 52,
     lane: new THREE.Color(STRIKE_ORANGE).multiplyScalar(0.8),
     edge: new THREE.Color(0.62, 0.6, 0.52),
   });
@@ -210,6 +221,10 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   place(new THREE.Mesh(worldBox(20, 7, 0.6, 2.4), claddingMaterial), 0, 3.5, -29, true, true);
   place(new THREE.Mesh(worldBox(20, 8, 0.6, 2.4), claddingMaterial), 0, 4, 10, true, true);
 
+  // Small repeated fittings need one chamfer. Avoid hundreds of triangles per end cap in all three passes.
+  const fitting = (w: number,h: number,d: number,r: number,metres: number) =>
+    projectUv(new RoundedBoxGeometry(w,h,d,1,r), metres);
+
   // ---- Structure -----------------------------------------------------------
   instances(iBeam(0.44, 0.46, 6.25, 0.045, 0.035), structural, bayZ.flatMap((z) => [-9.42, 9.42].map((x) => ({ position: [x, 0, z] as [number, number, number], rotation: [0, Math.PI / 2, 0] as [number, number, number] }))));
   // Base plates with anchor bolts.
@@ -217,7 +232,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   instances(new THREE.CylinderGeometry(0.022, 0.022, 0.05, 6), darkMetal, bayZ.flatMap((z) => [-9.4, 9.4].flatMap((x) => [[-0.25, -0.24], [0.25, -0.24], [-0.25, 0.24], [0.25, 0.24]].map(([ox, oz]) => ({ position: [x + ox, 0.05, z + oz] as [number, number, number] })))), false, false);
 
   // Gallery decks along both walls with brackets and a two-rail balustrade.
-  instances(softBox(2.2, 0.24, 5.3, 0.02, 1.3), plateMaterial, bayZ.flatMap((z) => [-8.55, 8.55].map((x) => ({ position: [x, 3.78, z - 2.7] as [number, number, number] }))));
+  instances(fitting(2.2, 0.24, 5.3, 0.02, 1.3), plateMaterial, bayZ.flatMap((z) => [-8.55, 8.55].map((x) => ({ position: [x, 3.78, z - 2.7] as [number, number, number] }))));
   instances(worldBox(1.9, 0.14, 0.1, 1.4), structural, bayZ.flatMap((z) => [-8.5, 8.5].map((x) => ({ position: [x, 3.59, z - 0.34] as [number, number, number] }))), false);
   const railTransforms = bayZ.flatMap((z) => [-7.62, 7.62].map((x) => ({ x, z: z - 2.7 })));
   const railGeometry = new THREE.CylinderGeometry(0.024, 0.024, 5.3, 8);
@@ -266,17 +281,11 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
     for (let i = 0; i < 2600; i += 1) { c.fillStyle = `rgba(90,100,85,${next() * 0.26})`; c.fillRect(next() * 1024, next() * 512, 0.5 + next() * 1.5, 0.5 + next() * 2); }
   }));
   grime.anisotropy = anisotropy;
-  const glass = new THREE.MeshPhysicalMaterial({ color: 0xcfe6ea, map: grime, transparent: true, opacity: 0.9, roughness: 0.06, metalness: 0, envMapIntensity: 1.6, side: THREE.DoubleSide, depthWrite: false });
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0xcfe6ea, map: grime, transparent: true, opacity: 0.9, roughness: 0.12, metalness: 0, emissive: 0xffe6c6, emissiveMap: grime, emissiveIntensity: 3.2, envMapIntensity: 1.6, side: THREE.DoubleSide, depthWrite: false });
   // The middle roof light has lost the pane in its south-west corner and cracked the one beside it:
   // the same sheet of glazing with two cells cut out and the shards left standing in their frames.
   const brokenGlazing = () => {
-    const whole = new THREE.PlaneGeometry(6.9, 3.45, 6, 4).toNonIndexed(), position = whole.attributes.position, uv = whole.attributes.uv;
     const cellW = 1.15, cellH = 0.8625, points: number[] = [], uvs: number[] = [];
-    for (let face = 0; face < position.count; face += 3) {
-      const cx = (position.getX(face) + position.getX(face + 1) + position.getX(face + 2)) / 3, cy = (position.getY(face) + position.getY(face + 1) + position.getY(face + 2)) / 3;
-      if (cx < -1.15 && cy < -cellH) continue;
-      for (let v = face; v < face + 3; v += 1) { points.push(position.getX(v), position.getY(v), 0); uvs.push(uv.getX(v), uv.getY(v)); }
-    }
     /** What is left in a cell: a fan of triangles round the first corner, in cell units. */
     const shard = (cell: number, corners: number[][]) => {
       for (let i = 1; i < corners.length - 1; i += 1) for (const [u, v] of [corners[0], corners[i], corners[i + 1]]) {
@@ -286,32 +295,52 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
     };
     for (const corners of [[[0, 1], [0.42, 1], [0, 0.55]], [[1, 1], [1, 0.5], [0.7, 1]], [[1, 0], [0.55, 0], [1, 0.28]], [[0, 0], [0, 0.22], [0.3, 0]]]) shard(0, corners);
     shard(1, [[1, 1], [1, 0], [0.62, 0], [0.38, 0.45], [0.12, 0.3], [0, 0.62], [0, 1]]);
-    whole.dispose();
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
     geometry.setAttribute("normal", new THREE.Float32BufferAttribute(points.map((_, index) => (index % 3 === 2 ? 1 : 0)), 3));
     geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
     return geometry;
   };
+  const panes: Transform[] = [];
   SKYLIGHTS.forEach((z) => {
     const kerbs: Array<[number, number, number, number, number]> = [
       [7.8, 0.34, 0, z - 1.98, 0], [7.8, 0.34, 0, z + 1.98, 0], [0.34, 3.62, -3.73, z, 0], [0.34, 3.62, 3.73, z, 0],
     ];
     kerbs.forEach(([w, d, x, kz]) => place(new THREE.Mesh(worldBox(w, 0.3, d, 1.4), structural), x, 6.32, kz, true));
     // Glazing bars: these are what print the window pattern into the sun patches.
-    for (const x of [-1.15, 1.15]) place(new THREE.Mesh(worldBox(0.07, 0.08, 3.62, 1.4), structural), x, 6.22, z, true);
-    place(new THREE.Mesh(worldBox(6.9, 0.08, 0.07, 1.4), structural), 0, 6.22, z, true);
-    const pane = new THREE.Mesh(z === BROKEN_LIGHT ? brokenGlazing() : new THREE.PlaneGeometry(6.9, 3.45), glass);
-    pane.rotation.x = -Math.PI / 2;
-    pane.position.set(0, 6.26, z);
-    scene.add(pane);
+    for (const x of [-1.15, 1.15]) place(new THREE.Mesh(worldBox(0.105, 0.1, 3.62, 1.4), structural), x, 6.22, z, true, true);
+    place(new THREE.Mesh(worldBox(6.9, 0.1, 0.105, 1.4), structural), 0, 6.22, z, true, true);
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) {
+      if (z === BROKEN_LIGHT && i < 2 && j === 3) continue;
+      panes.push(T((i - 2.5) * 1.15, 6.26, z + (j - 1.5) * .8625, -PI / 2));
+    }
   });
+  const glazing = instances(new THREE.PlaneGeometry(1.15, .8625), glass, panes, true, false);
+  // Sunlit grime over the eastern panes against the cooler transmitted sky.
+  const skyTint = new THREE.Color();
+  panes.forEach(({ position: [x, , z] }, i) => {
+    const glow = Math.exp(-((x - 2.1) ** 2 + (z - .8) ** 2) * .34);
+    glazing.setColorAt(i, skyTint.setRGB(.37 + glow * 4, .69 + glow * 2, 1.29 + glow * .52));
+  });
+  glass.onBeforeCompile = shader => {
+    shader.fragmentShader=shader.fragmentShader.replace("#include <emissivemap_fragment>",
+      `#include <emissivemap_fragment>
+       #ifdef USE_COLOR
+         totalEmissiveRadiance *= vColor.rgb;
+       #endif`);
+  };
+  glazing.name = "Roof glass";
+  fragile.add([glazing], "pane");
+  const remnant = new THREE.Mesh(brokenGlazing(),glass);
+  remnant.rotation.x = -PI/2;
+  remnant.position.set(0,6.26,BROKEN_LIGHT);
+  scene.add(remnant);
 
   // ---- Lamps ---------------------------------------------------------------
   const lampSpots = trussZ.flatMap((z) => [-5, 0, 5].filter((x) => x !== 0 || !SKYLIGHTS.some((sky) => Math.abs(sky - z) < 2.6)).map((x) => ({ x, z })));
-  instances(softBox(2.86, 0.09, 0.24, 0.02, 1.4), darkMetal, lampSpots.map(({ x, z }) => ({ position: [x, 5.565, z] as [number, number, number] })), false);
+  instances(fitting(2.86, 0.09, 0.24, 0.02, 1.4), darkMetal, lampSpots.map(({ x, z }) => ({ position: [x, 5.565, z] as [number, number, number] })), false);
   instances(worldBox(0.012, 0.16, 0.012, 1.4), darkMetal, lampSpots.flatMap(({ x, z }) => [-1.1, 1.1].map((o) => ({ position: [x + o, 5.66, z] as [number, number, number] }))), false, false);
-  const tubeMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xd9fff6).multiplyScalar(4.2), toneMapped: false });
+  const tubeMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xe4f2ff).multiplyScalar(2.1), toneMapped: false });
   const tubeGeometry = new THREE.CylinderGeometry(0.028, 0.028, 2.66, 10);
   tubeGeometry.rotateZ(Math.PI / 2);
   // One fitting over the right-hand stations is on its way out: its tubes have a material of their own to stutter with.
@@ -322,9 +351,9 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   instances(tubeGeometry, failingTube, tubePair([failing]), false, false).name = "foundry-failing-tube";
   life.flicker(failingTube, "tube", { at: [failing.x, 5.5, failing.z] });
   // Warm bulkhead lamps on every column give the cool room its colour contrast.
-  const bulkheadMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb468).multiplyScalar(4.2), toneMapped: false });
-  instances(softBox(0.1, 0.3, 0.2, 0.03, 1), darkMetal, bayZ.flatMap((z) => [-9.16, 9.16].map((x) => ({ position: [x, 3.1, z] as [number, number, number] }))), false);
-  instances(softBox(0.05, 0.2, 0.13, 0.02, 1), bulkheadMaterial, bayZ.flatMap((z) => [-9.105, 9.105].map((x) => ({ position: [x, 3.1, z] as [number, number, number] }))), false, false);
+  const bulkheadMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb468).multiplyScalar(10), toneMapped: false });
+  instances(fitting(0.1, 0.3, 0.2, 0.03, 1), darkMetal, bayZ.flatMap((z) => [-9.16, 9.16].map((x) => ({ position: [x, 3.1, z] as [number, number, number] }))), false);
+  instances(fitting(0.05, 0.2, 0.13, 0.02, 1), bulkheadMaterial, bayZ.flatMap((z) => [-9.105, 9.105].map((x) => ({ position: [x, 3.1, z] as [number, number, number] }))), false, false);
 
   // ---- Services ------------------------------------------------------------
   const ductGeometry = new THREE.CylinderGeometry(0.23, 0.23, 39, 20);
@@ -339,7 +368,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   const conduit = new THREE.CylinderGeometry(0.022, 0.022, 41.6, 8);
   conduit.rotateX(Math.PI / 2);
   instances(conduit, ductMaterial, [-9.56, 9.56].flatMap((x) => [4.62, 4.72, 4.82].map((y) => ({ position: [x, y, -9] as [number, number, number] }))), false, false);
-  instances(softBox(0.1, 0.34, 0.26, 0.015, 1), machineMaterial, bayZ.flatMap((z) => [-9.56, 9.56].map((x) => ({ position: [x, 4.72, z + 0.62] as [number, number, number] }))), false, false);
+  instances(fitting(0.1, 0.34, 0.26, 0.015, 1), machineMaterial, bayZ.flatMap((z) => [-9.56, 9.56].map((x) => ({ position: [x, 4.72, z + 0.62] as [number, number, number] }))), false, false);
   const cableMaterial = new THREE.MeshStandardMaterial({ color: 0x0c0e10, roughness: 0.55, metalness: 0 });
   for (const x of [-5.2, 0, 5.2]) {
     const cable = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
@@ -378,8 +407,13 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
 
   // Service doors with frames, kick plates and pull handles.
   const doors: Array<[number, number]> = [[-9.56, -4.6], [9.56, -6.2]];
-  instances(softBox(0.16, 2.72, 1.72, 0.012, 2), machineMaterial, doors.map(([x, z]) => ({ position: [x, 1.38, z] as [number, number, number] })));
+  instances(fitting(0.16, 2.72, 1.72, 0.012, 2), machineMaterial, doors.map(([x, z]) => ({ position: [x, 1.38, z] as [number, number, number] })));
   instances(worldBox(0.22, 2.92, 0.12, 1.4), structural, doors.flatMap(([x, z]) => [-0.95, 0.95].map((o) => ({ position: [x, 1.46, z + o] as [number, number, number] }))), false, false);
+  // Panic bars across the steel doors, with cast end housings and a brushed push plate.
+  instances(fitting(.11,.132,.16,.016,1), darkMetal, doors.flatMap(([x,z]) =>
+    [-.59,.59].map(dz=>T(x-Math.sign(x)*.13,1.12,z+dz))),false,false);
+  instances(fitting(.063,.087,1.12,.012,1), ductMaterial, doors.map(([x,z]) =>
+    T(x-Math.sign(x)*.17,1.12,z)),false,false);
   // The head fits between the jambs, so the frame has no doubled faces at its corners.
   instances(worldBox(0.22, 0.12, 1.78, 1.4), structural, doors.map(([x, z]) => ({ position: [x, 2.86, z] as [number, number, number] })), false, false);
   instances(worldBox(0.012, 0.3, 1.6, 1.4), ductMaterial, doors.map(([x, z]) => ({ position: [x - Math.sign(x) * 0.085, 0.24, z] as [number, number, number] })), false, false);
@@ -498,7 +532,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   const glassB = bag(darkGlass);
   const coneB = bag(conePlastic);
   const amberB = bag(bulkheadMaterial), mintB = bag(ledMint), orangeLedB = bag(ledOrange);
-  const skyBars = bag(structural, 1.4, false, true);
+  const skyBars = bag(structural, 1.4, true, true);
   const hazardB = bag(hazardMaterial);
 
   // ---- Printed matter: one 2K sheet of signs and plates ----------------------
@@ -810,6 +844,28 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   instances(gratingGeometry, gratingMaterial, gapZ.flatMap((z) => side2.map((s) => T(s * 8.55, 3.86, z))), false, false);
   instances(worldBox(2.2, 0.06, 0.05, 1.4), structural, gapZ.flatMap((z) => side2.flatMap((s) => [-0.34, 0.34].map((o) => T(s * 8.55, 3.83, z + o)))), false, false);
   instances(railGeometry, ductMaterial, gapZ.flatMap((z) => side2.flatMap((s) => [4.92, 4.42].map((y) => T(s * 7.62, y, z, 0, 0, 0, [1, 1, 0.72 / 5.3])))), false, false);
+  // Welded gallery screens. Single-sided strips seen from the lanes, batched into
+  // one repeating bay. Actual openings preserve the silhouettes of the pipes behind.
+  const meshBars: THREE.BufferGeometry[] = [];
+  for (let i = 0; i <= 56; i++) meshBars.push(new THREE.PlaneGeometry(.012,.88).translate(-2.63 + i * 5.26 / 56,0,0));
+  for (let i = 0; i <= 9; i++) meshBars.push(new THREE.PlaneGeometry(5.26,.012).translate(0,-.44 + i * .88 / 9,.002));
+  const guard = instances(mergeGeometries(meshBars), ductMaterial, railTransforms.map(({x,z}) =>
+    T(x,4.45,z,0,-Math.sign(x)*PI/2,0)),false,false);
+  guard.userData.trim = true;
+  meshBars.forEach(piece => piece.dispose());
+  for (const {x,z} of railTransforms) {
+    const s = Math.sign(x);
+    for(const y of [3.68,3.87]) box(brushedB,.048,.03,5.28,x-.17*s,y,z);
+    for (let i = -4; i <= 4; i++) {
+      const along = z + i*.59;
+      box(steelB,.04,.16,.069,x-.19*s,3.78,along);
+      for(const y of [3.73,3.83]) rod(brushedB,.022,[x-.19*s,y,along],[x-.23*s,y,along],6);
+    }
+    for(const offset of [-1.4,0,1.4]) {
+      const ring = new THREE.TorusGeometry(.235,.012,5,20);
+      put(brushedB,ring,7.2*s,5.3,z+offset);
+    }
+  }
   // Rail returns, a mid post and a toe board at the open end of each gallery.
   for (const s of side2) {
     for (const y of [4.42, 4.92]) rod(brushedB, 0.024, [s * 7.62, y, 3.95], [s * 9.5, y, 3.95]);
@@ -819,8 +875,8 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
 
   // ---- Roof lights: frames, secondary bars, vent stays -----------------------
   for (const z of SKYLIGHTS) {
-    for (const x of [-2.3, 0, 2.3]) box(skyBars, 0.03, 0.05, 3.5, x, 6.235, z);
-    for (const o of [-0.86, 0.86]) box(skyBars, 6.9, 0.04, 0.028, 0, 6.24, z + o);
+    for (const x of [-2.3, 0, 2.3]) box(skyBars, 0.061, 0.065, 3.5, x, 6.235, z);
+    for (const o of [-0.86, 0.86]) box(skyBars, 6.9, 0.065, 0.061, 0, 6.24, z + o);
     for (const o of [-1.76, 1.76]) box(steelB, 7.0, 0.05, 0.07, 0, 6.15, z + o);
     for (const x of [-3.5, 3.5]) box(steelB, 0.07, 0.05, 3.5, x, 6.15, z);
     if (high) {
@@ -840,7 +896,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   const poolTexture = track(softDiscTexture());
   const poolMaterial = new THREE.MeshBasicMaterial({ map: poolTexture, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
   // Painted light: warm spill under each bulkhead, cool spill from the door flood and the locker batten.
-  const warmPool = new THREE.Color(1, 0.5, 0.17).multiplyScalar(0.085), coolPool = new THREE.Color(0.62, 1, 0.94).multiplyScalar(0.1);
+  const warmPool = new THREE.Color(1, 0.5, 0.17).multiplyScalar(0.14), coolPool = new THREE.Color(0.62, 1, 0.94).multiplyScalar(0.1);
   const poolSpots: Array<[Transform, THREE.Color]> = [
     // Floor pools ride at heights nothing else tops out at (bollard plates stop at 20 mm, thresholds at 12 mm).
     ...bayZ.flatMap((z) => side2.map((s) => [T(s * 8.5, 0.024, z, -PI / 2, 0, 0, [3.4, 3, 1]), warmPool] as [Transform, THREE.Color])),
@@ -854,7 +910,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   pools.receiveShadow = false;
   pools.renderOrder = 2;
   kit.probeHidden.push(pools);
-  instances(softBox(0.06, 0.11, 0.26, 0.015, 1), darkMetal, lampSpots.flatMap(({ x, z }) => [-1.4, 1.4].map((o) => T(x + o, 5.545, z))), false, false);
+  instances(fitting(0.06, 0.11, 0.26, 0.015, 1), darkMetal, lampSpots.flatMap(({ x, z }) => [-1.4, 1.4].map((o) => T(x + o, 5.545, z))), false, false);
 
   // ---- Services -------------------------------------------------------------
   // +x wall: three pipes over the gallery (process, lagged steam, fire main).
@@ -1170,7 +1226,36 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   stand("drum", 8.95, 0, -22.15, yawed(WEST + 0.3), 0x8a4a1c, { variant: 1 });
   stand("drumPlastic", 8.9, 0, -22.82, yawed(WEST - 0.5), 0x1d4a82);
 
-  for (const [kind, items] of stock) props.place(kind, items, { vary: 0.7 });
+  // Staging by the loading bays. Keep the centre and the door approaches clear.
+  for (const [x,z,yaw] of [[-7.18,-.34,.08],[7.82,-15.86,-.18],[-7.44,-13.1,.12]]) {
+    stand("pallet",x,0,z,yawed(yaw),deal(SKID));
+    stand("crateLarge",x,deck,z,yawed(yaw),deal(TIMBER),{variant: 1});
+    stand("crateAmmo",x-.17,deck+crate,z,yawed(yaw-.04),deal(OLIVE));
+    stand("crateAmmo",x-.16,deck+crate+ammo,z,yawed(yaw+.09),deal(OLIVE));
+  }
+  // Empty bottles on cover make distinct, breakable plinking targets.
+  const bottles: PropItem[] = [];
+  for (const [x,z,yaw] of barriers) {
+    for(const along of [-.88,-.65,.71]) {
+      bottles.push({position:[x+Math.cos(yaw)*along,1.04,z-Math.sin(yaw)*along],rotation:yawed(jitter(3)),variant:bottles.length%3});
+    }
+  }
+  const targets = props.place("bottleBeer", bottles, { hit: true, shadow: false });
+  for (const mesh of targets) {
+    mesh.name = "Bottle glass";
+    mesh.userData.trim = true;
+  }
+  fragile.add(targets, "glass");
+  for (const [kind, items] of stock) {
+    const timber = kind.startsWith("crate") && kind !== "cratePlastic" || kind === "pallet" || kind.startsWith("carton");
+    const parts = props.place(kind, items, { vary: .7 });
+    if (kind === "crateSlat") fragile.add(parts, "timber");
+    for (const mesh of parts) {
+      // The prop library shares materials across different kinds.
+      if (timber) mesh.userData.impact = "wood";
+      mesh.name = "Foundry " + kind;
+    }
+  }
   {
     const ingot = new THREE.Shape();
     ingot.moveTo(-0.075, 0); ingot.lineTo(0.075, 0); ingot.lineTo(0.055, 0.085); ingot.lineTo(-0.055, 0.085); ingot.closePath();
@@ -1990,6 +2075,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
       dripFrom = seconds;
       dripWait = 1.3 + Math.random() * 1.9;
       dripVoice.gain = 0.6 + Math.random() * 0.3; dripVoice.pitch = 0.85 + Math.random() * 0.4;
+      water.splash(dripAt, .18);
       cue?.("drip", dripAt, dripVoice);
     }
     ripple.material.uniforms.age.value = seconds - landed;
@@ -2284,9 +2370,9 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   }
 
   // ---- Light ---------------------------------------------------------------
-  scene.add(new THREE.HemisphereLight(0xbcd3d6, 0x2b2620, 0.3));
-  const sun = new THREE.DirectionalLight(0xfff0d8, 7.5);
-  const sunTravel = new THREE.Vector3(-5, -16, 7).normalize();
+  scene.add(new THREE.HemisphereLight(0xd3e5ff, 0xb18a6b, 0.43));
+  const sun = new THREE.DirectionalLight(0xffce88, 16.4);
+  const sunTravel = new THREE.Vector3(-9, -16, 1.8).normalize();
   sun.target.position.set(0, 0, -9.5);
   sun.position.copy(sun.target.position).addScaledVector(sunTravel, -42);
   sun.castShadow = true;
@@ -2296,15 +2382,23 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   sun.shadow.camera.near = 8; sun.shadow.camera.far = 72;
   sun.shadow.bias = -0.0003;
   sun.shadow.normalBias = 0.03;
-  sun.shadow.radius = 2.5;
+  sun.shadow.radius = 1.35;
   scene.add(sun, sun.target);
   // Soft overhead fill from the lamp rows (the probe carries the rest).
   const fills = [3, -9, -21].map((z, index) => {
-    const lampFill = new THREE.PointLight(0xd3f1ec, 52, 19, 2);
+    const lampFill = new THREE.PointLight(index === 1 ? 0xffce8a : 0xd7e9ff, index === 1 ? 75 : 52, 19, 2);
     lampFill.position.set(index === 1 ? -3.4 : 3.4, 5.1, z);
     scene.add(lampFill);
     return lampFill;
   });
+
+  // The receiving bay and dispatch door sit below the galleries, out of reach of the roof light.
+  for (const side of side2) {
+    const lamp = new THREE.PointLight(0xffb565, side < 0 ? 21 : 12, 7, 2);
+    lamp.position.set(side * 7.91, 3.08, side < 0 ? 2.55 : -1.65);
+    scene.add(lamp);
+    fills.push(lamp);
+  }
 
   // ---- Air -----------------------------------------------------------------
   kit.motes({ count: 520, x: 18, y: [0.2, 5.8], z: [-28, 8], color: 0xfff3dc });
@@ -2351,10 +2445,10 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
     fills,
     reflection,
     look: {
-      sky: "/environment/bonzai-sky.hdr", skyIntensity: 1, skyRotation: 0,
+      sky: "/environment/bonzai-sky.hdr", skyIntensity: 2.7, skyRotation: 0,
       background: 0x6f8fa8, fog: 0x16201f, fogDensity: high ? 0.0045 : 0.011,
-      haze: new THREE.Color(0.022, 0.038, 0.042), hazeDensity: 0.015, hazeCeiling: 6.3, hazeFade: 0.25,
-      environmentIntensity: 1.2, exposure: 1, far: 110,
+      haze: new THREE.Color(0.022, 0.038, 0.042), hazeDensity: 0.011, hazeCeiling: 6.3, hazeFade: 0.25,
+      environmentIntensity: 1.36, exposure: 1.06, far: 110,
     },
     sunlitAt(point) {
       const t = (SKYLIGHT_Y - point.y) / toSun.y;
@@ -2372,7 +2466,10 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
     ...range,
     // Gunfire flushes the pigeons; a bullet sets whatever hangs swinging.
     startle: life.startle,
-    struck(object, point) {
+    footfall: water.splash,
+    struck(object, point, hit) {
+      if ((object as THREE.Mesh).material === floorMaterial && water.splash(point, 1)) return true;
+      if (hit && fragile.strike(hit)) return true;
       if (life.struck(object, point)) return true;
       if (!moving.has(object)) return false;
       const now = performance.now();

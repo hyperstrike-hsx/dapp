@@ -1,0 +1,45 @@
+{
+  "schedule": "0 1-59/5 * * * *",
+  "gasLimit": "2500000",
+  "minReporters": 1,
+  "maxSpreadBps": 50,
+  "indexes": [
+    {
+      "ticker": "HS-CS50",
+      "indexId": "0x0f1dac92d468265aad6382e19ca1be355c3f2a3f355eba60801babad68507799"
+    },
+    {
+      "ticker": "HS-KNIFE20",
+      "indexId": "0x13d0875f8f67df248d63630f61d17836be8f731512a999f09b11b050173a3f13"
+    },
+    {
+      "ticker": "HS-GLOVE10",
+      "indexId": "0xc530f4224292f265d1b8ba33cb93ed74244f5652078c1180d0b556a32d0f3c13"
+    },
+    {
+      "ticker": "HS-BLUE20",
+      "indexId": "0xdc2c02f42f13e8dd98afc769248f2c55bf5b03d9625b977be635ef85a7b06372"
+    },
+    {
+      "ticker": "HS-CASE20",
+      "indexId": "0x7aefd3fb14286f26170572602579fa7a061cc6d5f5f7b5089b03bfe3c6a69593"
+    }
+  ],
+  "chainSelectorName": "hyperliquid-testnet",
+  "isTestnet": true,
+  "oracle": "0x0000000000000000000000000000000000000000",
+  "registry": "0x0000000000000000000000000000000000000000",
+  "reporters": [
+    {
+      "id": "local",
+      "url": "https://reporter.example.invalid"
+    }
+  ],
+  "hsx": {
+    "schedule": "30 3-59/5 * * * *",
+    "reference": "0x0000000000000000000000000000000000000000",
+    "pool": "0x0000000000000000000000000000000000000000",
+    "infoUrl": "https://api.hyperliquid-testnet.xyz/info",
+    "gasLimit": "500000"
+  }
+}

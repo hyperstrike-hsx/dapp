@@ -6,7 +6,9 @@ import { brushedMetal, disposePbr, paintedSteel, pbrMaterial, steel, tile, timbe
 import type { Glow } from "./volumetric";
 import type { Cue } from "./cues";
 import { leanAssets, leanCanvas, photoRoot } from "./touch";
-import { createReliefWatch, reliefFromNormal } from "./relief";
+import { createReliefWatch } from "./relief";
+import { treeQueue } from "./treeQueue";
+import { photoLoader } from "./photos";
 import { createWalls } from "./walls";
 
 // Shared parts every range map is built from: the contract a map fulfils, the
@@ -64,17 +66,20 @@ export type RangeEnvironment = {
   /** 0..1 amount of direct sun reaching a point. */
   sunlitAt: (point: THREE.Vector3) => number;
   /** Replaces the sky IBL with a probe of the lit map. */
+  probeAt: THREE.Vector3;
   captureProbe: (pmrem: THREE.PMREMGenerator) => THREE.WebGLRenderTarget;
   update: (now: number) => void;
   /** Called with the camera just before each frame is drawn, for whatever a map draws ahead of it. */
   beforeRender: (camera: THREE.PerspectiveCamera) => void;
   /** Something loud happened at `at` (a shot: loudness 1): birds take off, animals bolt. */
   startle?: (at: THREE.Vector3, loudness: number) => void;
+  /** Position of a footstep or landing, with a strength in [0,1]. */
+  footfall?: (at: THREE.Vector3, energy: number) => void;
   /**
    * A bullet struck one of this map's `shootable` objects. Return true when the map dealt
    * with it itself (an animal that bursts into feathers), so no bullet hole is left in mid-air.
    */
-  struck?: (object: THREE.Object3D, point: THREE.Vector3) => boolean;
+  struck?: (object: THREE.Object3D, point: THREE.Vector3, hit?: THREE.Intersection) => boolean;
   dispose: () => void;
 };
 
@@ -331,27 +336,31 @@ export function createKit(options: RangeOptions) {
   /** Run with the camera just before each frame is drawn. */
   const frames: Array<(camera: THREE.PerspectiveCamera) => void> = [];
   const probeHidden: THREE.Object3D[] = [];
-  const loader = new THREE.TextureLoader(loadingManager);
+
 
   /** Registers a generated set for disposal. */
   const keep = <T extends PbrSet>(set: T) => { sets.push(set); return set; };
   /** Registers anything with a `dispose` (textures, render targets) and returns it. */
   const track = <T extends { dispose: () => void }>(item: T) => { disposables.push(item); return item; };
 
+  const atlases = track(treeQueue(loadingManager, anisotropy));
+  const loadPhoto = photoLoader(loadingManager, track);
   /** Photographed PBR maps from `public/textures`; `ao` is optional because newer sets leave it out. */
   const photoSet = (root: string, repeatX: number, repeatY: number, ao = true) => {
     const folder = photoRoot(root);
     // On the full profile a surface with real depth to it gets a height field for its relief.
     const depth = high ? PHOTO_RELIEF[root.replace(/^.*\/|-2k$/g, "")] : undefined;
     const maps = ["diffuse", "normal-gl", "roughness", ...(ao ? ["ao"] : [])].map((name) => {
-      const texture = loader.load(`${folder}/${name}.jpg`, name === "normal-gl" && depth ? (loaded) => reliefFromNormal(loaded, depth, track) : undefined);
+      const texture = loadPhoto(`${folder}/${name}.jpg`, name === "normal-gl" ? depth : undefined);
       texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
       texture.repeat.set(repeatX, repeatY);
       texture.anisotropy = anisotropy;
-      disposables.push(texture);
       return texture;
     });
     maps[0].colorSpace = THREE.SRGBColorSpace;
+    if (/planks|wood|timber/.test(root)) maps[0].userData.impact = "wood";
+    else if (/brick|terracotta/.test(root)) maps[0].userData.impact = "brick";
+    else if (/stone|concrete|plaster|granite|marble|pavement|cobble|tile|asphalt/.test(root)) maps[0].userData.impact = "concrete";
     // A material reads roughness from green and occlusion from red, and both pictures are grey. Kept as two
     // channels and as one they are the very same numbers in half and in a quarter of the memory.
     maps[2].format = THREE.RGFormat;
@@ -407,10 +416,14 @@ export function createKit(options: RangeOptions) {
   };
 
   /** The mirror-reflecting ground slab every map stands on. */
+  const floors: { material: THREE.MeshStandardMaterial; paint: FloorPaint }[] = [];
+  const targets: { parts: THREE.InstancedMesh[]; kind: import("./breakables").BreakableKind }[] = [];
   const floor = (material: THREE.MeshStandardMaterial, size: { width: number; depth: number; z: number }, paint: FloorPaint, reflective = high) => {
-    const reflection = createFloorReflection(renderer, reflective);
+    floors.push({ material, paint });
+    const reflection = createFloorReflection(renderer, reflective, paint.idleReflectionMs ?? 48);
     applyWetFloor(material, reflection, paint);
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size.width, size.depth), material);
+    mesh.userData.infrastructure = true;
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.z = size.z;
     mesh.receiveShadow = true;
@@ -537,13 +550,14 @@ export function createKit(options: RangeOptions) {
     glows: [parts.furnace.glow, ...(parts.glows ?? [])],
     look: parts.look,
     sunlitAt: parts.sunlitAt,
+    probeAt: parts.probeAt ?? new THREE.Vector3(0, 2.3, -9),
     captureProbe(pmrem) {
       if (deep) relief();
       const visible = probeHidden.map((object) => object.visible);
       probeHidden.forEach((object) => { object.visible = false; });
       const strength = parts.reflection.uniforms.reflectionStrength.value;
       parts.reflection.uniforms.reflectionStrength.value = 0;
-      const target = pmrem.fromScene(scene, 0, 0.1, parts.look.far, { size: 256, position: parts.probeAt ?? new THREE.Vector3(0, 2.3, -9) });
+      const target = pmrem.fromScene(scene, 0, 0.1, parts.look.far, { size: 256, position: this.probeAt });
       parts.reflection.uniforms.reflectionStrength.value = strength;
       probeHidden.forEach((object, index) => { object.visible = visible[index]; });
       return target;
@@ -557,5 +571,5 @@ export function createKit(options: RangeOptions) {
     },
   });
 
-  return { scene, renderer, high, anisotropy, shootable, mirrorHidden, probeHidden, updates, frames, keep, track, photoSet, wall, place, instances, metals, floor, sunLight, motes, furnace, finish };
+  return { scene, renderer, high, anisotropy, atlases, shootable, mirrorHidden, probeHidden, updates, frames, keep, track, photoSet, wall, place, instances, metals, floor, floors, targets, sunLight, motes, furnace, finish };
 }

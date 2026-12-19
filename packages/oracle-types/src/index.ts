@@ -18,15 +18,3 @@ export type IndexSettlementValue = {
   observationSequences: bigint[];
   window: "PRIMARY" | "FALLBACK";
 };
-export const OBSERVATION_TYPES = {
-  IndexObservation: [
-    { name: "indexId", type: "bytes32" },
-    { name: "versionId", type: "bytes32" },
-    { name: "observedAt", type: "uint64" },
-    { name: "valueE8", type: "uint192" },
-    { name: "confidenceBps", type: "uint32" },
-    { name: "constituentRoot", type: "bytes32" },
-    { name: "sourceDataRoot", type: "bytes32" },
-    { name: "sequence", type: "uint64" },
-  ],
-};

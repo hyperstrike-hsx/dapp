@@ -159,7 +159,7 @@ function fft2(re: Float32Array, im: Float32Array, n: number, inverse: boolean) {
  * photograph's drift and would use up the range.
  */
 export function heightFromNormal(image: CanvasImageSource, size = 512): Uint8Array | null {
-  const canvas = document.createElement("canvas");
+  const canvas = typeof document === "undefined" ? new OffscreenCanvas(size, size) : document.createElement("canvas");
   canvas.width = canvas.height = size;
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) return null;
@@ -195,35 +195,4 @@ export function heightFromNormal(image: CanvasImageSource, size = 512): Uint8Arr
   const floor = low + from / scale, range = Math.max(1e-9, low + to / scale - floor), out = new Uint8Array(count);
   for (let i = 0; i < count; i += 1) out[i] = Math.max(0, Math.min(255, Math.round((hr[i] - floor) / range * 255)));
   return out;
-}
-
-const waiting: Array<() => void> = [];
-let working = false;
-function next() {
-  const job = waiting.shift();
-  if (!job) { working = false; return; }
-  working = true;
-  setTimeout(() => { job(); next(); }, 0);
-}
-
-/**
- * Works a height field out of a loaded normal map and puts it on record. One at a time and off the
- * loading path, so a range does not open any later for it.
- */
-export function reliefFromNormal(normalMap: THREE.Texture, depth: number, track: (texture: THREE.Texture) => void) {
-  waiting.push(() => {
-    const image = normalMap.image as (CanvasImageSource & { width: number }) | null;
-    if (!image || !image.width) return;
-    const size = 512, data = heightFromNormal(image, size);
-    if (!data) return;
-    const height = new THREE.DataTexture(data, size, size, THREE.RedFormat, THREE.UnsignedByteType);
-    height.wrapS = height.wrapT = THREE.RepeatWrapping;
-    height.magFilter = THREE.LinearFilter;
-    height.minFilter = THREE.LinearMipmapLinearFilter;
-    height.generateMipmaps = true;
-    height.needsUpdate = true;
-    track(height);
-    registerRelief(normalMap, height, "r", depth);
-  });
-  if (!working) next();
 }

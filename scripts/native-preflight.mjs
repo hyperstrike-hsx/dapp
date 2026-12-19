@@ -1,7 +1,18 @@
 import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { isAbsolute, resolve } from "node:path";
-import { Contract, JsonRpcProvider, getAddress, keccak256, id } from "ethers";
+import {
+  Contract,
+  JsonRpcProvider,
+  getAddress,
+  hexlify,
+  keccak256,
+  id,
+  toUtf8Bytes,
+} from "ethers";
+// TypeScript source: the scripts that load this module run under tsx (see package.json).
+import { INDEX_BASE_AT } from "../packages/market-types/src/indicative.ts";
 export const ROOT = fileURLToPath(new URL("..", import.meta.url));
 export const HSX = "0xab5dbc5a6070d066697d8e55471877ea4343ece3";
 export const WHYPE = "0x5555555555555555555555555555555555555555";
@@ -48,11 +59,39 @@ export async function loadGenesis(file = process.env.HS_GENESIS_CONFIG) {
   });
   return {
     path,
+    generatedAt: config.generatedAt,
     methodologyHash: config.methodologyHash,
     versionIds: ordered.map((b) => b.versionId),
     compositionRoots: ordered.map((b) => b.compositionRoot),
   };
 }
+
+/** The official base day, YYYY-MM-DD (UTC). */
+export const BASE_DAY = new Date(INDEX_BASE_AT * 1000).toISOString().slice(0, 10);
+/**
+ * Why baskets built at `generatedAt` must not go on chain, or null when they may. Deployment writes
+ * their composition roots into IndexRegistry for good, so only the freeze taken on the base day
+ * qualifies: an earlier build is a preview and would become the on-chain base.
+ */
+export function genesisFreezeProblem(generatedAt, now = Date.now() / 1000) {
+  if (!Number.isSafeInteger(generatedAt))
+    return "Genesis baskets have no generatedAt, so a preview cannot be told from the official freeze";
+  const built = new Date(generatedAt * 1000).toISOString();
+  if (generatedAt > now) return `Genesis baskets claim to be built in the future (${built})`;
+  if (generatedAt < INDEX_BASE_AT)
+    return `Genesis baskets are a preview built ${built}. The official ones are frozen on ${BASE_DAY} UTC with pnpm genesis:build; deploying earlier would make the preview the on-chain base for good`;
+  if (generatedAt >= INDEX_BASE_AT + 86_400)
+    return `Genesis baskets were built ${built}, after the base day (${BASE_DAY} UTC). A missed base day needs a new INDEX_BASE_AT, not a late freeze`;
+  return null;
+}
+
+/** Chainlink KeystoneForwarder on HyperEVM mainnet (CRE forwarder directory, read 2026-12-11). */
+export const CRE_FORWARDER = "0x9eF6468C5f37b976E57d52054c693269479A784d";
+/** A workflow name as the forwarder reports it: the first ten hex characters of its sha256, as ASCII. */
+export const workflowName = (name) =>
+  hexlify(
+    toUtf8Bytes(createHash("sha256").update(name).digest("hex").slice(0, 10)),
+  );
 
 /**
  * Fail-closed launch checks. `rehearse` (local fork only) skips nothing except the human review-report
@@ -64,8 +103,7 @@ export async function preflight({ rehearse = false, provider: supplied } = {}) {
     "HS_ADMIN_MULTISIG",
     "HS_TREASURY",
     "HS_COLLATERAL_ADDRESS",
-    "HS_ORACLE_SIGNERS",
-    ...(rehearse ? [] : ["HS_REVIEW_REPORT"]),
+    ...(rehearse ? [] : ["HS_REVIEW_REPORT", "HS_CRE_WORKFLOW_OWNER"]),
   ];
   const missing = required.filter((k) => !process.env[k]);
   if (missing.length)
@@ -130,19 +168,26 @@ export async function preflight({ rehearse = false, provider: supplied } = {}) {
       (await pool.token0()).toLowerCase() !== WHYPE ||
       (await pool.token1()).toLowerCase() !== HSX
     )
-      throw Error("HSX pool token order changed");
+      throw Error("HSX pool token order changed"); // the CRE workflow's HSX price assumes this order
     await pool.observe([1800, 0]); // 30-minute TWAP must be readable now
-    const signers = process.env.HS_ORACLE_SIGNERS.split(",").map((s) =>
-      getAddress(s.trim()),
-    );
-    if (signers.length !== 3 || new Set(signers).size !== 3)
-      throw Error("Three distinct independent oracle signers required");
-    if (
-      signers.some((s) =>
-        [addresses.HS_TREASURY, addresses.HS_ADMIN_MULTISIG].includes(s),
+    // Index observations and the HSX reference arrive through Chainlink CRE: the Keystone forwarder
+    // verifies the DON's signatures, and IndexOracle and HsxCreReference accept only the workflow
+    // owned by this address under this name. No operator key signs a protocol value.
+    const cre = {
+      forwarder: getAddress(process.env.HS_CRE_FORWARDER ?? CRE_FORWARDER),
+      owner: process.env.HS_CRE_WORKFLOW_OWNER
+        ? getAddress(process.env.HS_CRE_WORKFLOW_OWNER)
+        : null,
+      name: workflowName(process.env.HS_CRE_WORKFLOW_NAME ?? "hs-index-oracle"),
+    };
+    if (!rehearse) {
+      if ((await provider.getCode(cre.forwarder)) === "0x")
+        throw Error("HS_CRE_FORWARDER is not a deployed contract");
+      if (
+        [addresses.HS_TREASURY, addresses.HS_ADMIN_MULTISIG].includes(cre.owner)
       )
-    )
-      throw Error("Signer and treasury/admin identities overlap");
+        throw Error("CRE workflow owner overlaps another protocol identity");
+    }
     let review = null;
     if (!rehearse) {
       review = JSON.parse(await readFile(process.env.HS_REVIEW_REPORT, "utf8"));
@@ -167,7 +212,8 @@ export async function preflight({ rehearse = false, provider: supplied } = {}) {
         "initialBasketsApproved",
         "twoVenuesPerConstituent",
         "historicalBackfillReviewed",
-        "independentSignerInfrastructure",
+        "independentReporterHosts",
+        "creWorkflowReviewed",
         "externalContractReview",
         "hsxOracleLiquidityReview",
         "monitoringConfigured",
@@ -177,10 +223,15 @@ export async function preflight({ rehearse = false, provider: supplied } = {}) {
       if (!review.commit || !review.reportUri)
         throw Error("External review must identify commit and report");
     }
+    // Last, so that before the base day every other launch input can still be checked.
+    if (!rehearse) {
+      const problem = genesisFreezeProblem(genesis.generatedAt);
+      if (problem) throw Error(`${problem}. Every other launch check passed`);
+    }
     return {
       provider,
       addresses,
-      signers,
+      cre,
       hsxSupply,
       collateralDecimals,
       review,

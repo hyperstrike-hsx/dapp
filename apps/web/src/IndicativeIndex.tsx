@@ -47,7 +47,7 @@ export function useIndicativeIndexes() {
                   source: "",
                   sourceUrl: "",
                   currency: "USD",
-                  methodology: "HS-MVA-1",
+                  methodology: "HS-MVA-2",
                   checkedAt: Math.floor(Date.now() / 1000),
                   error: "Price API unavailable.",
                   indexes: INDEXES.map((i) => ({
@@ -272,39 +272,43 @@ export function PreviewDetail({ index }: { index?: IndicativeIndex }) {
     <section className="preview-detail">
       <div>
         <span className="overline">
-          {API_ENABLED ? "LIVE INDEX" : "PUBLISHED INDEX SNAPSHOT"} / FIVE
-          VENUES
+          {API_ENABLED ? "LIVE INDEX" : "PUBLISHED INDEX SNAPSHOT"} / MULTI
+          VENUE
         </span>
         <h2>The market, in perspective.</h2>
         <p>
-          The lowest executable USD ask for every constituent, read from five
-          independent marketplaces: Skinport, Market.CSGO, DMarket, Waxpeer and
-          LIS-SKINS. Each price is the liquidity-weighted median across venues,
-          with no venue above 40% and outliers beyond 12.5% rejected. At least
-          three venues must agree or the constituent is left out.{" "}
+          The lowest executable USD ask for every constituent, read directly
+          from seven independent marketplaces: Skinport, Market.CSGO, DMarket,
+          Waxpeer, LIS-SKINS, CSFloat and White.Market. Up to seven more
+          (BUFF163, YouPin898, C5Game, EcoSteam, SkinBaron, ShadowPay,
+          CS.MONEY) are relayed and together carry at most 40%. Each price is
+          the liquidity-weighted median across venues, with no venue above 40%
+          and outliers beyond 12.5% rejected. At least three directly read
+          venues must agree or the constituent is left out.{" "}
           {API_ENABLED
             ? "Refreshed every five minutes."
             : "Published snapshots target ten-minute updates; check the source timestamp below."}
         </p>
         {index && isPreview(index) ? (
           <p>
-            Methodology HS-MVA-1. Baskets are selected by 30-day traded volume
-            from items quoted on all five venues. This is a preview series,
+            Methodology HS-MVA-2. Baskets are selected by 30-day traded volume
+            from items quoted on at least five venues. This is a preview series,
             started at 1,000 on {timestamp(index.baseAt)}. The baskets are
             frozen and the official base of 1,000 is set on{" "}
             {utcDay(INDEX_BASE_AT, "long")} (UTC); the preview then stays on
-            the chart as earlier history. Markets settle only on the
-            quorum-signed on-chain series computed from the same inputs.
+            the chart as earlier history. Markets settle only on the on-chain
+            series: the median of independent reporters, delivered by
+            Chainlink CRE.
           </p>
         ) : (
           <p>
-            Methodology HS-MVA-1. Baskets were selected by 30-day traded volume
-            from items quoted on all five venues and are frozen, with a base of
+            Methodology HS-MVA-2. Baskets were selected by 30-day traded volume
+            from items quoted on at least five venues and are frozen, with a base of
             1,000 on {timestamp(index?.baseAt ?? null)}.
             {index && priorHistory(index).length > 0 &&
               " The dashed line before it is earlier history, rescaled to meet the base; it is not part of the index."}{" "}
-            Markets settle only on the quorum-signed on-chain series computed
-            from the same inputs.
+            Markets settle only on the on-chain series: the median of
+            independent reporters, delivered by Chainlink CRE.
           </p>
         )}
         {index?.ticker === "HS-BLUE20" && (
@@ -315,45 +319,84 @@ export function PreviewDetail({ index }: { index?: IndicativeIndex }) {
         )}
       </div>
       <PreviewSummary index={index} />
-      <details className="preview-composition">
-        <summary>
-          Basket · {index?.constituents.length ?? 0} constituents · exact
-          weights
-        </summary>
-        <p>
-          Ranked by 30-day traded volume with family and finish caps. The
-          composition hash is committed on chain; membership changes only
-          through an announced rebalance.
-        </p>
-        <div className="preview-table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Item / wear</th>
-                <th>Weight</th>
-                <th>Base USD</th>
-                <th>Reference USD</th>
-                <th>Venues</th>
-              </tr>
-            </thead>
-            <tbody>
-              {index?.constituents.map((c) => (
+      <BasketBreakdown index={index} />
+    </section>
+  );
+}
+
+/**
+ * Every item an index holds, with its weight and how far it has moved since
+ * the base. `compact` is the form shown inside an order ticket.
+ */
+export function BasketBreakdown({
+  index,
+  compact = false,
+}: {
+  index?: IndicativeIndex;
+  compact?: boolean;
+}) {
+  if (!index?.constituents.length) return null;
+  const move = (c: IndicativeIndex["constituents"][number]) =>
+    c.priceUsd == null || !c.baseUsd
+      ? null
+      : Math.round((c.priceUsd / c.baseUsd - 1) * 10000) / 100 || 0;
+  // Heaviest first; equal weights keep the published order.
+  const items = index.constituents
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => b.c.weight - a.c.weight || a.i - b.i)
+    .map(({ c }) => c);
+  // A ticket keeps the list folded away; an index page shows it outright.
+  const Wrap = compact ? "details" : "section";
+  const Head = compact ? "summary" : "h3";
+  return (
+    <Wrap className={`preview-composition${compact ? " ticket-basket" : ""}`}>
+      <Head>
+        {compact
+          ? `What ${index.ticker.replace("HS-", "")} tracks · ${index.constituents.length} items`
+          : `What ${index.ticker.replace("HS-", "")} tracks · ${index.constituents.length} items · exact weights`}
+      </Head>
+      <p>
+        {compact
+          ? "This market resolves on the index level, which is the weighted average move of exactly these items. The basket is fixed until an announced rebalance."
+          : "Ranked by 30-day traded volume with family and finish caps. The composition hash is committed on chain; membership changes only through an announced rebalance."}
+      </p>
+      <div className="preview-table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Item / wear</th>
+              <th>Weight</th>
+              {!compact && <th>Base USD</th>}
+              <th>{compact ? "Price" : "Reference USD"}</th>
+              <th>Since base</th>
+              {!compact && <th>Venues</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((c) => {
+              const m = move(c);
+              return (
                 <tr key={c.name}>
                   <td>{c.name}</td>
                   <td>{(c.weight * 100).toFixed(2)}%</td>
-                  <td>${c.baseUsd.toFixed(2)}</td>
+                  {!compact && <td>${c.baseUsd.toFixed(2)}</td>}
                   <td>
                     {c.priceUsd == null
                       ? "Unavailable"
                       : `$${c.priceUsd.toFixed(2)}`}
                   </td>
-                  <td>{c.sources ?? "—"}</td>
+                  <td data-trend={m == null ? "flat" : m >= 0 ? "up" : "down"}>
+                    {m == null
+                      ? "—"
+                      : `${m >= 0 ? "+" : "−"}${Math.abs(m).toFixed(2)}%`}
+                  </td>
+                  {!compact && <td>{c.sources ?? "—"}</td>}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </details>
-    </section>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Wrap>
   );
 }

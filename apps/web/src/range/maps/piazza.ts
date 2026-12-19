@@ -1,3 +1,4 @@
+import { heightNormals } from "../heightNormals";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -94,17 +95,7 @@ function reliefTextures(size: number, colour: (context: CanvasRenderingContext2D
   context.fillStyle = "#000";
   context.fillRect(0, 0, size, size);
   height(context);
-  const source = context.getImageData(0, 0, size, size), target = context.createImageData(size, size);
-  const h = (x: number, y: number) => source.data[(((y + size) % size) * size + ((x + size) % size)) * 4] / 255;
-  for (let y = 0; y < size; y += 1) for (let x = 0; x < size; x += 1) {
-    const dx = (h(x + 1, y) - h(x - 1, y)) * strength, dy = (h(x, y + 1) - h(x, y - 1)) * strength;
-    const length = Math.hypot(dx, dy, 1), i = (y * size + x) * 4;
-    target.data[i] = (-dx / length * 0.5 + 0.5) * 255;
-    target.data[i + 1] = (dy / length * 0.5 + 0.5) * 255;
-    target.data[i + 2] = (1 / length * 0.5 + 0.5) * 255;
-    target.data[i + 3] = 255;
-  }
-  context.putImageData(target, 0, 0);
+  heightNormals(context, canvas.width, canvas.height, strength);
   const normalMap = new THREE.CanvasTexture(canvas);
   normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping;
   return { map, normalMap };
@@ -984,8 +975,7 @@ void main() {
 }
 `;
 
-export function buildPiazza(options: RangeOptions): RangeEnvironment {
-  const kit = createKit(options);
+export function buildPiazza(options: RangeOptions, kit = createKit(options)): RangeEnvironment {
   const { scene, high, anisotropy, keep, track, photoSet, wall } = kit;
   // One wind for the whole square. It comes up the street from the low sun and crosses the lanes toward the lit fronts,
   // so a gust shows first in the side square's plane tree, then in the leaves on the cobbles, then in the washing.

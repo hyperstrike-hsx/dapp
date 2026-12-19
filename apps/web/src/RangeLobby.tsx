@@ -26,9 +26,10 @@ const CONTROLS: Array<[string, string]> = [
   ["LMB", "fire"],
   ["RMB", "aim / scope"],
   ["R", "reload"],
-  ["E", "use"],
+  ["E", "use props"],
   ["G", "drop"],
   ["F", "inspect"],
+  ["L", "flashlight"],
   ["Q", "last weapon"],
   ["1–0", "weapons"],
   ["V", "fire mode"],
@@ -38,7 +39,7 @@ const TOUCH_CONTROLS: Array<[string, string]> = [
   ["LEFT THUMB", "move"],
   ["DRAG", "aim"],
   ["FIRE", "hold"],
-  ["TAP PROMPT", "review"],
+  ["TAP PROMPT", "use"],
 ];
 
 // On a narrow screen the briefing is one long column, so its one action is docked to the bottom edge.
@@ -85,7 +86,7 @@ export function RangeLobby({ current, entered, touch, onDeploy, onLoad, onFoundr
 
   const onKeys = (event: KeyboardEvent<HTMLDivElement>) => {
     const index = RANGE_MAPS.findIndex((entry) => entry.id === shown);
-    // Rows of nine or six, or one sideways strip: count what shares the first row.
+    // Rows of six (nine on a phone held upright), or one sideways strip: count what shares the first row.
     const top = cards.current[0]?.offsetTop ?? 0;
     const perRow = cards.current.filter((card) => card && card.offsetTop === top).length || 1;
     const columns = perRow >= RANGE_MAPS.length ? 1 : perRow;
@@ -104,6 +105,10 @@ export function RangeLobby({ current, entered, touch, onDeploy, onLoad, onFoundr
       <strong>{entered ? "RESUME OPERATION" : "DEPLOY TO THE RANGE"}{" "}↗</strong>
     </button>
   );
+  // The keys: in the briefing, or as a footer under the ranges where those stand beside it.
+  const keys = (touch ? TOUCH_CONTROLS : CONTROLS).map(([key, does]) => (
+    <span key={key}><kbd>{key}</kbd>{does}</span>
+  ));
   // Every range's text sits in the same cell, so the panel is as tall as the longest and nothing
   // below it moves while the mouse travels over the cards. One long column has no mouse to follow.
   const sheets = docked ? [info] : RANGE_MAPS;
@@ -116,6 +121,7 @@ export function RangeLobby({ current, entered, touch, onDeploy, onLoad, onFoundr
           <div className="range-utilities">
             <button onClick={onFoundry}>STRIKE FOUNDRY ↗</button>
             <button onClick={onChart}>$HSX CANDLE CHART ↗</button>
+            <a href="/models/zombies/credits.html" target="_blank" rel="noopener noreferrer" style={{color:"inherit",fontSize:11,alignSelf:"center"}}>Credits ↗</a>
           </div>
           {tools}
         </header>
@@ -161,11 +167,7 @@ export function RangeLobby({ current, entered, touch, onDeploy, onLoad, onFoundr
                 </p>
               </div>
             )}
-            <p className="lobby-hint">
-              {(touch ? TOUCH_CONTROLS : CONTROLS).map(([key, does]) => (
-                <span key={key}><kbd>{key}</kbd>{does}</span>
-              ))}
-            </p>
+            <p className="lobby-hint">{keys}</p>
           </div>
         </div>
 
@@ -211,6 +213,8 @@ export function RangeLobby({ current, entered, touch, onDeploy, onLoad, onFoundr
             </button>
           ))}
         </div>
+
+        {!docked && <p className="lobby-hint lobby-hint-foot">{keys}</p>}
 
         {docked && <div className="lobby-dock">{action}</div>}
       </div>

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   AbiCoder,
+  concat,
   ContractFactory,
   Wallet,
   Contract,
@@ -21,6 +22,7 @@ import {
 } from "ethers";
 import {
   preflight,
+  genesisFreezeProblem,
   ROOT,
   HSX,
   WHYPE,
@@ -37,7 +39,7 @@ const rehearse = process.argv.includes("--rehearse");
 // publish smoke test) so the real oracle daemon can be pointed at it end to end.
 const hold = process.argv.includes("--hold");
 const PLAN =
-  "ProtocolAccess → [ConfigTimelock] → IndexRegistry(genesis baskets) → OracleSignerRegistry → IndexOracle → ProtocolConfig → STRIKEToken → HsxV3Twap → HsxSignedReference → HsxPriceOracle → StrikeMinter (+minter wiring) → FeeVault → SettlementManager → NativeBinaryMarket implementation → MarketFactory";
+  "ProtocolAccess → [ConfigTimelock] → IndexRegistry(genesis baskets) → IndexOracle (Chainlink CRE receiver) → ProtocolConfig → STRIKEToken → HsxV3Twap → HsxCreReference (Chainlink CRE receiver) → HsxPriceOracle → StrikeMinter (+minter wiring) → FeeVault → SettlementManager → NativeBinaryMarket implementation → MarketFactory";
 if (broadcast && rehearse) throw Error("Choose --rehearse or --broadcast");
 if (!broadcast && !rehearse) {
   console.log(
@@ -52,7 +54,7 @@ const artifact = async (name, file = name) =>
   );
 
 /** The deployment sequence. Identical for rehearsal and mainnet. */
-async function deployAll({ provider, signer, addresses, signers, collateralDecimals, genesis, manifest, save }) {
+async function deployAll({ provider, signer, addresses, cre, collateralDecimals, genesis, manifest, save }) {
   // HyperEVM small blocks are the default lane; refuse anything that cannot fit instead of hanging.
   const recent = await Promise.all(
     [0, 1, 2, 3, 4].map(async (back) => {
@@ -145,8 +147,7 @@ async function deployAll({ provider, signer, addresses, signers, collateralDecim
     genesis.compositionRoots,
     genesis.methodologyHash,
   ]);
-  const signerRegistry = await deploy("OracleSignerRegistry", [access, signers]);
-  const oracle = await deploy("IndexOracle", [registry, signerRegistry]);
+  const oracle = await deploy("IndexOracle", [registry, cre.forwarder, cre.owner, cre.name]);
   const config = await deploy("ProtocolConfig", [
     addresses.HS_COLLATERAL_ADDRESS,
     oracle,
@@ -154,7 +155,8 @@ async function deployAll({ provider, signer, addresses, signers, collateralDecim
   ]);
   const strike = await deploy("STRIKEToken", [signer.address]);
   const twap = await deploy("HsxV3Twap", [HSX_POOL, HSX, WHYPE, HYPE_PERP_INDEX, 10000]);
-  const reference = await deploy("HsxSignedReference", [signerRegistry]);
+  // The HSX/USD reference arrives from the same CRE workflow as the indexes, through its own receiver.
+  const reference = await deploy("HsxCreReference", [access, cre.forwarder, cre.owner, cre.name]);
   const hsxOracle = await deploy("HsxPriceOracle", [access, twap, reference]);
   const minter = await deploy("StrikeMinter", [strike, HSX, access, hsxOracle, addresses.HS_TREASURY]);
   await call("STRIKE minter wiring", strike, ["function setMinter(address)"], "setMinter", [minter]);
@@ -179,7 +181,8 @@ async function deployAll({ provider, signer, addresses, signers, collateralDecim
     HS_FACTORY_ADDRESS: factory,
     HS_INDEX_ORACLE_ADDRESS: oracle,
     HS_INDEX_REGISTRY_ADDRESS: registry,
-    HS_SIGNER_REGISTRY_ADDRESS: signerRegistry,
+    HS_CRE_FORWARDER: cre.forwarder,
+    HS_CRE_WORKFLOW_OWNER: cre.owner,
     HS_SETTLEMENT_ADDRESS: settlement,
     HS_MINTER_ADDRESS: minter,
     HS_STRIKE_ADDRESS: strike,
@@ -197,7 +200,7 @@ async function deployAll({ provider, signer, addresses, signers, collateralDecim
     VITE_FEE_VAULT_ADDRESS: fees,
   };
   await save();
-  return { access, registry, signerRegistry, oracle, reference, hsxOracle, minter, twap, factory, config };
+  return { access, registry, oracle, reference, hsxOracle, minter, twap, factory, config };
 }
 
 const envText = (env) =>
@@ -207,7 +210,7 @@ const envText = (env) =>
 const jsonSafe = (_, v) => (typeof v === "bigint" ? v.toString() : v);
 
 if (broadcast) {
-  const { provider, addresses, signers, collateralDecimals, review, genesis } = await preflight();
+  const { provider, addresses, cre, collateralDecimals, review, genesis } = await preflight();
   try {
     if (!process.env.HS_DEPLOYER_KEY) throw Error("Local deployer signer configuration missing");
     const commit = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", cwd: ROOT }).trim();
@@ -232,10 +235,10 @@ if (broadcast) {
     const manifestPath = resolve(ROOT, `infra/deployments/native-${Date.now()}.json`);
     const save = () => writeFile(manifestPath, JSON.stringify(manifest, jsonSafe, 2));
     await save();
-    await deployAll({ provider, signer, addresses, signers, collateralDecimals, genesis, manifest, save });
+    await deployAll({ provider, signer, addresses, cre, collateralDecimals, genesis, manifest, save });
     console.log(`\nDeployment recorded in ${manifestPath}. Environment for services and web:\n\n${envText(manifest.env)}\n`);
     console.log(
-      "Remaining explicit activation steps: multisig executes manifest.adminTransactions (role grants), explorer verification, then start oracle signers/publisher. Index genesis versions are live from the IndexRegistry constructor. No oracle values were fabricated.",
+      "Remaining explicit activation steps: multisig executes manifest.adminTransactions (role grants), explorer verification, then set the deployed oracle, registry and HSX reference addresses in cre/index-oracle/config.production.json, deploy the CRE workflow from HS_CRE_WORKFLOW_OWNER, and start the reporter hosts. Index genesis versions are live from the IndexRegistry constructor. No oracle values were fabricated.",
     );
   } finally {
     provider.destroy();
@@ -293,12 +296,6 @@ if (broadcast) {
       process.env.HS_COLLATERAL_ADDRESS = NATIVE_USDC;
       notes.push(`HS_COLLATERAL_ADDRESS unset → native USDC ${NATIVE_USDC}`);
     }
-    let signerKeys = null;
-    if (!process.env.HS_ORACLE_SIGNERS) {
-      signerKeys = [0, 1, 2].map(() => Wallet.createRandom());
-      process.env.HS_ORACLE_SIGNERS = signerKeys.map((w) => w.address).join(",");
-      notes.push("HS_ORACLE_SIGNERS unset → three throwaway signer keys (oracle publishing is smoke-tested)");
-    }
     if (!process.env.HS_GENESIS_CONFIG) {
       const standard = resolve(ROOT, "config/index-genesis.json");
       if (!(await exists(standard).then(() => true, () => false))) {
@@ -320,7 +317,9 @@ if (broadcast) {
       }
     }
     process.env.HS_RPC_URL = local;
-    const { addresses, signers, collateralDecimals, genesis } = await preflight({ rehearse: true, provider });
+    const { addresses, cre, collateralDecimals, genesis } = await preflight({ rehearse: true, provider });
+    const unfrozen = genesisFreezeProblem(genesis.generatedAt);
+    if (unfrozen) notes.push(`a broadcast would refuse these baskets: ${unfrozen}`);
     const signer = new Wallet(hexlify(randomBytes(32)), provider);
     await provider.send("anvil_setBalance", [signer.address, toBeHex(parseEther("100"))]);
     const manifest = {
@@ -337,7 +336,10 @@ if (broadcast) {
     const manifestPath = resolve(ROOT, `contracts/cache/rehearsal-${Date.now()}.json`);
     const save = () => writeFile(manifestPath, JSON.stringify(manifest, jsonSafe, 2));
     const balanceBefore = await provider.getBalance(signer.address);
-    const d = await deployAll({ provider, signer, addresses, signers, collateralDecimals, genesis, manifest, save });
+    // A fork has no DON: the throwaway deployer stands in for the Keystone forwarder so that the
+    // report path (metadata checks included) can be exercised. A broadcast uses the real forwarder.
+    const rehearsalCre = { forwarder: signer.address, owner: cre.owner ?? Wallet.createRandom().address, name: cre.name };
+    const d = await deployAll({ provider, signer, addresses, cre: rehearsalCre, collateralDecimals, genesis, manifest, save });
     const spent = balanceBefore - (await provider.getBalance(signer.address));
 
     // Post-deployment checks a mainnet launch would perform by hand.
@@ -378,15 +380,23 @@ if (broadcast) {
     const twap = new Contract(d.twap, ["function consult() view returns(uint192,uint64)", "function meanTick() view returns(int24)"], provider);
     const [twapUsdE8] = await twap.consult();
     checks.push(`HSX pool TWAP readable: mean tick ${await twap.meanTick()}, HYPE $${Number(rawPx) / 1e4}, HSX usdE8 ${twapUsdE8} ($${Number(twapUsdE8) / 1e8})`);
-    if (signerKeys && !hold) {
-      const ordered = [...signerKeys].sort((a, b) => (BigInt(a.address) < BigInt(b.address) ? -1 : 1)).slice(0, 2);
+    if (!hold) {
       const boundary = (Math.floor(now / 300) + 1) * 300;
       await provider.send("evm_setNextBlockTimestamp", [boundary]);
-      const refValue = { usdE8: twapUsdE8, observedAt: boundary, sequence: 1 };
-      const refDomain = { name: "HyperStrike HSX Reference", version: "1", chainId: 999, verifyingContract: d.reference };
-      const refTypes = { HsxReference: [{ name: "usdE8", type: "uint192" }, { name: "observedAt", type: "uint64" }, { name: "sequence", type: "uint64" }] };
-      const reference = new Contract(d.reference, ["function publish((uint192 usdE8,uint64 observedAt,uint64 sequence),bytes[])"], signer);
-      await (await reference.publish(refValue, await Promise.all(ordered.map((w) => w.signTypedData(refDomain, refTypes, refValue))), { gasLimit: 500000, nonce: await provider.getTransactionCount(signer.address, "latest") })).wait();
+      const coder = AbiCoder.defaultAbiCoder();
+      // workflowId ‖ workflowName ‖ workflowOwner ‖ reportId, as the Keystone forwarder passes it.
+      const metadata = (owner) => concat([id("rehearsal-workflow"), rehearsalCre.name, owner, "0x0001"]);
+      // Counted locally: ethers caches identical requests for 250 ms, and an automining fork answers
+      // faster than that, so asking twice can return the nonce the previous report just used.
+      let nextNonce = await provider.getTransactionCount(signer.address, "latest");
+      const nonce = () => nextNonce++;
+      // HSX reference through its CRE receiver, at the pool TWAP so the minter's cross-check passes.
+      const reference = new Contract(d.reference, ["function onReport(bytes,bytes)", "function consult() view returns(uint192,uint64)"], signer);
+      const hsxReport = coder.encode(["uint192", "uint64"], [twapUsdE8, boundary]);
+      if (await reference.onReport.staticCall(metadata(Wallet.createRandom().address), hsxReport).then(() => true, () => false))
+        throw Error("HSX reference accepted a report from a foreign workflow owner");
+      const hsxReceipt = await (await reference.onReport(metadata(rehearsalCre.owner), hsxReport, { gasLimit: 500000, nonce: await nonce() })).wait();
+      if ((await reference.consult())[0] !== twapUsdE8) throw Error("HSX reference not recorded");
       const observation = {
         indexId: id("HS-CS50"),
         versionId: genesis.versionIds[0],
@@ -398,34 +408,27 @@ if (broadcast) {
         sequence: 1,
       };
       const tuple = "(bytes32 indexId,bytes32 versionId,uint64 observedAt,uint192 valueE8,uint32 confidenceBps,bytes32 constituentRoot,bytes32 sourceDataRoot,uint64 sequence)";
-      const oracle = new Contract(d.oracle, [`function publish(${tuple},bytes[])`, `function latest(bytes32) view returns(${tuple})`], signer);
-      const domain = { name: "HyperStrike Index Oracle", version: "1", chainId: 999, verifyingContract: d.oracle };
-      const types = {
-        IndexObservation: [
-          { name: "indexId", type: "bytes32" },
-          { name: "versionId", type: "bytes32" },
-          { name: "observedAt", type: "uint64" },
-          { name: "valueE8", type: "uint192" },
-          { name: "confidenceBps", type: "uint32" },
-          { name: "constituentRoot", type: "bytes32" },
-          { name: "sourceDataRoot", type: "bytes32" },
-          { name: "sequence", type: "uint64" },
-        ],
-      };
-      const receipt = await (await oracle.publish(observation, await Promise.all(ordered.map((w) => w.signTypedData(domain, types, observation))), { gasLimit: 800000, nonce: await provider.getTransactionCount(signer.address, "latest") })).wait();
-      if ((await oracle.latest(observation.indexId)).valueE8 !== observation.valueE8) throw Error("Oracle publish not recorded");
-      checks.push(`2-of-3 EIP-712 index observation accepted on-chain (gas ${receipt.gasUsed}); signed HSX reference accepted`);
+      const oracle = new Contract(d.oracle, ["function onReport(bytes,bytes)", `function latest(bytes32) view returns(${tuple})`], signer);
+      const report = coder.encode([`${tuple}[]`], [[observation]]);
+      if (await reference.onReport.staticCall(metadata(rehearsalCre.owner), report).then(() => true, () => false))
+        throw Error("HSX reference accepted an index report");
+      if (await oracle.onReport.staticCall(metadata(Wallet.createRandom().address), report).then(() => true, () => false))
+        throw Error("Oracle accepted a report from a foreign workflow owner");
+      const receipt = await (await oracle.onReport(metadata(rehearsalCre.owner), report, { gasLimit: 800000, nonce: await nonce() })).wait();
+      if ((await oracle.latest(observation.indexId)).valueE8 !== observation.valueE8) throw Error("Oracle report not recorded");
+      checks.push(`CRE index report accepted from the forwarder stand-in and refused for a foreign workflow owner (gas ${receipt.gasUsed})`);
+      checks.push(`CRE HSX reference accepted (gas ${hsxReceipt.gasUsed}), refused for a foreign workflow owner and for an index-shaped report`);
       const minter = new Contract(d.minter, ["function quote(uint256) view returns(uint256,uint256,uint64)"], provider);
       const [hsxIn, hypeIn] = await minter.quote(parseEther("1"));
       checks.push(`STRIKE mint quote live: 1 STRIKE = ${Number(hsxIn) / 1e18} HSX burned + ${Number(hypeIn) / 1e18} HYPE`);
-    } else checks.push("oracle publishing NOT smoke-tested (real HS_ORACLE_SIGNERS supplied; rehearsal holds no keys)");
+    } else checks.push("CRE report paths NOT smoke-tested (--hold keeps the fork's clock real)");
     const gas = Object.entries(manifest.contracts).map(([n, c]) => `${n} ${c.gasUsed}`);
     // Held forks mine a block per second so off-chain services see the chain clock advance.
     if (hold) await provider.send("evm_setIntervalMining", [1]);
     if (hold)
       await writeFile(
         resolve(ROOT, "contracts/cache/rehearsal-hold.json"),
-        JSON.stringify({ rpc: local, env: manifest.env, deployerKey: signer.privateKey, signerKeys: signerKeys?.map((w) => w.privateKey) ?? [] }, null, 2),
+        JSON.stringify({ rpc: local, env: manifest.env, deployerKey: signer.privateKey }, null, 2),
       );
     console.log(`\nREHEARSAL PASSED on a local fork of HyperEVM block ${manifest.forkedAtBlock}. No real transaction was sent.`);
     for (const n of notes) console.log(`  note: ${n}`);

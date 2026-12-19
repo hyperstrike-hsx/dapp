@@ -588,8 +588,7 @@ function caskGeometry() {
   return merged;
 }
 
-export function buildReactor(options: RangeOptions): RangeEnvironment {
-  const kit = createKit(options);
+export function buildReactor(options: RangeOptions, kit = createKit(options)): RangeEnvironment {
   const { scene, high, anisotropy, keep, track, photoSet, wall } = kit;
   const metals = kit.metals();
 

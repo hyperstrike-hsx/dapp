@@ -32,6 +32,24 @@ export class MultisampledRenderPass extends RenderPass {
       : null;
   }
 
+  // Submit actual draws with the final attachment formats. Metal constructs
+  // distinct pipelines for the mirror, single-sample and multisampled passes.
+  prime(renderer: THREE.WebGLRenderer, fallback: THREE.WebGLRenderTarget) {
+    const target = this.target ?? fallback;
+    const before = renderer.getRenderTarget();
+    const rect = target.scissor.clone(), scissor = target.scissorTest;
+    target.scissorTest = true;
+    target.scissor.set(0,0,4,4);
+    try {
+      renderer.setRenderTarget(target);
+      renderer.render(this.scene,this.camera);
+    } finally {
+      target.scissor.copy(rect);
+      target.scissorTest = scissor;
+      renderer.setRenderTarget(before);
+    }
+  }
+
   override setSize(width: number, height: number) {
     this.target?.setSize(width, height);
   }

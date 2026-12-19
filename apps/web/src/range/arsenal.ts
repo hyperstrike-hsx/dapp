@@ -2,17 +2,19 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { carbineDetails, bullpupDetails, machinePistolDetails, magnumDetails, slideDetails, scopeDetails } from "./weaponDetails";
+import { buildFoundryAk, MAG_HOLD } from "./foundryAk";
 import { ARSENAL, type WeaponId, type WeaponSpec } from "./arsenalSpec";
 import type { Mover } from "./collider";
 import { blendPose, resolvePose, type HandPose, type ResolvedPose } from "./hands";
 import { DEAGLE_SKINS, FAMAS_SKINS, M4_SKINS, UZI_SKINS, type Skin } from "./skins";
-import { createFinishKit, prepareRifle, surfaceBuilt, surfaceWeapon, type FinishKit, type WeaponSurfacing } from "./weapon";
+import { createFinishKit, prepareRifle, surfaceBuilt, type FinishKit, type WeaponSurfacing } from "./weapon";
 
 // The six weapons.
 //
 // Every weapon lives in the same "weapon space": real metres, bore along -Z,
-// +Y up, origin where the web of the firing hand meets the grip. The AK and
-// the bolt-action are authored models normalised into that space; the M4, FAMAS,
+// +Y up, origin where the web of the firing hand meets the grip. The bolt-action uses a baked model.
+// The AK is built in foundryAk.ts. The M4, FAMAS,
 // Uzi and Desert Eagle are modelled here from extruded side profiles, turned parts and
 // chamfered blocks, then surfaced with the same edge-wear materials and skinned
 // after the index illustrations (see skins.ts).
@@ -73,7 +75,7 @@ const moved = (pose: HandPose, by: V3, curl?: number | number[]): HandPose => ({
 
 // ---- Modelling helpers ------------------------------------------------------
 
-type Builder = ReturnType<typeof createBuilder>;
+export type Builder = ReturnType<typeof createBuilder>;
 
 function createBuilder() {
   const root = new THREE.Group();
@@ -176,7 +178,7 @@ function createBuilder() {
   };
 }
 
-type Built = { root: THREE.Group; parts: Map<string, THREE.Object3D[]>; muzzle: V3; port: V3; dispose: () => void };
+export type Built = { root: THREE.Group; parts: Map<string, THREE.Object3D[]>; muzzle: V3; port: V3; dispose: () => void };
 const builtParts = (b: Builder) => new Map([...b.parts].filter(([name]) => name !== "body").map(([name, group]) => [name, [group as THREE.Object3D]]));
 
 function gripProfile(top0: number, top1: number, rake: number, length: number): Array<[number, number]> {
@@ -242,6 +244,7 @@ function buildM4(kit: FinishKit): Built {
   b.box(0.0022, 0.012, 0.0022, [0, B + 0.07, -0.4025], "blued", undefined, 0);
   b.cyl(0.0125, 0.006, [0, B, -0.536], "parkerized");
   b.cyl(0.0112, 0.044, [0, B, -0.558], "blued", "z", 0.0112, 12);
+  carbineDetails(b);
   redDot(b, [0, B + 0.074, -0.085], extras, geometries);
   // Moving parts.
   b.part("charge", [0, B + 0.022, 0.04]);
@@ -275,7 +278,7 @@ function buildFamas(kit: FinishKit): Built {
   b.profile([[-0.162, B + 0.03], [-0.206, B + 0.03], [-0.182, B + 0.098], [-0.158, B + 0.098]], 0.022, "grey", 0, 0.003);
   b.box(0.022, 0.014, 0.3, [0, B + 0.103, -0.035], "grey", undefined, 0.003);
   for (const x of [-0.009, 0.009]) b.box(0.003, 0.006, 0.29, [x, B + 0.112, -0.035], "grey", undefined, 0.001);
-  b.box(0.01, 0.014, 0.006, [0, B + 0.118, 0.1], "parkerized");
+  bullpupDetails(b);
   b.box(0.003, 0.014, 0.004, [0, B + 0.118, -0.172], "parkerized", undefined, 0);
   // Folded bipod legs along both sides.
   for (const x of [-0.03, 0.03]) {
@@ -314,7 +317,7 @@ function buildUzi(kit: FinishKit): Built {
     b.box(0.003, 0.024, 0.02, [x, 0.092, 0.112], "parkerized", undefined, 0.001);
   }
   b.box(0.0022, 0.016, 0.003, [0, 0.09, -0.142], "blued", undefined, 0);
-  b.box(0.012, 0.014, 0.004, [0, 0.089, 0.112], "blued", undefined, 0.0008);
+  machinePistolDetails(b);
   // Barrel nut and barrel.
   b.cyl(0.0178, 0.032, [0, B, -0.176], "blued", "z", 0.0178, 14);
   b.cyl(0.0195, 0.006, [0, B, -0.163], "blued", "z", 0.0195, 14);
@@ -396,6 +399,7 @@ function buildDeagle(kit: FinishKit): Built {
   b.cyl(0.0034, 0.0326, [0, 0.0066, -0.082], "blued", "x", 0.0034, 10);
   b.cyl(0.0034, 0.004, [-0.0138, -0.011, -0.0205], "blued", "x", 0.0034, 10);
 
+  magnumDetails(b);
   // Slide: the block behind the barrel, its two arms forward under the barrel joined at the nose, and what rides on it.
   b.part("bolt", [0, B, -0.07]);
   b.solid(prism(shouldered(0.0145, 0.0605, 0.0086), -0.0715, 0.044, 0.0018), "anodized");
@@ -411,6 +415,7 @@ function buildDeagle(kit: FinishKit): Built {
   b.box(0.002, 0.0118, 0.031, [0.0121, 0.0538, -0.05], "bright", [0, 0, 0.467], 0.0004);
   b.cyl(0.0088, 0.03, [0, B, -0.078], "bright", "z", 0.0088, 14);
 
+  slideDetails(b);
   // Seven rounds of .50 in a single stack: a magazine as deep as the grip, lying along its rake.
   const lean = -Math.atan(RAKE);
   b.part("mag", [0, FOOT, 0.02]);
@@ -789,9 +794,9 @@ const sideGrasp = (p: V3, curl = 0.85): HandPose => hand(p, [0.12, -0.25, -0.96]
 
 function setups(): RigSetup[] {
   // AK-47: rock the magazine out and in, then reach over to run the charging handle.
-  const akLeft = support([-0.014, -0.004, -0.33], [-0.027, 0.044, -0.405]);
-  const akSwap = magazineSwap(akLeft, sideGrasp([-0.032, -0.085, -0.2]), [0, -0.1, -0.075], [-0.55, 0, 0], 0.62);
-  const akHandle = overTop([0.02, 0.118, -0.215]);
+  const akLeft = support([-.017,.003,-.342],[-.024,.048,-.401],.78);
+  const akSwap = magazineSwap(akLeft, sideGrasp(MAG_HOLD), [0, -0.1, -0.075], [-0.55, 0, 0], 0.62);
+  const akHandle = overTop([.021,.106,-.179],.78);
   const ak: RigSetup = {
     id: "ak47", view: { p: [0, 0, 0], r: [0, 0, 0] },
     right: firing([0.02, -0.018, 0.049], [-0.025, -0.004, -0.04]), left: akLeft,
@@ -802,6 +807,30 @@ function setups(): RigSetup[] {
       sounds: [...akSwap.sounds, { t: 0.82, kind: "rack" }],
     },
   };
+
+  {
+    // Rock forward, draw down, catch the front lug, seat with a short overshoot.
+    // The magazine pivots inside the grasp, so the wrist and the steel travel together.
+    ak.cycle = { parts: { bolt: [{ t: .32, p: [0,0,.068] },{ t:.87 }] } };
+    ak.reload.body = [
+      {t:.14,p:[-.055,.062,-.018],r:[.28,.26,-.59]},
+      {t:.215,p:[-.052,.066,-.018],r:[.29,.28,-.61]},
+      {t:.29,p:[-.047,.049,-.014],r:[.23,.23,-.52]},
+      {t:.52,p:[-.052,.072,-.02],r:[.29,.26,-.61]},
+      {t:.59,p:[-.056,.072,-.019],r:[.3,.27,-.63]},
+      {t:.613,p:[-.056,.083,-.021],r:[.34,.27,-.65]},
+      {t:.647,p:[-.054,.069,-.019],r:[.285,.25,-.60]},
+      {t:.78,p:[-.055,.018,-.015],r:[.09,.14,.73]},
+      {t:.86,p:[-.051,.023,.009],r:[.125,.12,.76]},
+      {t:.897,p:[-.051,.015,-.004],r:[.09,.13,.71]},
+      {t:.97,p:[.002,-.006,-.007],r:[-.025,-.012,-.04]},
+    ];
+    ak.reload.left!.splice(akSwap.left.length,0,
+      {t:.665,pose:hand([-.114,-.013,-.179],[.53,.81,-.12],[.8,-.52,0],.26),via:true},
+      {t:.708,pose:moved(akHandle,[-.105,.035,0],.22),via:true});
+    ak.reload.left!.push({t:.94,pose:moved(akLeft,[-.09,.048,.01],.22),via:true});
+    ak.reload.sounds!.push({t:.89,kind:"boltHome"}, {t:.955,kind:"cloth"});
+  }
 
   // M4A1: straight magazine swap, then slap the bolt release.
   const m4Left = support([-0.016, 0.01, -0.28], [-0.033, 0.052, -0.35]);
@@ -885,7 +914,7 @@ function setups(): RigSetup[] {
   const riRight: HandPose = { ...hand([0.03, -0.012, 0.035], [0, -0.5, -0.87], [-1, 0, 0.05], [0.42, 0.92, 0.96, 1, 0.55]), thumb: [-0.023, 0.022, 0.02] };
   const rifle: RigSetup = {
     id: "rifle", view: { p: [0.03, 0.01, 0.06], r: [0, -0.03, 0] },
-    right: riRight, left: support([-0.014, -0.028, -0.36], [-0.026, 0.044, -0.41]),
+    right: riRight, left: support([-0.012, -0.012, -0.36], [-0.019, 0.027, -0.396]),
     ...boltAction(riRight),
   };
   // Desert Eagle: held out in one hand. The empty magazine is dropped; the other hand brings a full one up
@@ -920,6 +949,10 @@ function setups(): RigSetup[] {
       parts: { bolt: [{ t: 0 }, { t: 0.17, p: [0, 0, DEAGLE.travel] }, { t: 0.62 }] },
     },
   };
+  // Self-loaders complete a short action within a single shot interval.
+  for (const [setup, travel] of [[m4,.042], [famas,.036], [uzi,.033]] as const) {
+    setup.cycle = { parts: { bolt: [{ t: .37, p: [0,0,travel] }, { t: .92 }] } };
+  }
   return [ak, m4, famas, uzi, rifle, deagle];
 }
 
@@ -966,7 +999,8 @@ export function createArsenal(anisotropy: number, manager: THREE.LoadingManager,
   const config = setups();
 
   const makeRig = (setup: RigSetup, built: Built | null): WeaponRig => {
-    const spec = ARSENAL.find((weapon) => weapon.id === setup.id)!;
+    const source = ARSENAL.find((weapon) => weapon.id === setup.id)!;
+    const spec = setup.cycle && !source.cycleMs ? { ...source, cycleMs: Math.round(54600 / source.rpm) } : source;
     const root = built?.root ?? new THREE.Group();
     const muzzle = new THREE.Object3D();
     root.add(muzzle);
@@ -1026,6 +1060,7 @@ export function createArsenal(anisotropy: number, manager: THREE.LoadingManager,
   };
 
   const rigs = config.map((setup) => {
+    if (setup.id === "ak47") return makeRig(setup, buildFoundryAk(createBuilder(), kit));
     if (setup.id === "m4") return makeRig(setup, buildM4(kit));
     if (setup.id === "famas") return makeRig(setup, buildFamas(kit));
     if (setup.id === "uzi") return makeRig(setup, buildUzi(kit));
@@ -1035,17 +1070,6 @@ export function createArsenal(anisotropy: number, manager: THREE.LoadingManager,
   const byId = (id: WeaponId) => rigs.find((rig) => rig.spec.id === id)!;
   const loader = new GLTFLoader(manager);
 
-  loader.load("/models/ak-platform.glb", ({ scene: object }) => {
-    if (isDisposed()) return;
-    const rig = byId("ak47") as WeaponRig & { adopt: (parts: Map<string, THREE.Object3D[]>) => void };
-    const surfacing = surfaceWeapon(object, anisotropy);
-    disposers.push(surfacing.dispose);
-    rig.adopt(mountAuthored(rig.root, object, surfacing, [0, 0.065, -0.656], { mag: /^AK-47[ _]2[ _]Mag[ _]1$/, bolt: /^AK-47[ _]2[ _]Bolt[ _]Carrier[ _]1$/ }));
-    rig.muzzle.position.set(0, 0.065, -0.66);
-    rig.ready = true;
-    rig.port.set(0.03, 0.07, -0.16);
-  });
-
   loader.load("/models/bolt-action-rifle/rifle.gltf", ({ scene: object }) => {
     if (isDisposed()) return;
     const rig = byId("rifle") as WeaponRig & { adopt: (parts: Map<string, THREE.Object3D[]>) => void };
@@ -1053,6 +1077,11 @@ export function createArsenal(anisotropy: number, manager: THREE.LoadingManager,
     disposers.push(surfacing.dispose);
     // The bolt body turns and slides; the cocking piece behind it only slides.
     const parts = mountAuthored(rig.root, object, surfacing, [0, 0.07, -0.936], { bolt: /bolt_a$/i, striker: /bolt_b$/i });
+    const scope = createBuilder();
+    scopeDetails(scope);
+    const furniture = scope.finish(kit);
+    rig.root.add(scope.root);
+    disposers.push(furniture.dispose);
     // Five rounds on a stripper clip, shown only while reloading. Each round is its own part,
     // as they leave the clip one after another.
     const brass = new THREE.MeshStandardMaterial({ color: 0xb8863a, metalness: 1, roughness: 0.32 });

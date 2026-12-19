@@ -310,8 +310,7 @@ function forestTexture() {
   }, true);
 }
 
-export function buildRuin(options: RangeOptions): RangeEnvironment {
-  const kit = createKit(options);
+export function buildRuin(options: RangeOptions, kit = createKit(options)): RangeEnvironment {
   const { scene, high, anisotropy, track, photoSet, wall } = kit;
   const metals = kit.metals();
   const random = rng(4711);
@@ -530,20 +529,17 @@ export function buildRuin(options: RangeOptions): RangeEnvironment {
     edge: new THREE.Color(0.78, 0.6, 0.22),
     markings: 0.5,
     wet: -0.07,
+    drainage(x, z) {
+      let depth = 0;
+      for (const [a,b,r] of POOLS) depth = Math.max(depth, 1 - ((x-a)**2 + (z-b)**2)/(r*r));
+      return .42 * depth;
+    },
   });
   {
     const wetFloor = ground.onBeforeCompile;
     ground.onBeforeCompile = (shader, renderer) => {
       wetFloor.call(ground, shader, renderer);
       shader.fragmentShader = shader.fragmentShader
-        .replace("float floorWet = 0.0;", /* glsl */ `float floorWet = 0.0;
-          const vec3 RUIN_POOLS[${POOLS.length}] = vec3[${POOLS.length}](${POOLS.map((pool) => `vec3(${pool.map(glsl).join(", ")})`).join(", ")});
-          float ruinPools(vec2 at) {
-            float most = 0.0;
-            for (int i = 0; i < ${POOLS.length}; i++) { vec2 d = at - RUIN_POOLS[i].xy; most = max(most, 1.0 - dot(d, d) / (RUIN_POOLS[i].z * RUIN_POOLS[i].z)); }
-            return most;
-          }`)
-        .replace("0.06 + floorWetBias;", "0.06 + floorWetBias + ruinPools(slab) * 0.42;")
         .replace("#include <map_fragment>", /* glsl */ `#include <map_fragment>
           {
             vec2 at = vFloorWorld.xz;

@@ -22,9 +22,10 @@ import {
   candidateOf,
   genesisNames,
   observationsOf,
-  verifyCandidate,
 } from "./oracle-engine";
 import { refreshComposite, thin } from "./composite-feed";
+import { stringify } from "./store";
+import { aggregate, parseReport } from "../../../cre/index-oracle/aggregate";
 
 const NOW = 1_800_000_000;
 const weapons = ["AK-47", "M4A4", "AWP", "USP-S", "Glock-18", "Desert Eagle"];
@@ -55,7 +56,7 @@ const catalogue: { name: string; usd: number; units: number }[] = [
     units: 5000 - i,
   })),
 ];
-/** Five venues in their real wire formats. `skew` moves one venue; `down` takes venues offline. */
+/** Every venue in its real wire format; the relayed ones answer only when a key is configured. `skew` moves one venue; `down` takes venues offline. */
 function market(
   options: {
     factor?: number;
@@ -161,6 +162,62 @@ function market(
               count: 50,
             })),
           );
+    if (url.includes("csfloat.com"))
+      return off("csfloat")
+        ? new Response("", { status: 500 })
+        : new Response(
+            JSON.stringify(
+              catalogue.map((c) => ({
+                market_hash_name: c.name,
+                quantity: 45,
+                min_price: Math.round(px("csfloat", c.usd) * 100),
+              })),
+            ),
+            { headers: { "Last-Modified": new Date((time - 60) * 1000).toUTCString() } },
+          );
+    if (url.includes("white.market/v1/prices/730.json.meta.json"))
+      return json({ data_as_of: new Date((time - 240) * 1000).toISOString() });
+    if (url.includes("white.market"))
+      return off("whitemarket")
+        ? new Response("", { status: 500 })
+        : json(
+            catalogue.map((c) => ({
+              market_hash_name: c.name,
+              price: px("whitemarket", c.usd).toFixed(3),
+              market_product_count: 20,
+            })),
+          );
+    if (url.includes("cspriceapi.com")) {
+      if (off("cspriceapi")) return new Response("", { status: 500 });
+      const wanted: string[] | undefined = init?.body
+        ? JSON.parse(String(init.body)).items
+        : undefined;
+      const markets = new URL(url).searchParams.get("markets")!.split(",");
+      return json({
+        currency: "USD",
+        items: Object.fromEntries(
+          catalogue
+            .filter((c) => !wanted || wanted.includes(c.name))
+            .map((c) => [
+              c.name,
+              Object.fromEntries(
+                markets
+                  .filter((m) => !off(m))
+                  .map((m) => [
+                    m,
+                    {
+                      price: px(m, c.usd),
+                      currency: "USD",
+                      count: 60,
+                      phase: null,
+                      updated_at: new Date((time - 120) * 1000).toISOString(),
+                    },
+                  ]),
+              ),
+            ]),
+        ),
+      });
+    }
     throw Error(`Unexpected request ${url}`);
   }) as typeof fetch;
 }
@@ -199,6 +256,7 @@ const liveQuotes = async (config: GenesisConfig, request: typeof fetch) => {
   return observationsOf(snapshots, names);
 };
 const T = NOW + 300;
+const DIRECT = VENUE_IDS.slice(0, 7);
 
 describe("venue adapters", () => {
   it("converts every wire format to exact E8 integers", async () => {
@@ -208,7 +266,7 @@ describe("venue adapters", () => {
     expect(usdE8(-1)).toBe(0n);
     const { snapshots, failures } = await readVenues(null, market());
     expect(failures).toEqual([]);
-    expect(snapshots.map((s) => s.providerId)).toEqual(VENUE_IDS);
+    expect(snapshots.map((s) => s.providerId)).toEqual(DIRECT);
     const name = "Vault5 Case"; // $2.50
     for (const s of snapshots)
       expect(s.rows.get(name)!.askE8).toBe(250_000_000n);
@@ -222,10 +280,62 @@ describe("venue adapters", () => {
       market({ down: ["waxpeer"] }),
     );
     expect(failures.map((f) => f.providerId)).toEqual(["waxpeer"]);
-    expect(snapshots).toHaveLength(4);
+    expect(snapshots).toHaveLength(6);
     const payload = JSON.parse(extractPayload(snapshots[0], ["Vault5 Case"]));
     expect(payload.rows).toHaveLength(1);
     expect(payload.bodySha256).toMatch(/^0x[0-9a-f]{64}$/);
+  });
+});
+
+describe("relayed venues", () => {
+  const withKey = async <R>(run: () => Promise<R>) => {
+    process.env.HS_CSPRICEAPI_KEY = "test-key";
+    try {
+      return await run();
+    } finally {
+      delete process.env.HS_CSPRICEAPI_KEY;
+    }
+  };
+  it("are skipped without a key and read through one request with it", async () => {
+    expect((await readVenues(["Vault5 Case"], market())).snapshots).toHaveLength(7);
+    await withKey(async () => {
+      const { snapshots, failures } = await readVenues(
+        ["Vault5 Case"],
+        market({ down: ["youpin"] }),
+      );
+      // A venue the aggregator did not return is reported, not silently dropped.
+      expect(failures).toEqual([
+        { providerId: "youpin", reason: "no usable rows" },
+      ]);
+      expect(snapshots.map((s) => s.providerId)).toEqual(
+        VENUE_IDS.filter((id) => id !== "youpin"),
+      );
+      const relayed = snapshots.filter((s) => s.channel === "cspriceapi");
+      expect(relayed).toHaveLength(6);
+      expect(relayed[0].rows.get("Vault5 Case")!.askE8).toBe(250_000_000n);
+      expect(observationsOf(relayed, ["Vault5 Case"])[0].channel).toBe("cspriceapi");
+      expect(observationsOf(snapshots.slice(0, 1), ["Vault5 Case"])[0].channel).toBeUndefined();
+    });
+  });
+  it("fourteen sources price the index, and a compromised aggregator cannot move it", async () => {
+    await withKey(async () => {
+      const config = await genesis();
+      expect(config.baskets[0].constituents[0].mappings).toHaveLength(14);
+      const honest = await liveQuotes(config, market({ factor: 1.04 }));
+      const skew = Object.fromEntries(
+        VENUE_IDS.slice(7).map((id) => [id, 1.1]),
+      );
+      const attacked = await liveQuotes(config, market({ skew }));
+      for (const basket of config.baskets) {
+        expect(
+          Number(candidateOf(basket, buildInput(basket, T, honest))!.valueE8) / 1e8,
+        ).toBeCloseTo(1040, -1);
+        // Seven relayed venues all 10% high: the direct venues still decide.
+        expect(
+          Number(candidateOf(basket, buildInput(basket, T, attacked))!.valueE8) / 1e8,
+        ).toBeCloseTo(1000, 5);
+      }
+    });
   });
 });
 
@@ -266,7 +376,7 @@ describe("genesis basket selection", () => {
   });
 });
 
-describe("index computation and independent signing", () => {
+describe("index computation", () => {
   it("starts at 1,000 and tracks a uniform move exactly", async () => {
     const config = await genesis();
     const flat = await liveQuotes(config, market());
@@ -281,6 +391,38 @@ describe("index computation and independent signing", () => {
       expect(moved.confidenceBps).toBeGreaterThanOrEqual(9000);
       expect(moved.sequence).toBe(String(T / 300));
     }
+  });
+  it("what a reporter serves is what the CRE workflow parses and medians", async () => {
+    const config = await genesis();
+    const basket = config.baskets[0];
+    const served = (factor: number) =>
+      liveQuotes(config, market({ factor })).then((quotes) =>
+        // Exactly the body oracle-daemon writes for GET /observations/<slot>.
+        stringify({
+          slot: T,
+          reporter: "r",
+          observations: config.baskets.map(
+            (b) => candidateOf(b, buildInput(b, T, quotes))!,
+          ),
+        }),
+      );
+    const reports = await Promise.all(
+      [1.02, 1.021, 1.0205, 1.3].map(async (f) => parseReport(await served(f), T)),
+    );
+    expect(reports[0]).toHaveLength(5);
+    const agreed = aggregate(
+      {
+        indexId: basket.indexId,
+        versionId: basket.versionId,
+        constituentRoot: basket.compositionRoot,
+      },
+      reports,
+      { minReporters: 3, maxSpreadBps: 50 },
+    );
+    if (!agreed.available) throw Error(agreed.reason);
+    expect(agreed.reporters).toBe(3);
+    // The lying fourth reporter (+30%) is outside the agreement band.
+    expect(Number(agreed.valueE8) / 1e8).toBeCloseTo(1020.5, 0);
   });
   it("one manipulated venue cannot move the index", async () => {
     const config = await genesis();
@@ -307,56 +449,6 @@ describe("index computation and independent signing", () => {
             1e8,
         ).toBeCloseTo(1000, 5);
     }
-  });
-  it("a signer accepts an honest proposal and refuses every tampered one", async () => {
-    const config = await genesis();
-    const basket = config.baskets[1];
-    const proposerQuotes = await liveQuotes(config, market());
-    const own = await liveQuotes(config, market({ factor: 1.002 }));
-    const input = buildInput(basket, T, proposerQuotes);
-    const candidate = candidateOf(basket, input)!;
-    const now = T + 5;
-    expect(
-      verifyCandidate(config, candidate, input, own, now).gapBps,
-    ).toBeLessThan(75);
-    // Value changed after the fact.
-    expect(() =>
-      verifyCandidate(
-        config,
-        { ...candidate, valueE8: "100100000000" },
-        input,
-        own,
-        now,
-      ),
-    ).toThrow("deterministic replay");
-    // Self-consistent inputs that disagree with what the signer sees itself.
-    const forgedQuotes = await liveQuotes(config, market({ factor: 1.05 }));
-    const forgedInput = buildInput(basket, T, forgedQuotes);
-    expect(() =>
-      verifyCandidate(
-        config,
-        candidateOf(basket, forgedInput)!,
-        forgedInput,
-        own,
-        now,
-      ),
-    ).toThrow("independently fetched");
-    // Swapped composition, stale boundary, and no independent data.
-    expect(() =>
-      verifyCandidate(
-        config,
-        { ...candidate, indexId: config.baskets[2].indexId },
-        input,
-        own,
-        now,
-      ),
-    ).toThrow("committed composition");
-    expect(() =>
-      verifyCandidate(config, candidate, input, own, T + 241),
-    ).toThrow("publication window");
-    expect(() => verifyCandidate(config, candidate, input, [], now)).toThrow(
-      "no independent index value",
-    );
   });
 });
 
@@ -394,13 +486,15 @@ describe("published multi-venue feed", () => {
       // Cent rounding on low-priced cases shifts the move slightly.
       expect(i.value).toBeCloseTo(1050, -1);
       expect(i.history.length).toBe(first.indexes[0].history.length + 1);
-      expect(i.constituents.every((c) => c.sources === 3)).toBe(true);
+      expect(i.constituents.every((c) => c.sources === 5)).toBe(true);
     }
     await expect(
       refreshComposite(
         first,
         config,
-        market({ down: ["skinport", "lisskins", "waxpeer"] }),
+        market({
+          down: ["skinport", "lisskins", "waxpeer", "csfloat", "whitemarket"],
+        }),
       ),
     ).rejects.toThrow("preserving the published snapshot");
   });

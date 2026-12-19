@@ -25,6 +25,12 @@ export type VenueObservation = {
   sourceSequence?: string;
   rawPayloadHash: `0x${string}`;
   integrityValid?: boolean;
+  /**
+   * Set when the quote was not read from the venue itself but relayed by a
+   * price aggregator (the aggregator's id). Relayed quotes add depth; they
+   * never define the price band or count towards the venue minimum.
+   */
+  channel?: string;
 };
 export type ProviderInstrumentMapping = {
   providerId: string;
@@ -45,6 +51,8 @@ export type HrpPolicy = {
   minSources?: number;
   /** Age below this carries no staleness penalty (a venue's own cache cadence). */
   freshMs?: number;
+  /** Combined weight ceiling, in percent, for all quotes relayed by aggregators. */
+  relayedCapPct?: bigint;
 };
 export const DEFAULT_HRP_POLICY: HrpPolicy = {
   maxAgeMs: 300_000,
@@ -53,17 +61,21 @@ export const DEFAULT_HRP_POLICY: HrpPolicy = {
   disabledProviders: [],
 };
 /**
- * HS-MVA-1: consolidated lowest executable ask. Public CS2 venues are sell-side
+ * HS-MVA-2: consolidated lowest executable ask. Public CS2 venues are sell-side
  * books (seller pays the fee, so the ask is the buyer's all-in cost); resting
  * bids exist on a minority of venues and only cross-check the ask. Three
  * independent venues are the minimum because a lone ask is cheap to post.
+ * Venues read directly set the outlier band and the minimum; venues relayed by
+ * an aggregator share one intermediary, so together they carry at most 40%.
  */
 export const ASK_REFERENCE_POLICY: HrpPolicy = {
   mode: "ASK",
   minSources: 3,
-  maxAgeMs: 600_000,
-  // Venue price lists are themselves cached for up to five minutes.
+  // Venue price lists are cached upstream: five minutes on most, and White.Market
+  // regenerates its export roughly every eight, stamped with the data's own time.
+  maxAgeMs: 900_000,
   freshMs: 300_000,
+  relayedCapPct: 40n,
   maxSpreadBps: 1500n,
   minDepthUsdE8: 100n * E8,
   disabledProviders: [],
@@ -162,9 +174,13 @@ export function referencePrice(
     .sort((a, b) =>
       a.providerId < b.providerId ? -1 : a.providerId > b.providerId ? 1 : 0,
     );
-  if (quotes.length < minSources) return { status: "UNAVAILABLE", rejected };
-  const m = median(quotes.map((q) => q.mid));
-  const mad = median(quotes.map((q) => abs(q.mid - m)));
+  // Only venues read directly anchor the price: an aggregator relaying many
+  // venues at once must not be able to move the band or reach the minimum alone.
+  const direct = (list: typeof quotes) => list.filter((q) => !q.channel);
+  if (direct(quotes).length < minSources)
+    return { status: "UNAVAILABLE", rejected };
+  const m = median(direct(quotes).map((q) => q.mid));
+  const mad = median(direct(quotes).map((q) => abs(q.mid - m)));
   const limit =
     (m * 1250n) / 10_000n > (mad * 7413n) / 1000n
       ? (m * 1250n) / 10_000n
@@ -174,7 +190,8 @@ export function referencePrice(
     rejected.push({ providerId: q.providerId, reason: "OUTLIER" });
     return false;
   });
-  if (valid.length < minSources) return { status: "UNAVAILABLE", rejected };
+  if (direct(valid).length < minSources)
+    return { status: "UNAVAILABLE", rejected };
   const depth = valid.map((q) => {
     const observed =
       (ask ? 0n : (q.bidDepthUsdE8 ?? 0n)) + (q.askDepthUsdE8 ?? 0n);
@@ -186,6 +203,18 @@ export function referencePrice(
   });
   const weights =
     valid.length === 2 ? [WAD / 2n, WAD / 2n] : cappedWeights(depth);
+  const relayedTotal = valid.reduce(
+    (s, q, i) => (q.channel ? s + weights[i] : s),
+    0n,
+  );
+  const relayedCap = (WAD * (policy.relayedCapPct ?? 100n)) / 100n;
+  if (relayedTotal > relayedCap)
+    valid.forEach((q, i) => {
+      weights[i] = q.channel
+        ? (weights[i] * relayedCap) / relayedTotal
+        : (weights[i] * (WAD - relayedCap)) / (WAD - relayedTotal);
+    });
+  const half = weights.reduce((s, w) => s + w, 0n) / 2n;
   let valueE8 = (valid[0].mid + valid[1].mid) / 2n;
   if (valid.length > 2) {
     const sorted = valid
@@ -194,7 +223,7 @@ export function referencePrice(
     let sum = 0n;
     for (const q of sorted) {
       sum += q.weight;
-      if (sum >= WAD / 2n) {
+      if (sum >= half) {
         valueE8 = q.mid;
         break;
       }
@@ -215,7 +244,7 @@ export function referencePrice(
   const dispersion = median(valid.map((q) => (abs(q.mid - m) * 10_000n) / m));
   const components = {
     sources: ask
-      ? valid.length === 3
+      ? direct(valid).length === 3
         ? 400
         : 0
       : valid.length === 2
@@ -345,13 +374,18 @@ export function continuityDivisor(
     throw new Error("Invalid continuity inputs");
   return (oldValueE8 * WAD) / newRawE18;
 }
-/** Left-continuous step TWAP, with samples covering both window boundaries. */
-export function settlementTwap(
+/**
+ * Mirrors SettlementManager.windowValue: the median of the usable observations
+ * within ±5 minutes, then ±15 minutes, then ±1 hour. Both window boundaries
+ * must be present, no gap may exceed the radius, and at least three samples
+ * are needed. An even count takes the mean of the two middle values.
+ */
+export function settlementMedian(
   observations: readonly IndexObservation[],
   indexId: string,
   t: number,
   now: number,
-  incident = false,
+  voided: ReadonlySet<number> = new Set(),
 ):
   | {
       state: "READY";
@@ -360,43 +394,40 @@ export function settlementTwap(
       window: "PRIMARY" | "FALLBACK";
     }
   | { state: "WAITING" | "INVALID" } {
-  if (incident) return { state: now >= t + 86400 ? "INVALID" : "WAITING" };
-  for (const radius of [300, 900]) {
-    if (now < t + radius) continue;
+  for (const radius of [300, 900, 3600]) {
+    // The last sample may land up to the publication window after its slot.
+    if (now < t + radius + 240) continue;
     const rows = observations
       .filter(
         (o) =>
           o.indexId === indexId &&
           o.observedAt >= t - radius &&
           o.observedAt <= t + radius &&
+          o.observedAt % 300 === 0 &&
+          o.valueE8 > 0n &&
           o.confidenceBps >= 8500 &&
-          o.status !== "UNSAFE",
+          !voided.has(o.observedAt),
       )
       .sort((a, b) => a.observedAt - b.observedAt);
     if (
       rows.length < 3 ||
       rows[0].observedAt !== t - radius ||
       rows.at(-1)!.observedAt !== t + radius ||
-      new Set(rows.map((o) => o.observedAt)).size !== rows.length
+      rows.some(
+        (o, i) =>
+          i > 0 &&
+          (o.observedAt - rows[i - 1].observedAt > radius ||
+            o.observedAt === rows[i - 1].observedAt ||
+            o.sequence <= rows[i - 1].sequence),
+      )
     )
       continue;
-    let weighted = 0n;
-    let valid = true;
-    for (let i = 0; i < rows.length - 1; i++) {
-      const duration = rows[i + 1].observedAt - rows[i].observedAt;
-      if (duration > radius || rows[i + 1].sequence <= rows[i].sequence) {
-        valid = false;
-        break;
-      }
-      weighted += rows[i].valueE8 * BigInt(duration);
-    }
-    if (valid)
-      return {
-        state: "READY",
-        valueE8: weighted / BigInt(radius * 2),
-        sequences: rows.map((o) => o.sequence),
-        window: radius === 300 ? "PRIMARY" : "FALLBACK",
-      };
+    return {
+      state: "READY",
+      valueE8: median(rows.map((o) => o.valueE8)),
+      sequences: rows.map((o) => o.sequence),
+      window: radius === 300 ? "PRIMARY" : "FALLBACK",
+    };
   }
   return { state: now >= t + 86400 ? "INVALID" : "WAITING" };
 }

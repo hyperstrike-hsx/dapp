@@ -10,11 +10,11 @@ groups:
         for: 0m
         labels: { severity: warning }
       - alert: PublicationLate
-        expr: hyperstrike_publication_latency_seconds > 90
+        expr: hyperstrike_publication_latency_seconds > 240
         for: 0m
         labels: { severity: critical }
-      - alert: QuorumLost
-        expr: hyperstrike_oracle_signatures < 2
+      - alert: ReportersBelowMinimum
+        expr: hyperstrike_reporters_agreeing < 3
         for: 1m
         labels: { severity: critical }
       - alert: CollateralInvariant

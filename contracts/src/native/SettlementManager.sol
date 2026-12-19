@@ -43,6 +43,9 @@ contract SettlementManager is ReentrancyGuard {
         treasury = t;
     }
 
+    /// The median of the usable observations within `radius` of `time`: one bad five-minute print
+    /// cannot move the result. Each observation is itself the median across reporter hosts agreed
+    /// by the Chainlink DON. An even count takes the mean of the two middle values.
     function windowValue(bytes32 indexId, uint64 time, uint64 radius)
         public
         view
@@ -50,10 +53,9 @@ contract SettlementManager is ReentrancyGuard {
     {
         // The last sample may land up to the oracle's publication window after its slot.
         if (block.timestamp < time + radius + oracle.PUBLICATION_WINDOW()) return (false, 0);
-        uint256 weighted;
+        uint192[] memory sorted = new uint192[](radius / 150 + 1);
         uint64 previousSequence;
         uint64 previousTime;
-        uint192 previousValue;
         uint256 count;
         for (uint64 ts = time - radius; ts <= time + radius; ts += 300) {
             T.Observation memory o = oracle.at(indexId, ts);
@@ -61,17 +63,20 @@ contract SettlementManager is ReentrancyGuard {
                 if (ts == time - radius || ts == time + radius) return (false, 0);
                 continue;
             }
-            if (o.sequence <= previousSequence) return (false, 0);
-            if (count > 0) {
-                if (ts - previousTime > radius) return (false, 0);
-                weighted += uint256(previousValue) * (ts - previousTime);
-            }
+            if (o.sequence <= previousSequence || (count > 0 && ts - previousTime > radius)) return (false, 0);
             previousSequence = o.sequence;
             previousTime = ts;
-            previousValue = o.valueE8;
-            count++;
+            uint256 i = count++;
+            for (; i > 0 && sorted[i - 1] > o.valueE8; i--) sorted[i] = sorted[i - 1];
+            sorted[i] = o.valueE8;
         }
-        return count >= 3 ? (true, uint192(weighted / (radius * 2))) : (false, uint192(0));
+        if (count < 3) return (false, 0);
+        return (
+            true,
+            count % 2 == 1
+                ? sorted[count / 2]
+                : uint192((uint256(sorted[count / 2 - 1]) + sorted[count / 2]) / 2)
+        );
     }
 
     function compute(NativeBinaryMarket m) public view returns (uint192 value, uint8 result) {

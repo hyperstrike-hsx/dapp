@@ -1,16 +1,18 @@
+import { hordeRecordings } from "./recordings";
+import { infectedDebris } from "./infectedDebris";
 import * as THREE from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { infectedMotion, detachedParts } from "./infectedMotion";
 import { comboMultiplier, killScore, spawnOrder, wavePlan, zombieStats, type ZombieKind } from "./hordeRules";
 import type { Glow } from "./volumetric";
-import { createZombieModel, loadZombies, type ClipKey, type ZombieLibrary, type ZombieModel } from "./zombieModels";
+import { createZombieModel, GAITS, loadZombies, type ClipKey, type ZombieLibrary, type ZombieModel } from "./zombieModels";
 
 // Wave mode.
 //
 // The dead climb out of the range floor in escalating waves. Bodies are skinned
 // models with clip animation (see zombieModels.ts), loaded the first time the
 // mode starts. Bullets hit unseen shapes that follow the bones, so a shot knows
-// whether it took a head, an arm or a leg; heads and forearms come off by
-// collapsing their bones. Everything is pooled: no allocation while the mode runs.
+// whether it took a head, an arm or a leg; the hit section retains the animated pose
+// as it separates. Body slots, debris and detached sections are reused.
 //
 // Entering the mode must not stall a frame, and two things would: a light added to the
 // scene (three.js builds every lit shader again for the new count) and a material drawn
@@ -84,7 +86,7 @@ export type Horde = {
   dispose: () => void;
 };
 
-const POOL = 20, GORE = 420, STAINS = 36;
+const POOL = 20;
 /** The mood at which the alarm beacons come up: below it the room's own lamps are still fading out. */
 export const ALARM_FROM = 0.4;
 const BOUNDS = { x: 8.3, zMin: -23, zMax: 7.2 };
@@ -98,8 +100,9 @@ type Zombie = {
   model: ZombieModel;
   head: THREE.Bone;
   chest: THREE.Bone;
-  forearms: [THREE.Bone, THREE.Bone];
-  eyes: THREE.Mesh;
+  motion: ReturnType<typeof infectedMotion>;
+  injured: boolean;
+  trauma: number[];
   proxies: Proxy[];
   actions: Partial<Record<ClipKey, THREE.AnimationAction>>;
   playing: ClipKey | null;
@@ -118,8 +121,7 @@ type Zombie = {
   struck: boolean;
   groanAt: number;
   quirk: number;
-  headless: boolean;
-  armGone: [boolean, boolean];
+  fallTwist: number;
   /** The obstacle being walked around (-1 for none) and the side chosen to pass it on. */
   skirting: number;
   detour: number;
@@ -154,12 +156,7 @@ export function createHorde(options: HordeOptions): Horde {
   const keep = <T extends { dispose: () => void }>(item: T) => { disposables.push(item); return item; };
 
   // ---- Shared pieces --------------------------------------------------------------
-  const eyeMaterials = {
-    walker: keep(new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 3.4, 0.5), toneMapped: false })),
-    runner: keep(new THREE.MeshBasicMaterial({ color: new THREE.Color(4.2, 1.5, 0.15), toneMapped: false })),
-    brute: keep(new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 0.25, 0.15), toneMapped: false })),
-  };
-  const eyeGeometry = keep(mergeGeometries([-0.034, 0.034].map((x) => new THREE.SphereGeometry(0.011, 8, 6).translate(x, 0, 0)), false)!);
+  const detached = keep(detachedParts(group));
   // Bullets test these instead of the skinned mesh: cheap, and each one names the part it covers.
   const proxyMaterial = keep(new THREE.MeshBasicMaterial({ visible: false }));
   const limbGeometry = keep(new THREE.CylinderGeometry(1, 1, 1, 8));
@@ -181,31 +178,31 @@ export function createHorde(options: HordeOptions): Horde {
     ["arm1", "bip R UpperArm", "bip R Forearm", 0.075, false],
     ["arm1", "bip R Forearm", "bip R Hand", 0.065, true],
     ["leg", "bip L Thigh", "bip L Calf", 0.105, false],
-    ["leg", "bip L Calf", "bip L Foot", 0.085, false],
+    ["leg", "bip L Calf", "bip L Foot", 0.085, true],
     ["leg", "bip R Thigh", "bip R Calf", 0.105, false],
-    ["leg", "bip R Calf", "bip R Foot", 0.085, false],
+    ["leg", "bip R Calf", "bip R Foot", 0.085, true],
   ];
   const buildZombie = (index: number, models: ZombieLibrary): Zombie => {
-    // Step through the bodies so neighbouring slots differ in build and skeleton.
-    const model = createZombieModel(models, index * 3);
+    // Open with the two artist meshes, then alternate silhouettes without repeating a body.
+    const order = [11,5,0,8,3,6,2,10,1,7,4,9];
+    const model = createZombieModel(models, models.variants.length === order.length ? order[index % order.length] : index);
     const root = new THREE.Group();
     root.rotation.order = "YXZ";
     root.visible = false;
     root.add(model.object);
     const head = model.bone("bip Head");
-    // Eyes are placed in the bind pose, then ride the head bone.
-    root.updateMatrixWorld(true);
-    const eyes = new THREE.Mesh(eyeGeometry, eyeMaterials.walker);
-    head.getWorldPosition(eyes.position).add(tmp.set(0, 0.075, 0.098));
-    root.add(eyes);
-    head.attach(eyes);
-    const proxies = PARTS.map(([zone, from, to, radius, lower]): Proxy => {
+    const motion = infectedMotion(model);
+    const proxies = PARTS.map(([zone, from, to, radius, lower], proxyIndex): Proxy => {
       const mesh = new THREE.Mesh(to ? limbGeometry : headGeometry, proxyMaterial);
       mesh.userData.zombie = index;
       mesh.userData.zone = zone;
+      mesh.userData.proxy = proxyIndex;
       mesh.visible = false;
       group.add(mesh);
-      return { mesh, zone, from: model.bone(from), to: to ? model.bone(to) : null, radius, lower, live: true };
+      const width = zone === "body" ? model.girth : zone.startsWith("arm")
+        ? model.skeleton === "female" ? .69 : .84
+        : zone === "leg" ? .88 : 1;
+      return { mesh, zone, from: model.bone(from), to: to ? model.bone(to) : null, radius: radius * width, lower, live: true };
     });
     const blob = new THREE.Mesh(blobGeometry, blobMaterial);
     blob.position.y = 0.012;
@@ -213,8 +210,8 @@ export function createHorde(options: HordeOptions): Horde {
     root.add(blob);
     group.add(root);
     return {
-      root, model, head, chest: model.bone("bip Spine1"), forearms: [model.bone("bip L Forearm"), model.bone("bip R Forearm")], eyes, proxies, actions: {}, playing: null, gait: "walk", blob,
-      kind: "walker", state: "free", health: 0, speed: 0, damage: 0, scale: 1, timer: 0, stagger: 0, facing: 0, fall: 1, struck: false, groanAt: 0, quirk: Math.random(), headless: false, armGone: [false, false], skirting: -1, detour: 0, held: 0, sideAxis: 0, sidestep: 0,
+      root, model, head, chest: model.bone("bip Spine1"), motion, injured: false, trauma: [0,0,0,0], proxies, actions: {}, playing: null, gait: "walk", blob,
+      kind: "walker", state: "free", health: 0, speed: 0, damage: 0, scale: 1, timer: 0, stagger: 0, facing: 0, fall: 1, struck: false, groanAt: 0, quirk: Math.random(), fallTwist: 0, skirting: -1, detour: 0, held: 0, sideAxis: 0, sidestep: 0,
     };
   };
   const nextFrame = () => new Promise<void>((resolve) => { requestAnimationFrame(() => resolve()); });
@@ -224,18 +221,24 @@ export function createHorde(options: HordeOptions): Horde {
       if (disposed) return;
       library = models;
       // A body and its skeleton take a millisecond or two to copy: two a frame goes unnoticed.
-      for (let i = 0; i < POOL; i += 1) {
+      for (let i = zombies.length; i < POOL; i += 1) {
         zombies.push(buildZombie(i, models));
         if (i % 2 === 1) { await nextFrame(); if (disposed) return; }
       }
       // The skinned body, the gore, the pickups: compiled now rather than on the frame that first shows them.
+      detached.prepare(zombies[0].model);
       await options.warm?.(group);
       staged = !disposed;
     })().catch((error) => {
       console.error("Zombie models failed to load", error);
       // Let a later start try again.
       preparing = null;
-      if (phase !== "idle") { banner("ZOMBIE MODELS FAILED TO LOAD", "CHECK /models/zombies"); publish(); }
+      if (!disposed && phase === "intro") {
+        phase = "over";
+        drone?.stop();
+        drone = null;
+        publish();
+      }
     });
   };
 
@@ -252,7 +255,13 @@ export function createHorde(options: HordeOptions): Horde {
     action.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
     action.clampWhenFinished = once;
     action.setEffectiveWeight(1);
-    if (!once) action.time = Math.random() * action.getClip().duration;
+    if (!once) {
+      // Preserve the planted side when an injury switches a gait to a limp.
+      const prev = previous?.getClip();
+      const cycle = previous && prev && GAITS.includes(prev.name as ClipKey)
+        ? previous.time / prev.duration : z.quirk;
+      action.time = cycle * action.getClip().duration;
+    }
     action.play();
     if (previous && previous !== action) action.crossFadeFrom(previous, fade, false);
     z.playing = key;
@@ -262,7 +271,7 @@ export function createHorde(options: HordeOptions): Horde {
   /** Moves the hit shapes onto the bones as they are posed this frame. */
   const placeProxies = (z: Zombie) => {
     z.root.updateMatrixWorld(true);
-    const girth = z.scale * (z.kind === "brute" ? 1.15 : 1);
+    const girth = z.scale * (z.kind === "brute" ? 1.06 : 1);
     for (const proxy of z.proxies) {
       proxy.from.getWorldPosition(a);
       if (!proxy.to) {
@@ -282,42 +291,9 @@ export function createHorde(options: HordeOptions): Horde {
 
   // ---- Gore, stains, spawn rifts, pickups -------------------------------------
   const goreMap = keep(softDisc("rgba(255,255,255,1)", "rgba(255,255,255,0)"));
-  const gorePosition = new Float32Array(GORE * 3).fill(-999), goreColor = new Float32Array(GORE * 3), goreVelocity = new Float32Array(GORE * 3);
-  const goreLife = new Float32Array(GORE);
-  const goreGeometry = keep(new THREE.BufferGeometry());
-  goreGeometry.setAttribute("position", new THREE.BufferAttribute(gorePosition, 3));
-  goreGeometry.setAttribute("color", new THREE.BufferAttribute(goreColor, 3));
-  const gore = new THREE.Points(goreGeometry, keep(new THREE.PointsMaterial({ map: goreMap, size: 0.085, vertexColors: true, transparent: true, alphaTest: 0.08, depthWrite: false, sizeAttenuation: true })));
-  gore.frustumCulled = false;
-  group.add(gore);
-  let goreCursor = 0;
-  const spray = (at: THREE.Vector3, direction: THREE.Vector3, count: number, speed: number, color: [number, number, number], spread = 1) => {
-    for (let i = 0; i < count; i += 1) {
-      const o = goreCursor * 3, s = speed * (0.35 + Math.random());
-      gorePosition[o] = at.x; gorePosition[o + 1] = at.y; gorePosition[o + 2] = at.z;
-      goreVelocity[o] = (direction.x + (Math.random() - 0.5) * spread) * s;
-      goreVelocity[o + 1] = (direction.y + (Math.random() - 0.2) * spread) * s;
-      goreVelocity[o + 2] = (direction.z + (Math.random() - 0.5) * spread) * s;
-      const shade = 0.6 + Math.random() * 0.6;
-      goreColor[o] = color[0] * shade; goreColor[o + 1] = color[1] * shade; goreColor[o + 2] = color[2] * shade;
-      goreLife[goreCursor] = 0.45 + Math.random() * 0.5;
-      goreCursor = (goreCursor + 1) % GORE;
-    }
-  };
-  const RED: [number, number, number] = [0.42, 0.015, 0.015], DUST: [number, number, number] = [0.3, 0.29, 0.26];
-
-  const stainMaterial = keep(new THREE.MeshBasicMaterial({ map: goreMap, color: 0x2a0303, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
+  const debris = keep(infectedDebris(group));
+  const { spray, stain } = debris;
   const stainGeometry = keep(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
-  const stains = Array.from({ length: STAINS }, () => { const mesh = new THREE.Mesh(stainGeometry, stainMaterial); mesh.visible = false; mesh.renderOrder = 1; group.add(mesh); return { mesh, size: 1, grown: 1 }; });
-  let stainCursor = 0;
-  const stain = (x: number, z: number, size: number) => {
-    const entry = stains[stainCursor];
-    stainCursor = (stainCursor + 1) % STAINS;
-    entry.mesh.position.set(x, 0.009 + stainCursor * 0.0002, z);
-    entry.mesh.rotation.y = Math.random() * 6.28;
-    entry.size = size; entry.grown = 0.25;
-    entry.mesh.visible = true;
-  };
 
   const riftMaterial = keep(new THREE.MeshBasicMaterial({ map: goreMap, color: new THREE.Color(0.7, 2.4, 0.5), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
   const rifts = Array.from({ length: 8 }, () => { const mesh = new THREE.Mesh(stainGeometry, riftMaterial.clone()); mesh.visible = false; mesh.scale.setScalar(2.2); mesh.position.y = 0.02; group.add(mesh); return { mesh, life: 0 }; });
@@ -388,6 +364,7 @@ export function createHorde(options: HordeOptions): Horde {
   };
 
   // ---- Sound --------------------------------------------------------------------
+  const recordings = hordeRecordings();
   const listener = new THREE.Vector3();
   let listenerYaw = 0;
   let drone: { stop: () => void } | null = null;
@@ -496,21 +473,25 @@ export function createHorde(options: HordeOptions): Horde {
   const sounds = {
     /** A long, hollow moan from a wandering zombie: the vowel drifts as the jaw hangs. */
     moan: (at: THREE.Vector3, pitch: number) => voice(at, (c, out, t) => {
+      if (recordings.play("moan", c, out, t, pitch)) return;
       const from = pick(["oo", "oh", "uh"] as const), to = pick(["ah", "uh", "oh"] as const), base = (88 + Math.random() * 22) * pitch;
       vocal(c, out, t, { length: 1.5 + Math.random() * 1.3, pitch: [base * 0.9, base * (1.08 + Math.random() * 0.1), base * 0.72], from: VOWELS[from], to: VOWELS[to], rasp: 0.3 + Math.random() * 0.2, raspHz: 27 + Math.random() * 8, breath: 0.16, attack: 0.28 });
     }, 0.62),
     /** A short throaty growl: mostly vocal fry. */
     growl: (at: THREE.Vector3, pitch: number) => voice(at, (c, out, t) => {
+      if (recordings.play("growl", c, out, t, pitch)) return;
       const base = (66 + Math.random() * 14) * pitch;
       vocal(c, out, t, { length: 0.7 + Math.random() * 0.5, pitch: [base, base * 1.12, base * 0.8], from: VOWELS.rr, to: VOWELS.oh, rasp: 0.85, raspHz: 30 + Math.random() * 10, breath: 0.28, attack: 0.1 });
     }, 0.7),
     /** The lunge: a sharp open-mouthed snarl. */
     snarl: (at: THREE.Vector3, pitch: number) => voice(at, (c, out, t) => {
+      if (recordings.play("snarl", c, out, t, pitch)) return;
       const base = (130 + Math.random() * 30) * pitch;
       vocal(c, out, t, { length: 0.38 + Math.random() * 0.16, pitch: [base, base * 1.5, base * 0.85], from: VOWELS.eh, to: VOWELS.ah, rasp: 0.7, raspHz: 42 + Math.random() * 10, breath: 0.5, attack: 0.03 });
     }, 0.85),
     /** Going down: a falling groan that breaks up into a wet rattle. */
     death: (at: THREE.Vector3, pitch: number) => voice(at, (c, out, t) => {
+      if (recordings.play("death", c, out, t, pitch)) return;
       const base = (135 + Math.random() * 25) * pitch;
       vocal(c, out, t, { length: 1.0 + Math.random() * 0.5, pitch: [base, base * 0.8, base * 0.42], from: VOWELS.ah, to: VOWELS.oo, rasp: 0.95, raspHz: 13 + Math.random() * 5, breath: 0.4, attack: 0.03 });
     }, 0.75),
@@ -581,9 +562,16 @@ export function createHorde(options: HordeOptions): Horde {
     publish();
   };
 
+  // Cycle through both copies of the roster even when the first few
+  // zombies die before the next wave. Proxy indices stay stable.
+  let spawnCursor = 0;
   const spawn = (kind: ZombieKind, now: number) => {
-    const z = zombies.find((candidate) => candidate.state === "free");
-    if (!z) return false;
+    let index = spawnCursor;
+    while (zombies[index].state !== "free") {
+      index = (index + 1) % zombies.length;
+      if (index === spawnCursor) return false;
+    }
+    const z = zombies[index];
     let x = 0, zz = 0, found = false;
     for (let attempt = 0; attempt < 24 && !found; attempt += 1) {
       x = (Math.random() * 2 - 1) * BOUNDS.x;
@@ -593,21 +581,19 @@ export function createHorde(options: HordeOptions): Horde {
         && zombies.every((other) => other.state === "free" || Math.hypot(x - other.root.position.x, zz - other.root.position.z) > 1.4);
     }
     if (!found) return false;
+    spawnCursor = (index + 1) % zombies.length;
     const stats = zombieStats(kind, hud.wave);
-    z.kind = kind; z.health = stats.health; z.speed = stats.speed * (0.88 + Math.random() * 0.24); z.damage = stats.damage; z.scale = stats.scale * (0.95 + Math.random() * 0.1);
-    z.state = "rising"; z.timer = 0; z.stagger = 0; z.fall = Math.random() < 0.5 ? 1 : -1; z.struck = false; z.headless = false;
+    z.kind = kind; z.health = stats.health; z.speed = stats.speed * (0.88 + Math.random() * 0.24); z.damage = stats.damage; z.scale = stats.scale * z.model.stature * (0.98 + Math.random() * 0.04);
+    z.state = "rising"; z.timer = 0; z.stagger = 0; z.fall = Math.random() < 0.5 ? 1 : -1; z.struck = false; z.injured = false; z.trauma.fill(0);
     z.quirk = Math.random(); z.groanAt = now + 400 + Math.random() * 2500;
     z.root.position.set(x, -1.75 * z.scale, zz);
     // Brutes are broad as well as tall.
-    z.root.scale.set(z.scale * (kind === "brute" ? 1.15 : 1), z.scale, z.scale * (kind === "brute" ? 1.15 : 1));
+    z.root.scale.set(z.scale * (kind === "brute" ? 1.06 : 1), z.scale, z.scale * (kind === "brute" ? 1.06 : 1));
     z.facing = Math.atan2(player.x - x, player.z - zz);
     z.root.rotation.set(0, z.facing, 0);
     z.proxies.forEach((proxy) => { proxy.live = true; });
-    z.armGone = [false, false];
     z.skirting = -1; z.detour = 0; z.held = 0; z.sideAxis = 0; z.sidestep = 0;
-    z.head.scale.setScalar(1);
-    z.forearms.forEach((bone) => bone.scale.setScalar(1));
-    z.eyes.material = eyeMaterials[kind];
+    z.motion.reset(z.quirk, kind);
     z.gait = chooseGait(z);
     z.model.mixer.stopAllAction();
     z.playing = null;
@@ -617,7 +603,7 @@ export function createHorde(options: HordeOptions): Horde {
     const rift = rifts[riftCursor];
     riftCursor = (riftCursor + 1) % rifts.length;
     rift.mesh.position.set(x, 0.02, zz); rift.life = 1.6; rift.mesh.visible = true;
-    spray(tmp.set(x, 0.05, zz), tmp2.set(0, 1.4, 0), 26, 2.2, DUST, 1.6);
+    spray(tmp.set(x, 0.05, zz), tmp2.set(0, 1.4, 0), 26, 2.2, false, 1.6);
     sounds.growl(z.root.position, kind === "brute" ? 0.7 : kind === "runner" ? 1.3 : 1);
     refreshTargets();
     return true;
@@ -629,7 +615,9 @@ export function createHorde(options: HordeOptions): Horde {
     if (!headshot) sounds.death(z.root.position, z.kind === "brute" ? 0.62 : z.kind === "runner" ? 1.25 : 0.9 + z.quirk * 0.25);
     // Fall away from the shot.
     const forward = tmp2.set(Math.sin(z.facing), 0, Math.cos(z.facing));
-    z.fall = forward.dot(direction) > 0 ? 1 : -1;
+    z.fall = forward.dot(direction) > 0 ? -1 : 1;
+    z.fallTwist = THREE.MathUtils.clamp(direction.x * Math.cos(z.facing) - direction.z * Math.sin(z.facing), -.66, .66);
+    z.model.surface.eyes.multiplyScalar(.025);
     streak += 1; comboTimer = 3.6;
     hud.kills += 1; hud.killId += 1;
     hud.score += killScore(z.kind, hud.wave, headshot, streak - 1);
@@ -652,14 +640,12 @@ export function createHorde(options: HordeOptions): Horde {
   const damage = (z: Zombie, amount: number, headshot: boolean, point: THREE.Vector3, direction: THREE.Vector3, now: number) => {
     z.health -= amount;
     z.stagger = z.kind === "brute" ? 0.45 : 1;
-    spray(point, tmp.copy(direction).multiplyScalar(0.6).setY(0.35), headshot ? 14 : 8, 3.2, RED, 1.1);
+    debris.hit(point, direction, headshot || z.health <= 0);
     if (z.health > 0) { sounds.thud(point); return; }
     if (headshot) {
-      z.headless = true;
+      detached.release(z.model, "head", z.head, null, direction, amount, z.scale);
       z.head.getWorldPosition(tmp);
-      // Collapsing the bone takes the head, jaw and eyes with it.
-      z.head.scale.setScalar(0.001);
-      spray(tmp, tmp2.set(direction.x * 0.5, 1.1, direction.z * 0.5), 46, 4.6, RED, 1.9);
+      debris.sever(z.head, direction, true);
       sounds.pop(point);
     } else sounds.thud(point);
     kill(z, headshot, direction, now);
@@ -683,7 +669,11 @@ export function createHorde(options: HordeOptions): Horde {
     publish();
   };
 
-  const release = (z: Zombie) => { z.state = "free"; z.root.visible = false; };
+  const release = (z: Zombie) => {
+    debris.retire(z.model.pieces.get("trunk")!.skeleton);
+    z.state = "free";
+    z.root.visible = false;
+  };
 
   /** Picks the gait whose natural speed best suits how fast this zombie moves. */
   const chooseGait = (z: Zombie): ClipKey => {
@@ -698,6 +688,7 @@ export function createHorde(options: HordeOptions): Horde {
   };
   /** Advances the skeleton: clip for the state, playback matched to ground speed, flinch on a hit. */
   const animate = (z: Zombie, dt: number, pace: number) => {
+    z.motion.restore();
     let rate = 1;
     if (z.state === "rising") { play(z, "alert", 0.2); rate = 1.6; }
     else if (z.state === "attacking") rate = z.actions[z.playing!]!.getClip().duration / ATTACK;
@@ -706,9 +697,13 @@ export function createHorde(options: HordeOptions): Horde {
       play(z, z.gait, 0.25);
       rate = THREE.MathUtils.clamp(pace / (library!.pace[z.model.skeleton][z.gait] * z.scale || 1), 0.35, 2.6);
     }
-    z.model.mixer.update(dt * rate);
-    // Bullets knock the torso back; the mixer writes the bone again next frame.
-    if (z.stagger > 0) z.chest.rotateZ(-z.stagger * 0.45);
+    // Crossfades run on real seconds. Accelerating a strike must not also
+    // accelerate the outgoing walk or shorten its blend.
+    z.actions[z.playing!]!.setEffectiveTimeScale(rate);
+    z.model.mixer.update(dt);
+    const dx = player.x - z.root.position.x, dz = player.z - z.root.position.z;
+    const bearing = Math.atan2(dx, dz) - z.facing;
+    z.motion.apply(dt, z.state, z.timer, z.kind, z.fall, Math.hypot(dx, dz), Math.atan2(Math.sin(bearing), Math.cos(bearing)));
   };
 
   const hordeUpdate = (now: number, dt: number) => {
@@ -729,21 +724,28 @@ export function createHorde(options: HordeOptions): Horde {
         continue;
       }
       if (z.state === "dying") {
-        const t = Math.min(1, z.timer / 0.62);
-        const fallen = t * t;
-        z.root.rotation.x = -z.fall * fallen * (Math.PI / 2 - 0.06);
-        position.y = Math.sin(fallen * Math.PI / 2) * 0.13 * z.scale;
+        const t = Math.min(1, z.timer / .81);
+        const buckle = Math.sin(Math.PI * THREE.MathUtils.smoothstep(t, 0, .66));
+        const fallen = THREE.MathUtils.smoothstep(t, z.injured ? .18 : .08, .92);
+        const impact = Math.sin(Math.max(0, t - .8) * 5 * Math.PI);
+        z.root.rotation.set(-z.fall * (fallen * 1.53 - .073 * impact), z.facing - z.fall * z.fallTwist * fallen, (.09 * z.fallTwist + (z.injured ? .25 : .1) * Math.sin(z.quirk * 6.28)) * buckle);
+        position.y = z.scale * (.122 * fallen + .036 * impact - (z.injured ? .23 : .12) * buckle);
         animate(z, dt, 0);
         z.blob.visible = false;
         if (t >= 1) {
           z.state = "dead"; z.timer = 0;
-          stain(position.x - Math.sin(z.facing) * z.fall * 0.9, position.z - Math.cos(z.facing) * z.fall * 0.9, 1.3 + Math.random() * 0.9);
-          spray(tmp.set(position.x, 0.1, position.z), tmp2.set(0, 0.8, 0), 10, 1.6, DUST, 2);
+          z.chest.getWorldPosition(tmp);
+          stain(tmp.x, tmp.z, 1.45 + Math.random() * .72);
+          z.head.getWorldPosition(tmp);
+          stain(tmp.x, tmp.z, .82 + Math.random() * .54);
+          spray(tmp.set(tmp.x, .1, tmp.z), tmp2.set(0, .8, 0), 19, 1.8, true, 2);
           options.onHurt(0);
         }
         continue;
       }
       if (z.state === "dead") {
+        if (z.timer < .65) z.motion.settleClothing(dt);
+        else z.model.surface.update(dt);
         if (z.timer > 3.2) position.y -= dt * 0.28;
         if (z.timer > 4.6) release(z);
         continue;
@@ -758,12 +760,16 @@ export function createHorde(options: HordeOptions): Horde {
       if (z.state === "attacking") {
         if (!z.struck && z.timer >= STRIKE) {
           z.struck = true;
-          if (distance < reach + 0.65 && !over) hurt(z.damage, now);
+          const biting = !z.proxies[3].live && !z.proxies[5].live;
+          if (distance < reach + (biting ? .16 : .65) && !over) hurt(biting ? z.damage * .6 : z.damage, now);
         }
         if (z.timer >= ATTACK) { z.state = "chasing"; z.timer = 0; }
       } else if (distance < reach && !over) {
         z.state = "attacking"; z.timer = 0; z.struck = false;
-        play(z, Math.random() < 0.5 ? "attackLeft" : "attackRight", 0.12, true);
+        const left = z.proxies[3].live, right = z.proxies[5].live;
+        const useLeft = left && (!right || Math.random() < 0.5);
+        z.motion.beginAttack(useLeft, z.kind);
+        play(z, useLeft ? "attackLeft" : "attackRight", 0.12, true);
         sounds.snarl(position, z.kind === "brute" ? 0.62 : z.kind === "runner" ? 1.25 : 0.95 + z.quirk * 0.2);
       } else {
         // Steer for the player, around the stations and each other.
@@ -798,7 +804,7 @@ export function createHorde(options: HordeOptions): Horde {
           if (od > 0.001 && od < 0.85) { sx += (ox / od) * (0.85 - od) * 2.4; sz += (oz / od) * (0.85 - od) * 2.4; }
         }
         const length = Math.hypot(sx, sz) || 1;
-        const pace = z.speed * (over ? 0.3 : 1) * (1 - z.stagger * 0.75);
+        const pace = z.speed * (over ? 0.3 : 1) * (1 - z.stagger * 0.75) * (z.injured ? .72 : 1);
         const fromX = position.x, fromZ = position.z;
         position.x = THREE.MathUtils.clamp(position.x + (sx / length) * pace * dt, -BOUNDS.x - 0.4, BOUNDS.x + 0.4);
         position.z = THREE.MathUtils.clamp(position.z + (sz / length) * pace * dt, BOUNDS.zMin - 2, BOUNDS.zMax + 1);
@@ -840,9 +846,13 @@ export function createHorde(options: HordeOptions): Horde {
         let turn = Math.atan2(sx, sz) - z.facing;
         turn = Math.atan2(Math.sin(turn), Math.cos(turn));
         z.facing += turn * Math.min(1, dt * 5);
-        moved = pace;
+        moved = Math.min(pace, Math.hypot(position.x - fromX, position.z - fromZ) / Math.max(dt, .001));
       }
-      if (z.state === "attacking") z.facing = Math.atan2(dx, dz);
+      if (z.state === "attacking") {
+        const turn = Math.atan2(dx,dz) - z.facing;
+        // Commit to the swipe after winding up. The head can still track.
+        z.facing += Math.atan2(Math.sin(turn),Math.cos(turn)) * (1-Math.exp(-dt*(z.timer<.25?10:2.5)));
+      }
       z.root.rotation.set(0, z.facing, 0);
       position.y = 0;
       animate(z, dt, moved);
@@ -859,12 +869,11 @@ export function createHorde(options: HordeOptions): Horde {
 
   const reset = () => {
     zombies.forEach(release);
-    stains.forEach((entry) => { entry.mesh.visible = false; });
+    detached.reset();
+    debris.reset();
     rifts.forEach((rift) => { rift.mesh.visible = false; rift.life = 0; });
     pickup.mesh.visible = false; pickup.halo.visible = false;
     shock.visible = false;
-    gorePosition.fill(-999); goreLife.fill(0);
-    goreGeometry.attributes.position.needsUpdate = true;
     targets.length = 0;
     queue = [];
     streak = 0; comboTimer = 0; boostTimer = 0;
@@ -887,10 +896,12 @@ export function createHorde(options: HordeOptions): Horde {
       lastHurt = now;
       banner("CONTAINMENT BREACH", "SURVIVE THE RANGE");
       sounds.alarm();
+      try { void recordings.prepare(options.audio()); } catch { /* audio is optional */ }
       if (!drone) startDrone();
       publish();
     },
     stop() {
+      recordings.stop();
       reset();
       phase = "idle";
       drone?.stop();
@@ -902,24 +913,37 @@ export function createHorde(options: HordeOptions): Horde {
       // Once the player is down the run is final: nothing scores and nothing more is killed.
       if (phase === "over") return false;
       if (!z || (z.state !== "rising" && z.state !== "chasing" && z.state !== "attacking")) return false;
-      const zone = object.userData.zone as string;
-      // A weapon with no headshot multiplier strikes the head like any other part.
+      const proxy = z.proxies[object.userData.proxy];
+      if (!proxy?.live || proxy.mesh !== object) return false;
+      const zone = proxy.zone;
       const head = zone === "head" && headshot > 0;
+      const arm = zone.startsWith("arm"), leg = zone === "leg";
+      const side = arm || leg ? (proxy.from.name.startsWith("bip_L_") ? 0 : 1) : -1;
       hud.hitId += 1; hud.headshot = head;
       sounds.marker(head);
-      let dealt = amount * (boostTimer > 0 ? 2 : 1);
-      if (head) dealt *= headshot;
-      else if (zone === "leg") dealt *= 0.7;
-      else if (zone.startsWith("arm")) {
-        dealt *= 0.6;
-        const side = Number(zone.slice(3));
-        // Heavy hits take the forearm off.
-        if (!z.armGone[side] && dealt > 20 && Math.random() < 0.45) {
-          z.armGone[side] = true;
-          z.forearms[side].scale.setScalar(0.001);
-          z.proxies.forEach((proxy) => { if (proxy.zone === zone && proxy.lower) proxy.live = false; });
-          spray(point, tmp.copy(direction).setY(0.5), 22, 3.6, RED, 1.6);
-          refreshTargets();
+      const power = amount * (boostTimer > 0 ? 2 : 1);
+      const dealt = power * (head ? headshot : leg ? .7 : arm ? .6 : 1);
+      // Pull the surface mark inward from the generous aiming proxy.
+      a.copy(point).lerp(proxy.mesh.position, zone === "body" ? .33 : .14);
+      z.motion.impact(zone === "body" && a.y > proxy.mesh.position.y ? z.chest : proxy.from, zone, side, a, direction, z.facing, power / z.scale);
+      if (leg && !z.injured && power >= 20) {
+        z.injured = true;
+        z.gait = "limp";
+      }
+      if (arm || leg) {
+        // Only a lethal impact can remove a supporting leg. Damage accumulates
+        // separately on each side so glancing hits do not amputate unrelated limbs.
+        const index = side + (leg ? 2 : 0);
+        const loss = (z.trauma[index] += power * (proxy.lower ? 1 : .55));
+        const threshold = (leg ? 90 : 56) * z.scale;
+        if (loss >= threshold && (!leg || dealt >= z.health)) {
+          const lower = z.proxies[(leg ? 7 : 3) + side * 2];
+          if (lower.live && detached.release(z.model, (leg ? "leg" : "arm") + side, lower.from, lower.to, direction, power, z.scale)) {
+            lower.live = false;
+            if (z.state === "attacking" && z.playing === (side ? "attackRight" : "attackLeft")) z.struck = true;
+            debris.sever(lower.from, direction, false);
+            refreshTargets();
+          }
         }
       }
       damage(z, dealt, head, point, direction, now);
@@ -957,6 +981,7 @@ export function createHorde(options: HordeOptions): Horde {
         if (phaseTimer <= 0) beginWave(hud.wave + 1);
       }
 
+      detached.update(dt);
       const alive = hordeUpdate(now, dt);
       if (phase === "wave" && queue.length === 0 && alive === 0) {
         phase = "break";
@@ -1010,18 +1035,7 @@ export function createHorde(options: HordeOptions): Horde {
       }
 
       // Effects.
-      let any = false;
-      for (let i = 0; i < GORE; i += 1) {
-        if (goreLife[i] <= 0) continue;
-        any = true;
-        goreLife[i] -= dt;
-        const o = i * 3;
-        goreVelocity[o + 1] -= 9.8 * dt;
-        gorePosition[o] += goreVelocity[o] * dt; gorePosition[o + 1] += goreVelocity[o + 1] * dt; gorePosition[o + 2] += goreVelocity[o + 2] * dt;
-        if (gorePosition[o + 1] < 0.02 || goreLife[i] <= 0) { goreLife[i] = 0; gorePosition[o + 1] = -999; }
-      }
-      if (any) { goreGeometry.attributes.position.needsUpdate = true; goreGeometry.attributes.color.needsUpdate = true; }
-      stains.forEach((entry) => { if (entry.mesh.visible && entry.grown < 1) { entry.grown = Math.min(1, entry.grown + dt * 0.5); entry.mesh.scale.setScalar(entry.size * entry.grown); } });
+      debris.update(dt);
       rifts.forEach((rift) => {
         if (rift.life <= 0) return;
         rift.life -= dt;
@@ -1034,7 +1048,9 @@ export function createHorde(options: HordeOptions): Horde {
     },
     dispose() {
       disposed = true;
+      recordings.stop();
       returnLamps();
+      zombies.forEach(z => z.model.dispose());
       library?.dispose();
       drone?.stop();
       scene.remove(group, alarm);

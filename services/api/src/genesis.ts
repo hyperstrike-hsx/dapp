@@ -12,15 +12,17 @@ import { compositionRoot } from "./pipeline";
 import { validateBasket, type Basket } from "./indexer-engine";
 
 /**
- * Genesis basket construction for methodology HS-MVA-1.
+ * Genesis basket construction for methodology HS-MVA-2.
  * Deterministic: the same venue snapshots and sales tape always produce the
  * same baskets. Nothing here is hand-picked.
  */
-export const METHODOLOGY = "HS-MVA-1";
+export const METHODOLOGY = "HS-MVA-2";
 export const METHODOLOGY_HASH = id(
-  "HS-MVA-1|venue-relative-ask|min3venues|cap40|outlier12.5pct-or-7.413MAD|maxAge600s|fresh300s|divisor1000",
+  "HS-MVA-2|venue-relative-ask|min3direct|cap40|relayedcap40|outlier12.5pct-or-7.413MAD-of-direct|maxAge900s|fresh300s|divisor1000",
 );
 export const RULES = {
+  // Venues read directly that must quote a candidate inside the band. Relayed
+  // venues and further direct ones are mapped when they do, never required.
   minVenues: 5,
   maxDispersionBps: 1250,
   maxSpreadBps: 1500,
@@ -92,6 +94,8 @@ export type Candidate = {
   finish: string;
   reference: Extract<ReferencePrice, { status: "AVAILABLE" }>;
   venues: string[];
+  /** How many of them were read from the venue itself rather than relayed. */
+  directVenues: number;
   /** Each venue's own ask at approval: the base its later quotes are measured against. */
   venueAskE8: Record<string, string>;
   dispersionBps: number;
@@ -135,17 +139,21 @@ export function buildCandidates(
           ? "premium"
           : "weapon"
         : c.kind;
-    const asks = quotes.map((q) => Number(q.askE8) / 1e8);
+    // Only venues whose quote the reference accepted are mapped and given a base.
+    const kept = quotes.filter((q) =>
+      reference.sources.some((x) => x.providerId === q.providerId),
+    );
+    const directVenues = kept.filter((q) => !q.channel).length;
+    const asks = kept.map((q) => Number(q.askE8) / 1e8);
     const mid = [...asks].sort((a, b) => a - b)[asks.length >> 1];
     const dispersionBps = Math.round(
       Math.max(...asks.map((a) => Math.abs(a - mid) / mid)) * 10_000,
     );
-    const spreads = quotes
+    const spreads = kept
       .filter((q) => q.bidE8 && q.bidE8 < q.askE8!)
       .map((q) => Number(((q.askE8! - q.bidE8!) * 10_000n) / q.askE8!));
     const reasons = [
-      quotes.length < RULES.minVenues && "VENUE_COVERAGE",
-      reference.rejected.length > 0 && "REJECTED_QUOTES",
+      directVenues < RULES.minVenues && "VENUE_COVERAGE",
       dispersionBps > RULES.maxDispersionBps && "CROSS_VENUE_DISPERSION",
       ageDays <
         (category === "case" ? RULES.caseSeasoningDays : RULES.minAgeDays) &&
@@ -160,7 +168,7 @@ export function buildCandidates(
     ].filter(Boolean) as string[];
     if (reasons.length) {
       // Publish only near-misses; the full catalogue is tens of thousands of names.
-      if (quotes.length >= RULES.minVenues && sale) excluded.push({ name, reasons });
+      if (directVenues >= RULES.minVenues && sale) excluded.push({ name, reasons });
       continue;
     }
     candidates.push({
@@ -169,9 +177,10 @@ export function buildCandidates(
       family: c.family,
       finish: c.finish,
       reference,
-      venues: quotes.map((q) => q.providerId).sort(),
+      venues: kept.map((q) => q.providerId).sort(),
+      directVenues,
       venueAskE8: Object.fromEntries(
-        quotes.map((q) => [q.providerId, String(q.askE8)]),
+        kept.map((q) => [q.providerId, String(q.askE8)]),
       ),
       dispersionBps,
       spreadBps: Math.min(...spreads),
@@ -275,8 +284,11 @@ export function selectGenesis(
           sleeve: SLEEVE[c.category],
           eligibility: {
             sources: c.venues.length,
-            // Share of configured venues quoting at approval; replaced by measured uptime at the first rebalance.
-            uptimeBps: Math.round((c.venues.length * 10_000) / 5),
+            // Direct venues quoting at approval against the required minimum; replaced by measured uptime at the first rebalance.
+            uptimeBps: Math.min(
+              10_000,
+              Math.round((c.directVenues * 10_000) / RULES.minVenues),
+            ),
             spreadBps: c.spreadBps,
             historyDays: Math.min(c.ageDays, 3650),
             integrityFlag: false,

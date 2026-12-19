@@ -930,8 +930,7 @@ const FILM_GLSL = /* glsl */`
     return (colour * gate.z + vec3(0.008)) * vec3(1.0, 0.93, 0.8);
   }
 `;
-export function buildCinema(options: RangeOptions): RangeEnvironment {
-  const kit = createKit(options);
+export function buildCinema(options: RangeOptions, kit = createKit(options)): RangeEnvironment {
   const { scene, renderer, high, anisotropy, keep, track, photoSet, wall } = kit;
   const metals = kit.metals();
   const cueAt = new THREE.Vector3();
@@ -1412,21 +1411,23 @@ export function buildCinema(options: RangeOptions): RangeEnvironment {
     }
     const geometry = new THREE.BufferGeometry().setFromPoints(corners);
     geometry.setIndex(index);
+    // Hardware interpolation replaces eight sine hashes per octave per ray step.
+    const random = rng(7319);
+    const volume = track(new THREE.Data3DTexture(Uint8Array.from({ length: 32 ** 3 }, () => random() * 256), 32, 32, 32));
+    volume.format = THREE.RedFormat;
+    volume.wrapS = volume.wrapT = volume.wrapR = THREE.RepeatWrapping;
+    volume.minFilter = volume.magFilter = THREE.LinearFilter;
+    volume.needsUpdate = true;
     const material = new THREE.ShaderMaterial({
-      uniforms: beamUniforms,
+      uniforms: { ...beamUniforms, dustVolume: { value: volume } },
       defines: { STEPS: high ? 14 : 7 },
       vertexShader: /* glsl */`varying vec3 vWorld; void main() { vec4 world = modelMatrix * vec4(position, 1.0); vWorld = world.xyz; gl_Position = projectionMatrix * viewMatrix * world; }`,
       fragmentShader: /* glsl */`
         ${beamCommon}
         varying vec3 vWorld;
-        float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+        uniform highp sampler3D dustVolume;
         float noise(vec3 p) {
-          vec3 i = floor(p), f = fract(p);
-          f = f * f * (3.0 - 2.0 * f);
-          return mix(
-            mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
-            mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y),
-            f.z);
+          return texture(dustVolume, (floor(p) + smoothstep(vec3(0.0), vec3(1.0), fract(p)) + 0.5) / 32.0).r;
         }
         void beamClip(float f0, float fd, inout float t0, inout float t1) {
           if (fd > 0.0) t1 = min(t1, -f0 / fd); else if (fd < 0.0) t0 = max(t0, -f0 / fd); else if (f0 > 0.0) t1 = -1.0;
@@ -1977,6 +1978,7 @@ export function buildCinema(options: RangeOptions): RangeEnvironment {
 
   // ---- The show ---------------------------------------------------------------------------------
   const total = PROGRAMME.reduce((sum, shot) => sum + shot[2], 0);
+  let projected = -1;
   let began = -1, last = 0, shotAt = -1, level = 0.2, sunSet = SUN_BASE;
   kit.updates.push((now) => {
     if (began < 0) began = now;
@@ -2011,10 +2013,14 @@ export function buildCinema(options: RangeOptions): RangeEnvironment {
     rotor.rotation.y = seconds * 1.1;
     reels[0].rotation.z = -seconds * 2.1;
     reels[1].rotation.z = seconds * 2.6;
-    const target = renderer.getRenderTarget();
-    renderer.setRenderTarget(pictureTarget);
-    pictureQuad.render(renderer);
-    renderer.setRenderTarget(target);
+    // Only the film advances at 24 Hz. Dust and the mechanical animation stay at display rate.
+    if (filmFrame !== projected) {
+      projected = filmFrame;
+      const target = renderer.getRenderTarget();
+      renderer.setRenderTarget(pictureTarget);
+      try { pictureQuad.render(renderer); }
+      finally { renderer.setRenderTarget(target); }
+    }
   });
 
   // ---- Air -----------------------------------------------------------------------------------------

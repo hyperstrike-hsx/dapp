@@ -22,6 +22,8 @@ export type VoteCount = { YES: number; NO: number };
 
 export type PortfolioDisplayEntry = {
   marketName: string;
+  /** Which market on that index: "≥ 1,025 · 27 NOV". */
+  label: string;
   side: VoteSide;
   amount: number;
   contracts: number;

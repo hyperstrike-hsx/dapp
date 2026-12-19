@@ -4,13 +4,16 @@ import type { VenueObservation } from "@hyperstrike/index-core";
 import { commitPayload, stringify } from "./store";
 
 /**
- * Public CS2 marketplace adapters for methodology HS-MVA-1.
+ * CS2 marketplace adapters for methodology HS-MVA-2.
  *
- * Each venue publishes one bulk price list keyed by Steam market_hash_name, so
- * a whole basket costs one request per venue. All five quote USD and charge the
- * seller, so the lowest ask is the buyer's all-in price and is comparable
- * across venues. Venues that require a login, a per-item crawl, or that quote
- * non-cashable balances (Steam Community Market wallet funds) are excluded.
+ * Seven venues are read directly: each publishes one bulk list of lowest asks
+ * keyed by Steam market_hash_name, so a whole basket costs one request per
+ * venue. Seven more (the Chinese and EUR venues, which offer no public bulk
+ * list) are relayed in USD by one keyed aggregator and are marked with its
+ * `channel`: the reference price lets them add depth but never set the band.
+ * Every venue is read as a return since its own base, so persistent level
+ * differences (fees, currency, audience) cancel. Trade bots and non-cashable
+ * balances (Steam Community Market wallet funds) are excluded.
  */
 export type VenueRow = {
   askE8: bigint;
@@ -27,18 +30,25 @@ export type VenueSnapshot = {
   /** sha256 over every upstream response body, in request order. */
   bodySha256: `0x${string}`;
   rows: Map<string, VenueRow>;
+  /** The aggregator that relayed this venue's prices; absent when read from the venue itself. */
+  channel?: string;
 };
+export type Source = { id: string; label: string; site: string; channel?: string };
 type Fetch = typeof fetch;
 type Venue = {
   id: string;
   label: string;
   site: string;
+  /** The venues this adapter relays, when it is an aggregator rather than a venue. */
+  relays?: readonly Omit<Source, "channel">[];
+  /** False while the adapter lacks what it needs (an API key): it is then skipped, not failed. */
+  enabled?(): boolean;
   /** names === null fetches the whole catalogue (basket construction only). */
   read(
     names: readonly string[] | null,
     request: Fetch,
     clock: () => number,
-  ): Promise<VenueSnapshot>;
+  ): Promise<VenueSnapshot | VenueSnapshot[]>;
 };
 
 const E8 = 100_000_000n;
@@ -64,6 +74,8 @@ async function body(
   url: string,
   init: RequestInit = {},
   retry429 = false,
+  /** Receives the response's Last-Modified time (ms), where the venue sends one. */
+  seen?: { lastModifiedMs?: number },
 ) {
   const until = coolDown.get(new URL(url).host) ?? 0;
   if (until > Date.now())
@@ -97,6 +109,8 @@ async function body(
     }
     const text = await response.text();
     if (text.length > 60_000_000) throw Error("Oversized venue response");
+    const modified = Date.parse(response.headers.get("last-modified") ?? "");
+    if (seen && Number.isFinite(modified)) seen.lastModifiedMs = modified;
     return text;
   }
 }
@@ -105,6 +119,7 @@ function snapshot(
   bodies: string[],
   rows: Map<string, VenueRow>,
   clock: () => number,
+  channel?: string,
 ): VenueSnapshot {
   const hash = createHash("sha256");
   for (const b of bodies) hash.update(b).update("\n");
@@ -114,6 +129,7 @@ function snapshot(
     receivedAtMs: clock(),
     bodySha256: `0x${hash.digest("hex")}`,
     rows,
+    ...(channel ? { channel } : {}),
   };
 }
 const wanted = (names: readonly string[] | null) => {
@@ -304,8 +320,171 @@ export const VENUES: readonly Venue[] = [
       return snapshot("lisskins", [raw], rows, clock);
     },
   },
+  {
+    id: "csfloat",
+    label: "CSFloat",
+    site: "https://csfloat.com/",
+    async read(names, request, clock) {
+      // Not in CSFloat's published API reference; verified live on 2026-12-11.
+      const seen: { lastModifiedMs?: number } = {};
+      const raw = await body(
+        request,
+        "https://csfloat.com/api/v1/listings/price-list",
+        {},
+        false,
+        seen,
+      );
+      const want = wanted(names);
+      const rows = new Map<string, VenueRow>();
+      for (const r of list(JSON.parse(raw), "csfloat")) {
+        // `min_price` is the lowest listing in integer US cents.
+        if (
+          !want(r.market_hash_name) ||
+          !Number.isSafeInteger(r.min_price) ||
+          (r.min_price as number) <= 0
+        )
+          continue;
+        const askCount = count(r.quantity);
+        if (askCount)
+          rows.set(r.market_hash_name, {
+            askE8: BigInt(r.min_price as number) * 1_000_000n,
+            askCount,
+            // The list is served from a cache; its Last-Modified is when it was built.
+            observedAtMs: seen.lastModifiedMs,
+            raw: r,
+          });
+      }
+      return snapshot("csfloat", [raw], rows, clock);
+    },
+  },
+  {
+    id: "whitemarket",
+    label: "White.Market",
+    site: "https://white.market/",
+    async read(names, request, clock) {
+      const base = "https://export.white.market/v1/prices/730.json";
+      const [meta, raw] = await Promise.all([
+        body(request, `${base}.meta.json`),
+        body(request, base),
+      ]);
+      // The export is rebuilt every few minutes and says what moment its data describes.
+      const asOf = Date.parse(String(JSON.parse(meta)?.data_as_of));
+      if (!Number.isFinite(asOf))
+        throw Error("whitemarket: unexpected response shape");
+      const want = wanted(names);
+      const rows = new Map<string, VenueRow>();
+      for (const r of list(JSON.parse(raw), "whitemarket")) {
+        if (!want(r.market_hash_name)) continue;
+        const askE8 = usdE8(r.price),
+          askCount = count(r.market_product_count);
+        if (askE8 > 0n && askCount)
+          rows.set(r.market_hash_name, {
+            askE8,
+            askCount,
+            observedAtMs: asOf,
+            raw: {
+              market_hash_name: r.market_hash_name,
+              price: r.price,
+              market_product_count: r.market_product_count,
+              data_as_of: asOf,
+            },
+          });
+      }
+      return snapshot("whitemarket", [meta, raw], rows, clock);
+    },
+  },
+  {
+    // An aggregator, not a venue: one keyed request returns the lowest listing
+    // on venues that publish no bulk list of their own, converted to USD at ECB
+    // reference rates. Venues already read directly above are never taken from it.
+    id: "cspriceapi",
+    label: "CSPriceAPI",
+    site: "https://cspriceapi.com/",
+    relays: [
+      { id: "buff163", label: "BUFF163", site: "https://buff.163.com/" },
+      { id: "youpin", label: "YouPin898", site: "https://www.youpin898.com/" },
+      { id: "c5game", label: "C5Game", site: "https://www.c5game.com/" },
+      { id: "ecosteam", label: "EcoSteam", site: "https://www.ecosteam.cn/" },
+      { id: "skinbaron", label: "SkinBaron", site: "https://skinbaron.de/" },
+      { id: "shadowpay", label: "ShadowPay", site: "https://shadowpay.com/" },
+      { id: "csmoney", label: "CS.MONEY", site: "https://cs.money/" },
+    ],
+    enabled: () => !!process.env.HS_CSPRICEAPI_KEY,
+    async read(names, request, clock) {
+      const relays = this.relays!;
+      const url = `https://api.cspriceapi.com/v3/prices/latest?markets=${relays.map((r) => r.id).join(",")}`;
+      const headers = { "x-api-key": process.env.HS_CSPRICEAPI_KEY! };
+      const bodies: string[] = [];
+      const rows = new Map(relays.map((r) => [r.id, new Map<string, VenueRow>()]));
+      const page = async (items?: readonly string[]) => {
+        const raw = await body(
+          request,
+          url,
+          items
+            ? {
+                method: "POST",
+                headers: { ...headers, "Content-Type": "application/json" },
+                body: JSON.stringify({ items }),
+              }
+            : { headers },
+          true,
+        );
+        bodies.push(raw);
+        const j = JSON.parse(raw);
+        if (j?.currency !== "USD" || typeof j.items !== "object" || !j.items)
+          throw Error("cspriceapi: unexpected response shape");
+        for (const [name, item] of Object.entries<Record<string, any>>(j.items))
+          for (const r of relays) {
+            const q = item?.[r.id];
+            // Doppler phases are separate entries here; the indexes hold none.
+            if (!q || q.phase != null || q.currency !== "USD") continue;
+            const askE8 = usdE8(q.price),
+              askCount = count(q.count),
+              observedAtMs = Date.parse(String(q.updated_at));
+            if (askE8 > 0n && askCount && Number.isFinite(observedAtMs))
+              rows.get(r.id)!.set(name, {
+                askE8,
+                askCount,
+                observedAtMs,
+                raw: {
+                  market: r.id,
+                  market_hash_name: name,
+                  price: q.price,
+                  count: q.count,
+                  updated_at: q.updated_at,
+                  original: q.original ?? null,
+                },
+              });
+          }
+      };
+      // POST takes at most 100 names; GET returns the whole catalogue.
+      if (names)
+        for (let i = 0; i < names.length; i += 100)
+          await page(names.slice(i, i + 100));
+      else await page();
+      return relays.flatMap((r) =>
+        rows.get(r.id)!.size
+          ? [snapshot(r.id, bodies, rows.get(r.id)!, clock, "cspriceapi")]
+          : [],
+      );
+    },
+  },
 ];
-export const VENUE_IDS = VENUES.map((v) => v.id);
+/** Every price source, relayed ones included, in the order they are read. */
+export const SOURCES: readonly Source[] = VENUES.flatMap(
+  (v): Source[] =>
+    v.relays
+      ? v.relays.map((r) => ({ ...r, channel: v.id }))
+      : [{ id: v.id, label: v.label, site: v.site }],
+);
+export const VENUE_IDS = SOURCES.map((s) => s.id);
+/** Sources that can be read with the present configuration. */
+export const activeSources = (venues: readonly Venue[] = VENUES) =>
+  SOURCES.filter((s) =>
+    venues.some(
+      (v) => (v.id === s.id || v.id === s.channel) && v.enabled?.() !== false,
+    ),
+  );
 
 export type VenueFailure = { providerId: string; reason: string };
 /** Reads every venue concurrently; one venue failing never blocks the others. */
@@ -319,8 +498,9 @@ export async function readVenues(
   const disabled = (process.env.HS_DISABLED_VENUES ?? "")
     .split(",")
     .map((v) => v.trim());
+  const active = venues.filter((v) => v.enabled?.() !== false);
   const settled = await Promise.allSettled(
-    venues.map((v) =>
+    active.map((v) =>
       disabled.includes(v.id)
         ? Promise.reject(Error("disabled by operator"))
         : v.read(names, request, clock),
@@ -328,14 +508,25 @@ export async function readVenues(
   );
   const snapshots: VenueSnapshot[] = [],
     failures: VenueFailure[] = [];
-  settled.forEach((r, i) =>
-    r.status === "fulfilled"
-      ? snapshots.push(r.value)
-      : failures.push({
-          providerId: venues[i].id,
-          reason: String(r.reason?.message ?? r.reason).slice(0, 200),
-        }),
-  );
+  settled.forEach((r, i) => {
+    const venue = active[i];
+    const ids = venue.relays?.map((x) => x.id) ?? [venue.id];
+    const got =
+      r.status === "fulfilled"
+        ? [r.value].flat().filter((s) => !disabled.includes(s.providerId))
+        : [];
+    snapshots.push(...got);
+    const reason =
+      r.status === "rejected"
+        ? String(r.reason?.message ?? r.reason).slice(0, 200)
+        : "no usable rows";
+    for (const id of ids)
+      if (!got.some((s) => s.providerId === id))
+        failures.push({
+          providerId: id,
+          reason: disabled.includes(id) ? "disabled by operator" : reason,
+        });
+  });
   return { snapshots, failures };
 }
 
@@ -363,6 +554,7 @@ export function toObservation(
       row.bidE8 && row.bidCount ? row.bidE8 * BigInt(row.bidCount) : undefined,
     sourceSequence: String(snapshot.receivedAtMs),
     rawPayloadHash,
+    ...(snapshot.channel ? { channel: snapshot.channel } : {}),
   };
 }
 

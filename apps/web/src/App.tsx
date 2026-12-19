@@ -1,3 +1,4 @@
+import { prepareModels } from "./range/prepare";
 import {
   Component,
   lazy,
@@ -9,7 +10,14 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { INDEXES, demoMarkets } from "./markets";
+import {
+  INDEXES,
+  demoMarkets,
+  featuredMarkets,
+  marketFrom,
+  rangeMarkets,
+  shortLabel,
+} from "./markets";
 import { quoteBuy, quoteSell } from "@hyperstrike/sdk";
 import type {
   IndexMarket,
@@ -61,7 +69,9 @@ import {
   changeLabel,
   trendOf,
 } from "./IndicativeIndex";
-const World = lazy(() => import("./World").then((m) => ({ default: m.World })));
+const loadWorld = () => import("./World").then((m) => ({ default: m.World }));
+const World = lazy(loadWorld);
+const warmRange = () => { void loadWorld().catch(() => {}); };
 const SportsDemo = lazy(() => import("./SportsExperience"));
 type View =
   | "Markets"
@@ -166,6 +176,7 @@ export default function App() {
     null,
   );
   const [nearFurnace, setNearFurnace] = useState(false);
+  const [roomAction, setRoomAction] = useState<string | null>(null);
   const [nearChart, setNearChart] = useState(false);
   // A touch screen is a phone or a tablet: it plays with on-screen controls and starts on the lighter renderer.
   const [touch] = useState(touchControls);
@@ -277,15 +288,42 @@ export default function App() {
   }, []);
   const portfolio = useMemo<PortfolioDisplayEntry[]>(
     () =>
-      ledger.positions.map((p) => ({
-        marketName: p.name,
-        side: p.side,
-        contracts: money(p.tokens),
-        amount: money(p.spent),
-        entryPrice: (100 * money(p.spent)) / money(p.tokens),
-        resolves: demoMarkets.find((m) => m.id === p.marketId)?.resolves ?? "",
-      })),
+      ledger.positions.map((p) => {
+        const market = demoMarkets.find((m) => m.id === p.marketId);
+        return {
+          marketName: p.name,
+          label: market ? shortLabel(market) : "",
+          side: p.side,
+          contracts: money(p.tokens),
+          amount: money(p.spent),
+          entryPrice: (100 * money(p.spent)) / money(p.tokens),
+          resolves: market?.resolves ?? "",
+        };
+      }),
     [ledger.positions],
+  );
+  // The range shows an index's live markets once it has any, and its paper markets until then.
+  // Keyed by address so the scene is rebuilt only when the set of live markets changes.
+  const liveKey = nativeMarkets
+    .filter((m) => m.definition.tradeCloseTime > Date.now() / 1000)
+    .map((m) => m.address)
+    .join(",");
+  const worldMarkets = useMemo(
+    () =>
+      rangeMarkets(
+        nativeMarkets
+          .filter((m) => liveKey.split(",").includes(m.address))
+          .flatMap(
+            (m) =>
+              marketFrom(
+                m.definition,
+                "CANONICAL",
+                m.address as `0x${string}`,
+              ) ?? [],
+          ),
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [liveKey],
   );
   /** Stops play: gives the mouse back, or takes the touch controls down. */
   const freePointer = useCallback(() => {
@@ -298,10 +336,16 @@ export default function App() {
   }, [range]);
   const select = useCallback((market: IndexMarket) => {
     freePointer();
+    // A live market is traded from the wallet ticket, never from the paper one.
+    if (market.provenance === "CANONICAL") {
+      const record = nativeMarkets.find((m) => m.address === market.address);
+      if (record) setNativeSelected(record);
+      return;
+    }
     setManagedSide(undefined);
     setTicketSide(undefined);
     setSelected(market);
-  }, [freePointer]);
+  }, [freePointer, nativeMarkets]);
   const onVote = useCallback((market: IndexMarket, side: VoteSide) => {
     setVotes((v) => ({
       ...v,
@@ -366,6 +410,7 @@ export default function App() {
     setRangePanel("chart");
   }, [freePointer]);
   const toggleRange = () => {
+    if (!range) prepareModels();
     setMenuOpen(false);
     setRangePanel(null);
     freePointer();
@@ -577,6 +622,8 @@ export default function App() {
         </nav>
         <button
           className={`range-toggle ${range ? "active" : ""}`}
+          onPointerEnter={warmRange}
+          onFocus={warmRange}
           onClick={toggleRange}
         >
           <span className="reticle" aria-hidden="true" />
@@ -625,9 +672,10 @@ export default function App() {
             <World
               quality={quality}
               map={rangeMap}
-              markets={demoMarkets}
+              markets={worldMarkets}
               onSelect={select}
               onProximity={setNearby}
+              onRoomAction={setRoomAction}
               entered={entered}
               onEntered={onEntered}
               onLockChange={setLocked}
@@ -643,6 +691,7 @@ export default function App() {
               onProgress={onProgress}
               control={worldControl}
               onContextLost={onContextLost}
+              onStartError={setCrash}
             />
             </RangeBoundary>
           </Suspense>
@@ -658,8 +707,9 @@ export default function App() {
                 <>
                   <strong>LOADING {rangeMapInfo.name}</strong>
                   <span>
-                    {loading
-                      ? `${loading.done} / ${loading.total} FILES`
+                    {loading && loading.done === loading.total
+                      ? "PREPARING LIGHTING AND SHADERS"
+                      : loading ? `${loading.done} / ${loading.total} ASSETS`
                       : "MATERIALS / LIGHTING / VIEWMODEL"}
                   </span>
                   {slow && (
@@ -724,22 +774,24 @@ export default function App() {
                 <i />
                 <i />
               </div>
-              {touch && (nearFurnace || nearChart || nearby) ? (
+              {touch && (roomAction || nearFurnace || nearChart || nearby) ? (
                 // On a touch screen the prompt is the button.
                 <button
                   className="range-interact is-touch"
                   onPointerDown={() => worldControl.current?.use()}
                 >
                   <kbd>TAP</kbd>{" "}
-                  {nearFurnace
+                  {roomAction ?? (nearFurnace
                     ? "OPEN STRIKE FOUNDRY"
                     : nearChart
                       ? "EXPAND HSX CHART"
-                      : `REVIEW ${nearby?.name}`}
+                      : `REVIEW ${nearby?.name} ${nearby ? shortLabel(nearby) : ""}`)}
                 </button>
               ) : (
-                <div className="range-interact">
-                  {nearFurnace ? (
+                <div className="range-interact desktop-review">
+                  {roomAction ? (
+                    <><kbd>E</kbd> {roomAction}</>
+                  ) : nearFurnace ? (
                     <>
                       <kbd>E</kbd> OPEN STRIKE FOUNDRY
                     </>
@@ -749,7 +801,7 @@ export default function App() {
                     </>
                   ) : nearby ? (
                     <>
-                      <kbd>E</kbd> REVIEW {nearby.name}
+                      <kbd>E</kbd> REVIEW {nearby.name} {shortLabel(nearby)}
                     </>
                   ) : (
                     "Aim at YES or NO. One hit stages one contract."
@@ -907,9 +959,9 @@ export default function App() {
               </div>
               <div
                 className="market-cards"
-                data-count={marketFilter === "ALL" ? demoMarkets.length : 1}
+                data-count={marketFilter === "ALL" ? featuredMarkets.length : 1}
               >
-                {demoMarkets
+                {featuredMarkets
                   .filter(
                     (m) => marketFilter === "ALL" || m.name === marketFilter,
                   )
@@ -1052,8 +1104,8 @@ export default function App() {
                     {oracle?.status ?? "CONNECTING"}
                   </span>
                   <p>
-                    Canonical prices remain unavailable until independently
-                    verified sources and the signer quorum publish.
+                    Canonical prices remain unavailable until the reporter
+                    hosts agree and the Chainlink CRE workflow publishes.
                   </p>
                 </section>
               </div>
@@ -1066,8 +1118,9 @@ export default function App() {
                 <h1>{indexDetail ?? "Know what moves."}</h1>
                 <p>
                   Five views of the skin economy. Real executable prices from
-                  five marketplaces, frozen baskets and a base of 1,000. Markets
-                  settle on the signed on-chain series. Collateral is USDC.
+                  up to fourteen marketplaces, frozen baskets and a base of
+                  1,000. Markets settle on the median on-chain series.
+                  Collateral is USDC.
                 </p>
               </div>
               {indexDetail ? (
@@ -1277,7 +1330,7 @@ export default function App() {
                 {v}
               </button>
             ))}
-            <button className="tab-range" onClick={toggleRange}>
+            <button className="tab-range" onPointerEnter={warmRange} onFocus={warmRange} onClick={toggleRange}>
               <span className="reticle" aria-hidden="true" />
               Range
             </button>
@@ -1305,6 +1358,7 @@ export default function App() {
         <TradeTicket
           key={selected.id}
           market={selected}
+          index={indicative[selected.definition.indexId]}
           initialSide={managedSide ?? ticketSide}
           initialAction={managedSide ? "SELL" : "BUY"}
           votes={votes[selected.id] ?? zero}
@@ -1331,6 +1385,7 @@ export default function App() {
       {nativeSelected && (
         <NativeTicket
           record={nativeSelected}
+          index={indicative[nativeSelected.definition.indexId]}
           onClose={() => {
             setNativeSelected(null);
             resumeRange();

@@ -3,17 +3,19 @@ pragma solidity 0.8.26;
 
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {ProtocolAccess} from "../src/native/ProtocolAccess.sol";
-import {OracleSignerRegistry} from "../src/native/OracleSignerRegistry.sol";
 import {HsxV3Twap, IV3PoolOracle} from "../src/native/HsxV3Twap.sol";
-import {HsxSignedReference} from "../src/native/HsxSignedReference.sol";
+import {HsxCreReference} from "../src/native/HsxCreReference.sol";
 import {HsxPriceOracle, IHsxTwap} from "../src/native/HsxPriceOracle.sol";
+import {ProtocolTypes as T} from "../src/native/ProtocolTypes.sol";
+import {CreReport} from "./CreReport.sol";
 
 interface VmPx {
     function warp(uint256) external;
     function addr(uint256) external returns (address);
-    function sign(uint256, bytes32) external returns (uint8, bytes32, bytes32);
     function etch(address, bytes calldata) external;
     function expectRevert() external;
+    function expectRevert(bytes calldata) external;
+    function prank(address) external;
 }
 
 contract Token18 is ERC20 {
@@ -64,8 +66,8 @@ contract HsxPriceSourcesTest {
     Token18 hsx;
     MockV3Pool pool;
     HsxV3Twap twap;
-    OracleSignerRegistry signers;
-    HsxSignedReference ref;
+    ProtocolAccess access;
+    HsxCreReference ref;
 
     function setUp() public {
         vm.warp(1795263000);
@@ -75,9 +77,9 @@ contract HsxPriceSourcesTest {
         vm.etch(PRECOMPILE, address(new MockOraclePx()).code);
         MockOraclePx(PRECOMPILE).set(597120);
         twap = new HsxV3Twap(IV3PoolOracle(address(pool)), address(hsx), address(whype), 159, 1e4);
-        ProtocolAccess access = new ProtocolAccess(address(this));
-        signers = new OracleSignerRegistry(access, [vm.addr(1), vm.addr(2), vm.addr(3)]);
-        ref = new HsxSignedReference(signers);
+        access = new ProtocolAccess(address(this));
+        // The test contract plays the Keystone forwarder.
+        ref = new HsxCreReference(access, address(this), CreReport.OWNER, CreReport.NAME);
     }
 
     function testTickMathMatchesUniswapReferenceValues() public view {
@@ -127,71 +129,72 @@ contract HsxPriceSourcesTest {
         new HsxV3Twap(IV3PoolOracle(address(pool)), address(hsx), address(other), 159, 1e4);
     }
 
-    function sign(HsxSignedReference.Reference memory r, uint256 a, uint256 b) private returns (bytes[] memory sigs) {
-        sigs = new bytes[](2);
-        bytes32 digest = ref.digest(r);
-        (uint8 v1, bytes32 r1, bytes32 s1) = vm.sign(a, digest);
-        (uint8 v2, bytes32 r2, bytes32 s2) = vm.sign(b, digest);
-        bool ordered = vm.addr(a) < vm.addr(b);
-        sigs[ordered ? 0 : 1] = abi.encodePacked(r1, s1, v1);
-        sigs[ordered ? 1 : 0] = abi.encodePacked(r2, s2, v2);
+    function report(uint192 usdE8, uint64 observedAt) private {
+        ref.onReport(CreReport.metadata(), CreReport.hsx(usdE8, observedAt));
     }
 
-    function testSignedReferenceQuorumFreshnessAndReplay() public {
+    function testCreReferenceAcceptsOnlyItsWorkflowFreshAndInOrder() public {
         uint64 t0 = 1795263000; // explicit clock: via-IR may cache block.timestamp across warps
-        HsxSignedReference.Reference memory r = HsxSignedReference.Reference(1886, t0, 1);
-        vm.expectRevert(); // no quorum
-        ref.publish(r, new bytes[](0));
-        bytes[] memory dup = sign(r, 1, 2);
-        dup[1] = dup[0];
-        vm.expectRevert(); // duplicate signer
-        ref.publish(r, dup);
-        bytes[] memory foreign = sign(r, 1, 9);
-        vm.expectRevert(); // unregistered signer
-        ref.publish(r, foreign);
-        ref.publish(r, sign(r, 1, 2));
+        bytes memory good = CreReport.hsx(1886, t0);
+        vm.prank(address(0xBAD));
+        vm.expectRevert(bytes("forwarder"));
+        ref.onReport(CreReport.metadata(), good);
+        vm.expectRevert(bytes("workflow")); // another owner's workflow
+        ref.onReport(CreReport.metadata(address(0xBAD), CreReport.NAME), good);
+        vm.expectRevert(bytes("workflow")); // the owner's other workflow
+        ref.onReport(CreReport.metadata(CreReport.OWNER, bytes10("0000000000")), good);
+        vm.expectRevert(bytes("metadata"));
+        ref.onReport("", good);
+        // An index report signed by the same workflow cannot be routed here.
+        T.Observation memory o = T.Observation(keccak256("HS-CS50"), bytes32(uint256(1)), t0, 1886, 9600, bytes32(uint256(2)), bytes32(uint256(3)), 1);
+        vm.expectRevert(bytes("report"));
+        ref.onReport(CreReport.metadata(), CreReport.single(o));
+        report(1886, t0);
         (uint192 v, uint64 t) = ref.consult();
         require(v == 1886 && t == t0, "latest");
-        bytes[] memory again = sign(r, 1, 2);
-        vm.expectRevert(); // replay
-        ref.publish(r, again);
+        vm.expectRevert(bytes("replay"));
+        report(1890, t0);
         vm.warp(t0 + 300);
-        r = HsxSignedReference.Reference(1900, t0 + 300 - 121, 2);
-        bytes[] memory stale = sign(r, 2, 3);
-        vm.expectRevert();
-        ref.publish(r, stale);
-        r = HsxSignedReference.Reference(0, t0 + 300, 2);
-        bytes[] memory zero = sign(r, 2, 3);
-        vm.expectRevert();
-        ref.publish(r, zero);
-        r = HsxSignedReference.Reference(1900, t0 + 300, 2);
-        ref.publish(r, sign(r, 2, 3));
-        r = HsxSignedReference.Reference(1900, t0 + 301, 3); // not yet observed
-        bytes[] memory future = sign(r, 2, 3);
-        vm.expectRevert();
-        ref.publish(r, future);
+        vm.expectRevert(bytes("value/freshness"));
+        report(1900, t0 + 300 - 241);
+        vm.expectRevert(bytes("value/freshness"));
+        report(0, t0 + 300);
+        vm.expectRevert(bytes("value/freshness")); // not yet observed
+        report(1900, t0 + 301);
+        report(1900, t0 + 300 - 240);
+        report(1900, t0 + 300);
+        (v, t) = ref.consult();
+        require(v == 1900 && t == t0 + 300, "advanced");
+    }
+
+    function testOnlyTheOracleAdminMovesTheWorkflow() public {
+        vm.expectRevert(bytes("role"));
+        ref.setWorkflow(address(0xF0), address(0xC0), bytes10("abcdefabcd"));
+        access.grantRole(access.ORACLE_ADMIN_ROLE(), address(this));
+        vm.expectRevert(bytes("workflow")); // a name without an owner
+        ref.setWorkflow(address(0xF0), address(0), bytes10("abcdefabcd"));
+        ref.setWorkflow(address(0xF0), address(0xC0), bytes10("abcdefabcd"));
+        require(ref.forwarder() == address(0xF0) && ref.workflowOwner() == address(0xC0), "moved");
+        vm.expectRevert(bytes("forwarder")); // the old forwarder is no longer accepted
+        report(1886, 1795263000);
     }
 
     function testCombinedOracleUsesConservativePriceAndRejectsDeviation() public {
         pool.set(int56(149686) * 1800, false);
-        ProtocolAccess access = new ProtocolAccess(address(this));
         HsxPriceOracle prices = new HsxPriceOracle(access, twap, IHsxTwap(address(ref)));
         vm.expectRevert(); // reference never published
         prices.price();
         uint64 t0 = 1795263000;
-        HsxSignedReference.Reference memory r = HsxSignedReference.Reference(1950, t0, 1);
-        ref.publish(r, sign(r, 1, 3));
+        report(1950, t0);
         (uint192 p,) = prices.price();
         (uint192 t,) = twap.consult();
         require(p == t && p < 1950, "min of sources");
         vm.warp(t0 + 60);
-        r = HsxSignedReference.Reference(2500, t0 + 60, 2);
-        ref.publish(r, sign(r, 1, 3));
+        report(2500, t0 + 60);
         vm.expectRevert(); // >10% apart
         prices.price();
-        r = HsxSignedReference.Reference(1900, t0 + 61, 3);
         vm.warp(t0 + 61);
-        ref.publish(r, sign(r, 1, 3));
+        report(1900, t0 + 61);
         prices.price();
         vm.warp(t0 + 61 + 16 minutes);
         vm.expectRevert(); // stale reference

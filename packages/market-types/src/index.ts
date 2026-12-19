@@ -62,7 +62,7 @@ export type MarketDefinition = {
   resolutionTime: number;
   settlementPolicyId: Hex;
 };
-export const SETTLEMENT_POLICY_ID = id("HS-TWAP-5M-15M-24H-V1") as Hex;
+export const SETTLEMENT_POLICY_ID = id("HS-CRE-MEDIAN-5M-15M-60M-V1") as Hex;
 /** Trading stops before the first sample of the 15-minute settlement window. Mirrors ProtocolConfig. */
 export const TRADE_CLOSE_LEAD = 900;
 export function expiryTime(expiry: Expiry, now: number): number {

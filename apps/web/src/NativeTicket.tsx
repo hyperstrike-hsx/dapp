@@ -7,6 +7,8 @@ import {
   redeemNative,
   signer,
 } from "./nativeClient";
+import type { IndicativeIndex } from "@hyperstrike/market-types";
+import { BasketBreakdown } from "./IndicativeIndex";
 export type NativeRecord = {
   address: string;
   creator: string;
@@ -25,10 +27,13 @@ export function decodeNativeRecord(raw: NativeRecord): NativeRecord {
 }
 export function NativeTicket({
   record,
+  index,
   onClose,
   onNotice,
 }: {
   record: NativeRecord;
+  /** The published basket behind this market's index, when the feed has it. */
+  index?: IndicativeIndex;
   onClose: () => void;
   onNotice: (s: string) => void;
 }) {
@@ -137,6 +142,7 @@ export function NativeTicket({
           Closes{" "}
           {new Date(record.definition.tradeCloseTime * 1000).toISOString()}
         </p>
+        <BasketBreakdown index={index} compact />
         <div className="trade-tabs">
           {(["BUY", "SELL"] as const).map((a) => (
             <button

@@ -825,8 +825,7 @@ function slateTexture() {
   });
 }
 
-export function buildCourtyard(options: RangeOptions): RangeEnvironment {
-  const kit = createKit(options);
+export function buildCourtyard(options: RangeOptions, kit = createKit(options)): RangeEnvironment {
   const { scene, high, anisotropy, keep, track, photoSet, wall, place, instances } = kit;
   const metals = kit.metals();
   const random = rng(2026);

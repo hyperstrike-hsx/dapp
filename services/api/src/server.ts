@@ -226,7 +226,7 @@ export const server = createServer(async (req, res) => {
         })
           ? "HEALTHY"
           : "UNAVAILABLE",
-        quorum: "2 of 3",
+        publication: "Chainlink CRE median of reporter hosts",
         rail: "NATIVE",
         indexes: INDEXES.map((i) => ({
           ticker: i.ticker,

@@ -1,0 +1,11 @@
+# Chainlink CRE project settings. RPC URLs are read from the environment so
+# that none is committed: export HS_TESTNET_RPC_URL / HS_RPC_URL before running
+# the CRE CLI.
+staging-settings:
+  rpcs:
+    - chain-name: hyperliquid-testnet
+      url: ${HS_TESTNET_RPC_URL}
+production-settings:
+  rpcs:
+    - chain-name: hyperliquid-mainnet
+      url: ${HS_RPC_URL}

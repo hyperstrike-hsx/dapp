@@ -1,10 +1,13 @@
+import { fieldRecording } from "./recordings";
+import { roomReturns } from "./acoustics";
 import type * as THREE from "three";
 import type { Cue, CueName } from "./cues";
 import type { RangeMapId } from "./mapList";
 import type { RangeSound } from "./sound";
 
 // The soundscape of each range: continuous beds (wind, room tone, machinery, water, a far city)
-// and the one-off sounds of range/cues.ts. All of it is synthesised; nothing is downloaded.
+// and the one-off sounds of range/cues.ts. Each map fades in a local field recording over
+// generated beds, which also cover startup and unavailable audio files.
 //
 // How it is put together:
 //   - Every one-off voice (a bird phrase, a bell, a passing train) is a small recipe of oscillators
@@ -15,8 +18,7 @@ import type { RangeSound } from "./sound";
 //     and position wander) and a list of events (a voice, how often, where, how loud). Nothing is
 //     driven by a fixed clock, so no two minutes are the same.
 //   - The engine runs on any BaseAudioContext, which is how it is measured offline.
-//   - No human voices, on purpose: no crowds, calls, announcements or speech-like murmur. They pull
-//     attention from the range. Places are told by air, water, machines, animals and work.
+//   - Keep the distant market crowd on the wildlife bus so it fades away during a wave.
 
 // ---- Numbers ------------------------------------------------------------------------------------
 const RATE = 44100;
@@ -255,8 +257,74 @@ type Voice = {
   build: (k: Kit, t: number) => void;
 };
 
+const wildlifeCalls = new Set<CueName>(["mallard","sparrowChirp","pigeonCoo","crowCaw","gullCry","treeFrog","chickenCluck","cricket","swiftScream"]);
 const VOICES: Record<CueName, Voice> = {
   // ---- Animals ----
+  mallard: { len: 1.65, db: -14, gap: 5, build(k,t) {
+    const key = rand(260,340);
+    for(let i=0;i<4;i++){
+      const d=.27-i*.026, at=t+i*.35, level=1-i*.19;
+      reed(k,at,d,[[0,key*.78],[.037,key*1.1],[d*.63,key],[d,key*.7]],
+        [[670,3,1],[1420,4,.85],[2400,4,.6]],level,{rough:.075,rate:86,jitter:.054,chatter:.26});
+      puff(k,at+.018,"pink","bandpass",1300,1.3,d,.26*level);
+    }
+  } },
+  scurry: { len: 1.36, db: -22, gap: 2, build(k,t) {
+    for(let j=0;j<10;j++){
+      const at=t+j*.121+rand(0,.013), volume=rand(.3,.85)*Math.sin((j+.5)*Math.PI/10);
+      for(const dt of [0,.03,.061]){
+        puff(k,at+dt,"pink","bandpass",rand(1900,4200),1.2,.045,volume);
+        puff(k,at+dt,"brown","bandpass",650,1,.028,.53*volume);
+      }
+    }
+  } },
+  treeFrog: { len: 2.4, db: -19, build(k,t) {
+    const hz=rand(390,510);
+    for(const beat of [0,.29,1.32,1.58]){
+      const d=rand(.12,.23);
+      reed(k,t+beat,d,[[0,hz*.7],[d*.4,hz],[d,hz*.8]],[[890,5,1],[1760,6,.45]],rand(.7,1),{rate:38,rough:.16,chatter:.4});
+    }
+  } },
+  cricket: { len: 3.3, db: -27, build(k,t){
+    const hz=rand(3600,4450);
+    for(let i=0;i<6;i++)for(let j=0;j<4;j++){
+      const at=t+i*.53+j*.042+rand(0,.005);
+      chirp(k,at,.036,[[0,hz],[.02,hz*1.01],[.035,hz*.98]],rand(.5,1),{mod:135,index:54});
+      puff(k,at,"white","bandpass",hz,8,.029,.44);
+    }
+  } },
+  // Short, independently placed textures break up the repeating beds.
+  reedWash: { len: 3.8, db: -20, build(k,t){
+    noise(k,{src:"pink", t,d:3.65, f:[[0,220],[1,840],[3.6,310]], q:.7,
+      g:[[0,0],[.8,.66],[1.24,.32],[2,.56],[3.6,0]]});
+    for(let i=0;i<39;i++)blip(k,t+rand(.49,3.35),rand(340,1320),rand(.014,.079));
+  } },
+  rainPatina: { len: 4.1, db: -23, build(k,t){
+    const pitch=rand(550,1050);
+    for(let i=0;i<28;i++){
+      const at=t+rand(0,3.75), level=rand(.18,.95);
+      puff(k,at,"pink","bandpass",rand(1900,5100),1.1,.048,level);
+      ring(k,at,pitch*rand(.94,1.06),[[1,.21*level,.042],[1.73,.14*level,.096],[2.48,.08*level,.066]]);
+    }
+  } },
+  pipeKnock: { len: 2.9, db: -20, build(k,t){
+    const base=rand(115,188);
+    for(const [dt,g] of [[0,1],[.134,.45],[.36,.25],[1.28,.55]]){
+      thud(k,t+dt,base*1.43,base*.71,.107,.52*g);
+      ring(k,t+dt,base,[[1,g,.41],[2.37,.35*g,.32],[4.12,.23*g,.15],[6.68,.1*g,.2]]);
+    }
+    noise(k,{src:"pink",t:t+.1,d:2.55,f:940,q:1.55,g:[[0,0],[.36,.15],[2.5,0]]});
+  } },
+  actuator: { len: 2.5, db: -23, build(k,t){
+    const hz=rand(115,156);
+    for(const [dt,d] of [[0,.82],[1.12,.57],[1.87,.23]]){
+      const f:Points=[[0,hz*.52],[.081,hz],[d-.11,hz*1.02],[d,hz*.55]];
+      tone(k,{t:t+dt,d,f,wave:harmonics(k.c,[.35,.72,.2,.24,.14]),g:[[0,0],[.06,.24],[d-.07,.19],[d,0]]});
+      puff(k,t+dt+d,"pink","bandpass",900,.75,.09,.75);
+      const rollers=noise(k,{src:"pink",t:t+dt,d,f:1400,q:.9,g:[[0,0],[.05,.5],[d-.05,.49],[d,0]]});
+      lfo(k,rollers.volume.gain,t+dt,d,33,.11);
+    }
+  } },
   wingsFlush: { len: 2.4, db: -10, reach: 1.5, build(k, t) {
     const birds = 5 + Math.floor(Math.random() * 4);
     for (let bird = 0; bird < birds; bird += 1) {
@@ -662,6 +730,21 @@ const VOICES: Record<CueName, Voice> = {
     tone(k, { t: t + 0.05, d: d + 0.04, type: "sawtooth", f: 100, g: [[0, 0], [0.01, 0.9], [d, 0.7], [d + 0.03, 0]], to: through(k, "bandpass", 2800, 0.8, amp(k, 0.3, k.out)) });
     if (Math.random() < 0.5) puff(k, t + d + 0.1, "white", "bandpass", 2400, 2, 0.006, 0.5);
   } },
+  timberSnap: { len: .55, db: -9, gap: .06, build(k,t) {
+    thud(k,t,255,90,.105,.87);
+    for(let i=0;i<6;i++) puff(k,t+rand(0,.09),"white","bandpass",rand(740,4400),2,.024,rand(.3,.96));
+  } },
+  stoneChip: { len:.65, db:-9, gap:.06, build(k,t) {
+    puff(k,t,"white","bandpass",1100,.7,.082,1);
+    for(let i=0;i<7;i++) puff(k,t+rand(.025,.35),"white","bandpass",rand(1900,5100),1.5,.015,rand(.07,.23));
+  } },
+  glassBreak: { len:1.55, db:-8, gap:.08, build(k,t) {
+    puff(k,t,"white","highpass",3500,.8,.133,.97);
+    for(let i=0;i<18;i++) {
+      const dt=rand(0,1.1);
+      ring(k,t+dt*dt,rand(1600,5400),[[1,.37/(1+dt),.085],[1.51,.21,.062]]);
+    }
+  } },
   hammerClank: { len: 1.1, db: -9, reach: 3, gap: 0.12, build(k, t) {
     ring(k, t, rand(430, 700), [[1, 1, 0.5], [1.58, 0.7, 0.4], [2.24, 0.6, 0.32], [2.92, 0.45, 0.25], [3.46, 0.3, 0.2], [4.3, 0.25, 0.15], [5.1, 0.15, 0.1]]);
     puff(k, t, "white", "bandpass", 2600, 0.9, 0.018, 1);
@@ -1046,7 +1129,7 @@ export function createSoundBank(): SoundBank {
       const spec = MAPS[map], jobs: Array<Promise<unknown>> = [];
       for (const ground of spec.ground) jobs.push(bank.steps(ground));
       for (const bed of spec.beds) if (bed.src in LOOPS) jobs.push(bank.loop(bed.src as LoopName));
-      for (const event of [...spec.events].sort((a, b) => a.every[0] - b.every[0])) {
+      for (const event of [details[map], ...spec.events].sort((a, b) => a.every[0] - b.every[0])) {
         jobs.push(bank.voice(event.cue));
         if (event.then) jobs.push(bank.voice(event.then.cue));
       }
@@ -1152,6 +1235,29 @@ type EventSpec = {
 /** `own` lists the voices the map itself asks for, in step with what it shows: rendered ahead, and never fired from here at the same things. */
 type MapSpec = { ground: Ground[]; own?: CueName[]; wind: number; beds: Bed[]; events: EventSpec[] };
 
+// Detail at human scale. Keep one intermittent source per venue rather
+// than competing with the steady air and machinery from every direction.
+const details: Record<RangeMapId, EventSpec> = {
+  foundry: {cue:"pipeKnock",where:spot([-7,-6,4],[8,-13,3]),every:[16,32]},
+  reactor: {cue:"pipeKnock",where:spot([8,-18,5],[-8,2,2]),every:[10,23], pitch:[.72,.88]},
+  courtyard: {cue:"cricket",where:spot([-8,4],[7,-16]),every:[13,25],group:"life"},
+  piazza: {cue:"rainPatina",where:spot([-8.5,4,2],[-8,-12,1]),every:[18,39],db:[-7,-3]},
+  rooftop: {cue:"actuator",where:spot([-8,-6,1]),every:[29,53],pitch:[.59,.78]},
+  metro: {cue:"pipeKnock",where:spot([-9,-7,4],[8,-21,3]),every:[23,37],pitch:[.82,1]},
+  docks: {cue:"reedWash",where:spot([18,0,-3],[19,-22,-3]),every:[8,17],pitch:[.68,.87]},
+  hangar: {cue:"actuator",where:spot([8,-12],[-8,-19]),every:[17,33],pitch:[.7,.85]},
+  bazaar: {cue:"cricket",where:spot([-8,-2],[8,-22]),every:[20,34],group:"life",pitch:[.8,.96]},
+  outpost: {cue:"pipeKnock",where:spot([11,2],[-9,-9]),every:[27,46],db:[-7,-3],pitch:[.58,.72]},
+  yard: {cue:"rainPatina",where:spot([-8,3,2],[8,-7,1],[-7,-18,2]),every:[5,9]},
+  vault: {cue:"actuator",where:spot([0,-27],[-9,-5]),every:[27,48],pitch:[.51,.64]},
+  canal: {cue:"reedWash",where:spot([-12,3,-3],[-13,-5,-3]),every:[9,17]},
+  ruin: {cue:"treeFrog",where:spot([-8,-4],[7,4],[-8,-19]),every:[9,24],group:"life"},
+  glasshouse: {cue:"treeFrog",where:spot([8,5],[-8,-13]),every:[16,36],group:"life",pitch:[1.19,1.29]},
+  dam: {cue:"reedWash",where:spot([-13,-6,-2],[-13,-16,-2]),every:[8,19],pitch:[.58,.72]},
+  cinema: {cue:"actuator",where:spot([0,10,5]),every:[29,45],db:[-6,-3]},
+  office: {cue:"actuator",where:spot([8,-9],[-8,-17]),every:[19,39],pitch:[1.12,1.34]},
+};
+
 const MAPS: Record<RangeMapId, MapSpec> = {
   // Sealed warehouse: the furnace on the east wall, ventilation overhead, a works beyond the walls.
   foundry: {
@@ -1228,7 +1334,7 @@ const MAPS: Record<RangeMapId, MapSpec> = {
   // City rooftop at night: the roar of the streets below, wind over the parapet, the plant room, neon.
   rooftop: {
     ground: ["felt"], wind: 0.6,
-    own: ["chainRattle", "clothSnap", "heliPass", "neonBuzz", "pigeonCoo", "steamHiss", "windGust", "wingsFlush"],
+    own: ["carPass", "chainRattle", "clothSnap", "heliPass", "neonBuzz", "pigeonCoo", "steamHiss", "windGust", "wingsFlush"],
     beds: [
       { src: "brown", bands: [{ type: "lowpass", f: 240, roam: 0.25 }], db: -34.5, sway: 2, wide: true, more: [{ bands: [{ f: 620, q: 0.5, roam: 0.35 }], db: -34.5, sway: 3.5, wide: true }] },
       { src: "pink", bands: [{ f: 880, q: 1.6, roam: 0.4, gustF: 0.6 }], db: -39.5, gust: 10, sway: 2, pan: 0.2, drift: 0.5, more: [{ bands: [{ type: "highpass", f: 3800 }], db: -49.5, gust: 10 }] },
@@ -1238,7 +1344,6 @@ const MAPS: Record<RangeMapId, MapSpec> = {
     events: [
       { cue: "sirenFar", every: [40, 90], where: pass(120, 260), first: [8, 22] },
       { cue: "hornFar", every: [8, 22], where: ring360(60, 160) },
-      { cue: "carPass", every: [5, 12], where: pass(60, 120), db: [-5, -1] },
       { cue: "trainPass", every: [70, 140], where: pass(150, 250), pitch: [0.8, 0.9], db: [0, 3] },
       { cue: "doorSlamFar", every: [50, 100], where: ring360(30, 80) },
       { cue: "dogBarkFar", every: [60, 140], where: ring360(80, 150), group: "life" },
@@ -1374,12 +1479,13 @@ const MAPS: Record<RangeMapId, MapSpec> = {
       { cue: "doorSlamFar", every: [50, 120], where: beyond("left", 10, 30) },
     ],
   },
-  // Canal quay at dawn: still water that makes no sound of its own, boats on their ropes, bells over the roofs,
+  // Canal quay at dawn: water against the stone, boats on their ropes, bells over the roofs,
   // the quarter not yet awake.
   canal: {
     ground: ["flags", "cobble"], wind: 0.3,
-    own: ["chainRattle", "clothSnap", "drip", "gullCry", "pigeonCoo", "ropeClank", "shutterCreak", "signCreak", "sparrowChirp", "splash", "swiftScream", "wingsFlush"],
+    own: ["mallard", "chainRattle", "clothSnap", "drip", "gullCry", "pigeonCoo", "ropeClank", "shutterCreak", "signCreak", "sparrowChirp", "splash", "swiftScream", "wingsFlush"],
     beds: [
+      { src: "lap", at: [-13, 1], reach: 1.45, db: -30, sway: 3, warp: .027 },
       { src: "pink", bands: [{ f: 520, q: 0.7, roam: 0.4, gustF: 0.5 }], db: -40, gust: 7, sway: 3, wide: true },
       { src: "brown", bands: [{ type: "lowpass", f: 170 }], db: -39, sway: 2, more: [{ bands: [{ f: 640, q: 0.5, roam: 0.3 }], db: -42, sway: 4, pan: 0.4, drift: 0.3 }] },
     ],
@@ -1500,7 +1606,11 @@ const SENDS = [0.06, 0.3, 0.65];
 /** The share of a noise's power that a chain of filters lets through. */
 function passband(kind: NoiseKind, filters: BiquadFilterNode[]) {
   const count = 160, hz = new Float32Array(count), magnitude = new Float32Array(count), phase = new Float32Array(count), through = new Float32Array(count).fill(1);
-  for (let i = 0; i < count; i += 1) hz[i] = 16 * 1250 ** (i / (count - 1));
+  if (!filters.length) return 1;
+  // getFrequencyResponse returns NaN past Nyquist (e.g. Bluetooth at 24 kHz).
+  // A single invalid bin used to silence the entire branch.
+  const ceiling = Math.min(20000, filters[0].context.sampleRate * .49);
+  for (let i = 0; i < count; i += 1) hz[i] = 16 * (ceiling / 16) ** (i / (count - 1));
   for (const filter of filters) {
     filter.getFrequencyResponse(hz, magnitude, phase);
     for (let i = 0; i < count; i += 1) through[i] *= magnitude[i] * magnitude[i];
@@ -1520,6 +1630,7 @@ export type SoundscapeStats = {
   /** The most there have been at once. */
   most: number;
   beds: number;
+  recording: boolean;
   /** Voices started, by name, and the loudest each has been (dBFS peak before panning). */
   fired: Record<string, number>;
   loudest: Record<string, number>;
@@ -1565,9 +1676,12 @@ export function createSoundscape(context: BaseAudioContext, sink: (send: number)
   });
   const duck = context.createGain();
   duck.connect(chains[0].tone);
+  const returns = roomReturns(context, map, chains[0].tone);
+  duck.connect(returns.input);
   const groups = { air: context.createGain(), machine: context.createGain(), life: context.createGain(), dread: context.createGain() };
   for (const node of Object.values(groups)) node.connect(duck);
   groups.dread.gain.value = 0;
+  const field = fieldRecording(context, map, groups);
   const groupLevel: Record<Group, number> = { air: 1, machine: 1, life: 1, dread: 0 };
 
   /** How a place sounds from where the ears are. */
@@ -1635,10 +1749,10 @@ export function createSoundscape(context: BaseAudioContext, sink: (send: number)
   let gust = 0.2, gustTarget = 0.2, gustNext = 0, gustBump = 0;
 
   // ---- Voices ----
-  type Playing = { name: CueName; source: AudioBufferSourceNode; volume: GainNode; panner: StereoPannerNode; where: Where | null; start: number; end: number; pan: number; group?: Group };
+  type Playing = { name: CueName; source: AudioBufferSourceNode; volume: GainNode; panner: StereoPannerNode; where: Where | null; start: number; end: number; pan: number; group?: Group; filter?: BiquadFilterNode; reference: number; level: number };
   const playing: Playing[] = [], feet: Array<{ end: number; panner: StereoPannerNode }> = [];
   const lastPlayed = new Map<CueName, number>(), waiting = new Set<CueName>();
-  const counts: SoundscapeStats = { sources: 0, most: 0, beds: 0, fired: {}, loudest: {}, dropped: 0, steps: 0 };
+  const counts: Omit<SoundscapeStats, "recording"> = { sources: 0, most: 0, beds: 0, fired: {}, loudest: {}, dropped: 0, steps: 0 };
   let burstFrom = -1, burst = 0;
 
   const play = (name: CueName, where: Where | null, gain: number, pitch: number, delay = 0, take = -1, group?: Group, forced = false): boolean => {
@@ -1665,16 +1779,19 @@ export function createSoundscape(context: BaseAudioContext, sink: (send: number)
     const start = t + 0.01 + delay;
     const source = context.createBufferSource(), volume = context.createGain(), panner = context.createStereoPanner();
     source.buffer = buffer; source.playbackRate.value = pitch;
+    let filter: BiquadFilterNode | undefined, reference = 1;
     let level = gainOf(voice.db) * gain, chain = 1, pan = 0;
     if (where) {
       // Something travelling is judged at its nearest; its own swell carries the approach.
       const middle = where.x2 === undefined || where.z2 === undefined ? hear(where.x, where.z, where.h, voice.reach ?? 1) : hear((where.x + where.x2) / 2, (where.z + where.z2) / 2, where.h, voice.reach ?? 1);
       const first = hear(where.x, where.z, where.h, 1);
-      level *= middle.gain;
+      reference = middle.gain;
+      level *= reference;
       chain = where.muffle ? 1 : middle.d < 9 ? 0 : middle.d < 40 ? 1 : 2;
       pan = first.pan;
       const tone = context.createBiquadFilter();
       tone.type = "lowpass"; tone.Q.value = 0.5; tone.frequency.value = cutoff(middle, where.muffle);
+      filter = tone;
       source.connect(tone).connect(volume);
     } else { level *= 0.4; source.connect(volume); }
     // Company makes each a little quieter, so two or three landing together do not add up to one loud sound.
@@ -1684,8 +1801,9 @@ export function createSoundscape(context: BaseAudioContext, sink: (send: number)
     volume.gain.value = level;
     panner.pan.value = pan;
     volume.connect(panner).connect(chains[chain].tone);
+    if (group && where) panner.connect(returns.input);
     source.start(start);
-    playing.push({ name, source, volume, panner, where, start, end: start + buffer.duration / pitch + 0.05, pan, group });
+    playing.push({ name, source, volume, panner, where, start, end: start + buffer.duration / pitch + 0.05, pan, group, filter, reference, level });
     if (!forced) { lastPlayed.set(name, t); burst += 1; }
     counts.fired[name] = (counts.fired[name] ?? 0) + 1;
     counts.loudest[name] = Math.max(counts.loudest[name] ?? -120, Math.round(200 * Math.log10(level)) / 10);
@@ -1693,7 +1811,7 @@ export function createSoundscape(context: BaseAudioContext, sink: (send: number)
   };
 
   // ---- Events ----
-  const events = spec.events.map((event) => ({ spec: event, next: context.currentTime + (event.first ? between(event.first) : rand(0.1, 0.9) * between(event.every)) }));
+  const events = [{ first: [4, 10] as [number,number], ...details[map] }, ...spec.events].map((event) => ({ spec: event, next: context.currentTime + (event.first ? between(event.first) : rand(0.1, 0.9) * between(event.every)) }));
   /** What is still to come: the rest of a run, or the sound that follows another. Started a moment ahead, on time. */
   const followers: Array<{ at: number; cue: CueName; where: Where | null; gain: number; pitch: number; take: number; group?: Group }> = [];
   let hushed = false, hushUntil = 0;
@@ -1705,13 +1823,14 @@ export function createSoundscape(context: BaseAudioContext, sink: (send: number)
     const where = event.where ? event.where() : null;
     const count = event.run ? Math.round(between(event.run)) : 1, take = event.mixed ? -1 : Math.floor(Math.random() * 12);
     const pitch = between(event.pitch ?? [0.94, 1.06]), decibels = between(event.db ?? [-3, 0]) + (event.gusty ? gust * 3 : 0) - (event.group === "life" ? 0 : dreadNow * 4);
-    if (!play(event.cue, where, gainOf(decibels), pitch, 0, take, event.group)) return;
+    const group = event.group ?? "air";
+    if (!play(event.cue, where, gainOf(decibels), pitch, 0, take, group)) return;
     let at = context.currentTime;
     for (let i = 1; i < count; i += 1) {
       at += between(event.gap ?? [0.3, 0.6]);
-      followers.push({ at, cue: event.cue, where, gain: gainOf(decibels + rand(-2.5, 1)), pitch: pitch * rand(0.985, 1.015), take, group: event.group });
+      followers.push({ at, cue: event.cue, where, gain: gainOf(decibels + rand(-2.5, 1)), pitch: pitch * rand(0.985, 1.015), take, group });
     }
-    if (event.then) followers.push({ at: context.currentTime + between(event.then.after), cue: event.then.cue, where, gain: gainOf(event.then.db ?? 0), pitch: rand(0.95, 1.05), take: -1 });
+    if (event.then) followers.push({ at: context.currentTime + between(event.then.after), cue: event.then.cue, where, gain: gainOf(event.then.db ?? 0), pitch: rand(0.95, 1.05), take: -1, group });
   };
 
   const setGroup = (kind: Group, level: number, t: number, seconds: number) => {
@@ -1724,6 +1843,7 @@ export function createSoundscape(context: BaseAudioContext, sink: (send: number)
     if (dead) return;
     const t = context.currentTime, dt = clamp(t - lastTick, 0.005, 0.5);
     lastTick = t;
+    returns.listen(ears.x, ears.yaw, t);
     const ease = (seconds: number) => 1 - Math.exp(-dt / seconds);
 
     // Dread: wildlife goes, machinery dims, the wind and the drone come up (less where the wind already blows hard).
@@ -1759,6 +1879,8 @@ export function createSoundscape(context: BaseAudioContext, sink: (send: number)
         branch.sideNow += (branch.side - branch.sideNow) * ease(3);
         branch.restNow += (branch.rest - branch.restNow) * ease(branch.rest ? 2.5 : 0.5);
         let level = gainOf(b.db + (b.sway ?? 0) * branch.walkNow + (b.gust ?? 0) * (gust - 0.3)) * branch.unit * branch.restNow;
+        // Fade back the generated wash as the location comes in. Keep positional machinery legible.
+        if (field.playing && branch.kind !== "dread") level *= b.at ? 0.78 : 0.38;
         let pan = (b.pan ?? 0) + (b.drift ?? 0) * branch.sideNow;
         if (b.at) { const heard = hear(b.at[0], b.at[1], 0, b.reach ?? 1); level *= heard.gain; pan = heard.pan; }
         if (Math.abs(level - branch.level) > 0.015 * Math.max(level, branch.level)) { branch.level = level; branch.gain.gain.setTargetAtTime(level, t, 0.25); }
@@ -1781,7 +1903,15 @@ export function createSoundscape(context: BaseAudioContext, sink: (send: number)
       if (!where) continue;
       let x = where.x, z = where.z;
       if (where.x2 !== undefined && where.z2 !== undefined) { const along = clamp((t - voice.start) / (voice.end - voice.start), 0, 1); x += (where.x2 - x) * along; z += (where.z2 - z) * along; }
-      const pan = hear(x, z, where.h, 1).pan;
+      const heard = hear(x, z, where.h, VOICES[voice.name].reach ?? 1);
+      const pan = heard.pan;
+      // Re-evaluate long tails and pass-bys as the listener walks or turns.
+      // Keep impact transients and voices fading under a startle untouched.
+      if (voice.group && !(voice.group === "life" && hushed) && t < voice.end-.1) {
+        const gain = Math.min(CEILING, voice.level * heard.gain / voice.reference);
+        voice.volume.gain.setTargetAtTime(gain, t, .09);
+        voice.filter?.frequency.setTargetAtTime(cutoff(heard, where.muffle), t, .11);
+      }
       if (Math.abs(pan - voice.pan) > 0.02) { voice.pan = pan; voice.panner.pan.setTargetAtTime(pan, t, 0.12); }
     }
     for (let i = feet.length - 1; i >= 0; i -= 1) if (t >= feet[i].end) { feet[i].panner.disconnect(); feet.splice(i, 1); }
@@ -1798,7 +1928,7 @@ export function createSoundscape(context: BaseAudioContext, sink: (send: number)
       if (!quiet) fire(event.spec);
     }
 
-    counts.beds = beds.length + dreadBeds.length;
+    counts.beds = beds.length + dreadBeds.length + Number(field.playing);
     counts.sources = counts.beds + playing.length + feet.length;
     counts.most = Math.max(counts.most, counts.sources);
   };
@@ -1814,7 +1944,7 @@ export function createSoundscape(context: BaseAudioContext, sink: (send: number)
   let left = false, lastStep = -1, lastTake = -1, under = 0;
 
   return {
-    ready: bank.prepare(map),
+    ready: Promise.all([bank.prepare(map), field.ready]).then(() => {}),
     listen(x, z, yaw) {
       ears.x = x; ears.z = z; ears.yaw = yaw;
       if (context.currentTime - lastTick >= 0.08) tick();
@@ -1878,20 +2008,27 @@ export function createSoundscape(context: BaseAudioContext, sink: (send: number)
       let where: Where | null = null;
       if (at) {
         where = { x: at.x, z: at.z, h: Math.abs(at.y - 1.62) };
-        if (voice.glide) {
+        if (options?.travel) {
+          const [dx,dz] = options.travel;
+          where = { x:at.x-dx/2, z:at.z-dz/2, x2:at.x+dx/2, z2:at.z+dz/2, h: where.h };
+        } else if (voice.glide) {
           const dx = at.x - ears.x, dz = at.z - ears.z, d = Math.hypot(dx, dz) || 1, half = d * 1.2 + 20, way = Math.random() < 0.5 ? -1 : 1;
           where = { x: at.x + (dz / d) * half * way, z: at.z - (dx / d) * half * way, x2: at.x - (dz / d) * half * way, z2: at.z + (dx / d) * half * way, h: where.h };
         }
       }
-      play(name, where, gain, pitch);
+      const wildlife = wildlifeCalls.has(name);
+      if (wildlife && (hushed || dreadNow > .4)) return;
+      play(name, where, gain, pitch, 0, -1, wildlife ? "life" : voice.glide ? "machine" : undefined);
     },
-    stats: () => ({ ...counts, fired: { ...counts.fired }, loudest: { ...counts.loudest } }),
+    stats: () => ({ ...counts, recording: field.playing, fired: { ...counts.fired }, loudest: { ...counts.loudest } }),
     dispose() {
       if (dead) return;
       dead = true;
       [...beds, ...dreadBeds].forEach(stopBed);
       for (const voice of playing) { try { voice.source.stop(); } catch { /* not started */ } voice.panner.disconnect(); }
       for (const foot of feet) foot.panner.disconnect();
+      field.dispose();
+      returns.dispose();
       for (const chain of chains) chain.level.disconnect();
       beds.length = 0; dreadBeds = []; playing.length = 0; feet.length = 0;
     },

@@ -2,11 +2,11 @@
 
 Five canonical CS2 economy indexes. Native, fully collateralized binary markets on HyperEVM. A browser-first trading terminal with an optional first-person range.
 
-**Current status: launch candidate, not yet deployed and not externally audited.** The indexes run on real prices from five marketplaces. The contracts, deployment script, oracle daemon and settlement keeper are complete and pass a full lifecycle on a fork of HyperEVM with real USDC and HSX. Nothing has been deployed to mainnet. See the [launch runbook](docs/LAUNCH.md) for the exact remaining steps and [implementation status](docs/IMPLEMENTATION_STATUS.md) for what is and is not verified.
+**Current status: launch candidate, not yet deployed and not externally audited.** The indexes run on real prices from seven marketplaces read directly, plus seven more relayed when an aggregator key is configured. The contracts, deployment script, oracle daemon and settlement keeper are complete and pass a full lifecycle on a fork of HyperEVM with real USDC and HSX. Nothing has been deployed to mainnet. See the [launch runbook](docs/LAUNCH.md) for the exact remaining steps and [implementation status](docs/IMPLEMENTATION_STATUS.md) for what is and is not verified.
 
-**Indexes:** every constituent is priced from the lowest executable USD ask on Skinport, Market.CSGO, DMarket, Waxpeer and LIS-SKINS (liquidity-weighted median, at least three venues, outliers rejected). Baskets were selected by traded volume from items quoted on all five venues and start at 1,000. [Methodology and limits](docs/INDEX_METHODOLOGY.md).
+**Indexes:** every constituent is priced from the lowest executable USD ask on Skinport, Market.CSGO, DMarket, Waxpeer, LIS-SKINS, CSFloat and White.Market, optionally joined by BUFF163, YouPin898, C5Game, EcoSteam, SkinBaron, ShadowPay and CS.MONEY through CSPriceAPI (liquidity-weighted median, at least three directly read venues, outliers rejected). On chain, each index value is the median of independent reporter hosts delivered by a Chainlink CRE workflow, and markets settle on the median of those observations around expiry. Baskets were selected by traded volume from items quoted on all five venues and start at 1,000. [Methodology and limits](docs/INDEX_METHODOLOGY.md).
 
-**Static site:** the app reads published `/data/*.json` files with **no runtime backend**. A scheduled job recomputes the indexes with the same code the oracle uses and commits the result; your static host must deploy those updates. That feed is unsigned: markets settle only on the quorum-signed on-chain series. USDC is market collateral.
+**Static site:** the app reads published `/data/*.json` files with **no runtime backend**. A scheduled job recomputes the indexes with the same code the oracle uses and commits the result; your static host must deploy those updates. That feed is unsigned: markets settle only on the on-chain series the Chainlink DON signs. USDC is market collateral.
 
 ## Run locally
 
@@ -95,19 +95,17 @@ docs/                       Improved specification, coverage and release status
 
 ```sh
 pnpm genesis:build          # select baskets from live data (refuses to overwrite)
-pnpm oracle:daemon          # proposer: compute, gather quorum, publish, settle
-HS_ORACLE_ROLE=signer pnpm oracle:daemon   # independent signer host
+pnpm oracle:daemon          # reporter: compute and serve the indexes for the Chainlink CRE workflow
+HS_KEEPER_KEY=… pnpm oracle:daemon   # reporter that also runs the settlement keeper
 pnpm replay-index --index HS-KNIFE20 --timestamp 2026-09-25T16:00:00Z
-pnpm oracle:sign /path/to/candidate-observation.json
-pnpm oracle:publish /path/to/signer-a.json /path/to/signer-b.json # simulate only
 pnpm chain:index
 ```
 
-`oracle:daemon` is the long-running service: it reads the venues 45 seconds before each five-minute boundary, commits the inputs, computes the five indexes, gathers a signer quorum and publishes inside the contract's 90-second window. A signer host fetches the venues itself and signs only a proposal that replays exactly and lies within 75 bps of its own data. Nothing is running until you start it. The older one-shot `oracle:sign` / `oracle:publish` commands remain for manual recovery. See [operator runbook](infra/runbooks/index-incidents.md) and [launch checklist](docs/IMPLEMENTATION_STATUS.md).
+`oracle:daemon` is the long-running service: it reads the venues 45 seconds before each five-minute boundary, commits the inputs, computes the five indexes and serves them at `GET /observations/<slot>`. The Chainlink CRE workflow in `cre/index-oracle` reads every reporter, takes the median and writes it to `IndexOracle` inside the contract's 240-second window; see [docs/CRE_ORACLE.md](docs/CRE_ORACLE.md). Nothing is running until you start it.
 
 ## Design and assets
 
-[DESIGN.md](DESIGN.md) defines grounded industrial materials, mint/teal brand surfaces, orange accents and readable financial state. The range has local 2K PBR maps, contact occlusion, fixed-resolution rendering, restrained bloom and shoulder-aligned weapon convergence. It does not use ray tracing or Valve game assets. The existing stylized AK is still a fidelity limitation; a licensed realistic first-person weapon/hand rig and authored lighting/props are the next art-production step.
+[DESIGN.md](DESIGN.md) defines grounded industrial materials, mint/teal brand surfaces, orange accents and readable financial state. The range has local 2K PBR maps, contact occlusion, fixed-resolution rendering, restrained bloom and shoulder-aligned weapon convergence. It does not use ray tracing or Valve game assets. All 18 ranges share the detailed AK, five other weapon finishes, fitted gloves and material-specific impacts. Each venue has its own lighting, props and breakable targets. See the [range art playbook](docs/RANGE_ART_PLAYBOOK.md) for gameplay captures, the map and weapon reference, the Horde asset pipeline and repeatable browser checks.
 
 Texture and model attribution lives alongside assets in `apps/web/public/textures/README.md` and `apps/web/public/models/README.md`.
 

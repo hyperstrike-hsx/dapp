@@ -43,7 +43,7 @@ if (stage === "OFFICIAL" && process.argv.includes("--freeze"))
   try {
     await writeGenesis(await buildGenesis());
     if (previous)
-      await publish("indicative-indexes.preview-hs-mva-1.json", previous);
+      await publish("indicative-indexes.preview-hs-mva-2.json", previous);
     console.log(`Official baskets frozen on the base day, ${BASE_DAY} UTC.`);
   } catch (error) {
     // The preview keeps publishing; the next run of the day tries again.

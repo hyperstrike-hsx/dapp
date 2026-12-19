@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { uniteParts } from "./fracture";
 import { drawnOnce } from "./memory";
 import type { Kit, Transform } from "./kit";
 import { leanCanvas, shrinkRgba } from "./touch";
@@ -2845,7 +2846,7 @@ export function createProps(kit: Kit, options: { seed?: number } = {}): Props {
     // One natural variation per item, shared by its parts: a little lighter or darker, a little warmer or cooler.
     const light = items.map(() => 1 + (random() - 0.5) * 0.24 * vary), warm = items.map(() => (random() - 0.5) * 0.1 * vary);
     const deal = items.map((_, i) => i + Math.floor(random() * 3)), colour = new THREE.Color();
-    return info.parts.map((part, index) => {
+    const parts = info.parts.map((part, index) => {
       const geometry = new THREE.BufferGeometry();
       for (const name of Object.keys(part.geometry.attributes)) geometry.setAttribute(name, part.geometry.attributes[name]);
       geometry.setIndex(part.geometry.index);
@@ -2864,6 +2865,13 @@ export function createProps(kit: Kit, options: { seed?: number } = {}): Props {
       mesh.instanceColor!.needsUpdate = true;
       return mesh;
     });
+    uniteParts(parts);
+    if (/^(crate(?!Plastic)|pallet|cask|carton)/.test(kind)) parts[0].userData.impact = "wood";
+    // Only loose vessels. Full crates and pots supporting plants must keep their contents.
+    if (o.hit !== false && (/^bottle/.test(kind) || kind === "jar" || kind === "crock" || kind === "jarCeramic")) {
+      kit.targets.push({parts, kind: kind === "crock" || kind === "jarCeramic" ? "ceramic" : "glass"});
+    }
+    return parts;
   };
 
   const heap: Props["heap"] = (kinds, o) => {

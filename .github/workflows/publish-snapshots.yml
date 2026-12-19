@@ -32,7 +32,7 @@ jobs:
           git add apps/web/public/data/indicative-indexes.json apps/web/public/data/hsx-ohlcv.json
           # Written once, by the base-day freeze: the baskets and the preview they replace.
           git add config/index-genesis.json config/index-genesis.exclusions.json
-          preview=apps/web/public/data/indicative-indexes.preview-hs-mva-1.json
+          preview=apps/web/public/data/indicative-indexes.preview-hs-mva-2.json
           if [ -f "$preview" ]; then git add "$preview"; fi
           if git diff --cached --quiet; then exit 0; fi
           message='data: refresh indicative snapshots'

@@ -569,6 +569,12 @@ body {
   padding: 16px 0;
   color: #eaf2e9;
 }
+.preview-composition h3 {
+  margin: 0;
+  padding: 24px 0 8px;
+  color: #eaf2e9;
+  font-size: 18px;
+}
 .preview-table-scroll {
   overflow-x: auto;
 }
@@ -589,6 +595,46 @@ body {
 .preview-composition td:not(:first-child) {
   white-space: nowrap;
   font-family: var(--mono);
+}
+.preview-composition td[data-trend="up"] {
+  color: #a7edda;
+}
+.preview-composition td[data-trend="down"] {
+  color: #ff8f7a;
+}
+/* Inside an order ticket: a bordered, collapsed panel whose list scrolls on its own. */
+.ticket-basket {
+  margin: 16px 0 0;
+  border: 1px solid #a7edda26;
+  padding: 0 14px;
+}
+.ticket-basket summary {
+  padding: 12px 0;
+  font-size: 13px;
+}
+.ticket-basket > p {
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #9fb0ab;
+}
+.ticket-basket .preview-table-scroll {
+  max-height: 260px;
+  overflow-y: auto;
+  margin-bottom: 12px;
+  scrollbar-width: thin;
+}
+.ticket-basket table {
+  font-size: 11px;
+}
+.ticket-basket th,
+.ticket-basket td {
+  padding: 8px 6px;
+}
+.ticket-basket th {
+  position: sticky;
+  top: 0;
+  background: #0d1517;
 }
 .index-detail > .index-artwork {
   width: 100%;

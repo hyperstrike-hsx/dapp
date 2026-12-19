@@ -563,8 +563,7 @@ function streakGeometry(count: number) {
   return geometry;
 }
 
-export function buildYard(options: RangeOptions): RangeEnvironment {
-  const kit = createKit(options);
+export function buildYard(options: RangeOptions, kit = createKit(options)): RangeEnvironment {
   const props = createProps(kit);
   const wind = createWind({ heading: WIND_HEADING, strength: 0.45, gustiness: 0.55 });
   const life = createLife(kit, options, { wind, seed: 11 });
@@ -717,6 +716,7 @@ export function buildYard(options: RangeOptions): RangeEnvironment {
     edge: new THREE.Color(0.56, 0.39, 0.09),
     markings: 0.8,
     wet: 0.2,
+    drainage: (_, z) => -.7 * THREE.MathUtils.smoothstep(z, TIN.front - 1.3, TIN.front + 1.2),
   });
   {
     // The floor's own shader, taught three things: the ground is dry under the tin roof, rain opens rings on the
@@ -729,12 +729,12 @@ export function buildYard(options: RangeOptions): RangeEnvironment {
       shader.uniforms.yardLampTint = lampTint;
       shader.fragmentShader = shader.fragmentShader
         .replace("float floorWet = 0.0;", `float floorWet = 0.0;\nuniform float yardTime;\n${LAMP_GLSL}\n${RING_GLSL}\nvec2 yardRing = vec2(0.0);\nfloat yardOpen = 1.0;`)
-        .replace("+ floorWetBias;", `+ floorWetBias - 0.7 * smoothstep(${glsl(TIN.front - 1.3)}, ${glsl(TIN.front + 1.2)}, slab.y);\nyardOpen = 1.0 - smoothstep(${glsl(TIN.front - 1.6)}, ${glsl(TIN.front + 0.2)}, slab.y);`)
+        .replace("vec2 slab = vFloorWorld.xz;", `vec2 slab = vFloorWorld.xz;\nyardOpen = 1.0 - smoothstep(${glsl(TIN.front - 1.6)}, ${glsl(TIN.front + 0.2)}, slab.y);`)
         .replace("float damp = smoothstep(0.5, 0.63, basin);", "float damp = max(smoothstep(0.5, 0.63, basin), 0.72 * yardOpen);")
         .replace("normal = normalize(mix(normal, nonPerturbedNormal, max(floorWet * 0.985, damp * 0.35)));", /* glsl */`normal = normalize(mix(normal, nonPerturbedNormal, max(floorWet * 0.985, damp * 0.35)));
           yardRing = yardRings(slab, yardTime) * yardOpen;
           normal = normalize(normal + (viewMatrix * vec4(yardRing.x, 0.0, yardRing.y, 0.0)).xyz * (0.08 + 0.4 * floorWet));`)
-        .replace("vec2 ripple = (normal.xy - nonPerturbedNormal.xy) * mix(0.09, 0.004, floorWet);", "vec2 ripple = (normal.xy - nonPerturbedNormal.xy) * mix(0.09, 0.004, floorWet) + yardRing * 0.012 * floorWet;")
+        .replace("vec2 ripple = (normal.xy - nonPerturbedNormal.xy) * mix(0.09, 0.012, floorWet);", "vec2 ripple = (normal.xy - nonPerturbedNormal.xy) * mix(0.09, 0.012, floorWet) + yardRing * 0.012 * floorWet;")
         .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directDiffuse += yardLamps(vFloorWorld, vec3(0.0, 1.0, 0.0)) * material.diffuseContribution;");
     };
     ground.customProgramCacheKey = () => "hyperstrike-floor-v1|yard";
@@ -878,15 +878,15 @@ export function buildYard(options: RangeOptions): RangeEnvironment {
     put(brick, box(w, SHED.eaves - YARD, l, cx, (SHED.eaves + YARD) / 2, cz), BRICK, CAST);
     put(tin, roof(w + 0.6, l + 0.5, SHED.ridge - SHED.eaves).translate(cx, SHED.eaves, cz), 0x7b858c, { shadow: true, uv: 0 });
     // The canopy: sheets from the eaves out over the dock road to posts on the lane wall.
-    const fall = SHED.eaves - 0.1 - SHED.edgeY, span = SHED.x1 - SHED.edge, slope = Math.atan2(fall, span), midX = (SHED.x1 + SHED.edge) / 2, midY = SHED.edgeY + fall / 2;
+    const fall = SHED.eaves - 0.1 - SHED.edgeY, span = SHED.edge - SHED.x1, slope = Math.atan2(fall, span), midX = (SHED.x1 + SHED.edge) / 2, midY = SHED.edgeY + fall / 2;
     for (let i = 0; i < 18; i += 1) {
-      const z = SHED.z0 + 1 + i * 2.012, shade = 0.36 + random() * 0.16;
-      const sheet = new THREE.PlaneGeometry(span / Math.cos(slope) + 0.3, 2.0).rotateX(-PI / 2);
+      const z = SHED.z0 + (i + 0.5) * l / 18, shade = 0.36 + random() * 0.16;
+      const sheet = new THREE.PlaneGeometry(span / Math.cos(slope) + 0.3, l / 18).rotateX(-PI / 2);
       const uv = sheet.attributes.uv, position = sheet.attributes.position;
       for (let k = 0; k < uv.count; k += 1) uv.setXY(k, position.getZ(k) / 2 + i * 0.37, position.getX(k) / 2);
       put(tin, sheet.rotateZ(-slope).translate(midX, midY + 0.16, z), tone.setRGB(shade, shade * 0.97, shade * 0.93).getHex(), { shadow: true, uv: 0 });
       // Boarded underneath: that is the side the lane sees, washed by the lamps hung from its edge.
-      put(timber, box(span / Math.cos(slope) + 0.3, 0.04, 2.0).rotateZ(-slope).translate(midX, midY + 0.12, z), tone.setRGB(0.5 + shade * 0.5, 0.48 + shade * 0.5, 0.44 + shade * 0.45).getHex());
+      put(timber, box(span / Math.cos(slope) + 0.3, 0.04, l / 18).rotateZ(-slope).translate(midX, midY + 0.12, z), tone.setRGB(0.5 + shade * 0.5, 0.48 + shade * 0.5, 0.44 + shade * 0.45).getHex());
     }
     const posts = W_PIERS.filter((z) => z < SHED.z1);
     for (const z of posts) {
@@ -897,7 +897,11 @@ export function buildYard(options: RangeOptions): RangeEnvironment {
       put(paint, beam([-WALL_X - 0.25, SHED.edgeY - 1.0, z], [SHED.edge + 0.05, SHED.edgeY - 0.3, z], 0.06), 0x3d4a44, FINE);
     }
     put(paint, box(0.1, 0.22, l, -WALL_X - 0.25, SHED.edgeY - 0.25, cz), 0x3d4a44, CAST);
-    for (const x of [-11.0, -12.6]) put(paint, box(0.08, 0.1, l, x, SHED.edgeY + (SHED.edge - x) * -fall / span + 0.34, cz), 0x3d4a44);
+    for (const x of [-11.0, -12.6]) put(paint, box(0.08, 0.1, l, x, SHED.edgeY + (SHED.edge - x) * fall / span + 0.04, cz), 0x3d4a44);
+    // A continuous fascia closes the joint between the rafter ends and
+    // the boards. The channel sits just below the low edge of the sheets.
+    put(paint, box(0.135, 0.35, l, SHED.edge - 0.06, SHED.edgeY - 0.01, cz), 0x38423e, CAST);
+    put(iron, cyl(0.073,l,SHED.edge + 0.09,SHED.edgeY + 0.085,cz,"z",10), 0x353b3b);
     // Valance boards along the canopy edge, cut to points, and the gutter behind them.
     put(timber, box(0.035, 0.42, l, SHED.edge, SHED.edgeY - 0.14, cz), 0x8a8474, CAST);
     for (let z = SHED.z0 + 0.15; z < SHED.z1; z += 0.3) put(timber, new THREE.CylinderGeometry(0, 0.105, 0.14, 4, 1).rotateY(PI / 4).scale(0.24, 1, 1.42).rotateX(PI).translate(SHED.edge, SHED.edgeY - 0.42, z), 0x8a8474, FINE);

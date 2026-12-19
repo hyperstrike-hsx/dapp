@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { finishArms } from "./foundryLook";
 import type { Collider, Contact } from "./collider";
 
 // First-person arms.
@@ -185,6 +186,7 @@ export function createArms(anisotropy: number, manager: THREE.LoadingManager, is
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       const material = mesh.material as THREE.MeshStandardMaterial;
+      finishArms(material);
       [material.map, material.normalMap, material.roughnessMap].forEach((texture) => { if (texture) texture.anisotropy = anisotropy; });
     });
     const chest = bones.get("chest");

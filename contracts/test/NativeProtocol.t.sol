@@ -6,7 +6,7 @@ import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IER
 import {ProtocolTypes as T} from "../src/native/ProtocolTypes.sol";
 import {ProtocolAccess} from "../src/native/ProtocolAccess.sol";
 import {IndexRegistry} from "../src/native/IndexRegistry.sol";
-import {OracleSignerRegistry} from "../src/native/OracleSignerRegistry.sol";
+import {CreReport} from "./CreReport.sol";
 import {IndexOracle} from "../src/native/IndexOracle.sol";
 import {ProtocolConfig} from "../src/native/ProtocolConfig.sol";
 import {STRIKEToken} from "../src/native/STRIKEToken.sol";
@@ -47,7 +47,6 @@ contract NativeProtocolTest {
     VmNative vm = VmNative(address(uint160(uint256(keccak256("hevm cheat code")))));
     ProtocolAccess access;
     IndexRegistry registry;
-    OracleSignerRegistry signers;
     IndexOracle oracle;
     ProtocolConfig config;
     STRIKEToken strike;
@@ -70,9 +69,7 @@ contract NativeProtocolTest {
         bytes32[5] memory ids = [versionId, versionId, versionId, versionId, versionId];
         bytes32 c = keccak256("composition");
         registry = new IndexRegistry(access, ids, [c, c, c, c, c], keccak256("methodology"));
-        address[3] memory addresses = [vm.addr(1), vm.addr(2), vm.addr(3)];
-        signers = new OracleSignerRegistry(access, addresses);
-        oracle = new IndexOracle(registry, signers);
+        oracle = new IndexOracle(registry, address(this), CreReport.OWNER, CreReport.NAME);
         publish(uint64(block.timestamp), 1000e8, 9800);
         usd = new PilotCollateral();
         config = new ProtocolConfig(IERC20Metadata(address(usd)), oracle, 100000e6);
@@ -89,23 +86,13 @@ contract NativeProtocolTest {
         vm.stopPrank();
     }
 
-    function signatures(T.Observation memory o) private returns (bytes[] memory sigs) {
-        sigs = new bytes[](2);
-        bytes32 digest = oracle.digest(o);
-        (uint8 v1, bytes32 r1, bytes32 s1) = vm.sign(1, digest);
-        (uint8 v2, bytes32 r2, bytes32 s2) = vm.sign(2, digest);
-        bool ordered = vm.addr(1) < vm.addr(2);
-        sigs[ordered ? 0 : 1] = abi.encodePacked(r1, s1, v1);
-        sigs[ordered ? 1 : 0] = abi.encodePacked(r2, s2, v2);
-    }
-
     function publish(uint64 at_, uint192 value, uint32 confidence) private {
         vm.warp(at_);
         seq++;
         T.Observation memory o = T.Observation(
             indexId, versionId, at_, value, confidence, keccak256("composition"), keccak256("sources"), seq
         );
-        oracle.publish(o, signatures(o));
+        oracle.onReport(CreReport.metadata(), CreReport.single(o));
     }
 
     function definition() private view returns (T.Definition memory) {
@@ -248,23 +235,75 @@ contract NativeProtocolTest {
         require(usd.balanceOf(address(m)) >= m.liability(), "solvency");
     }
 
-    function testOracleRejectsReplayDuplicateSignerAndUnsafeCreation() public {
+    function testOracleAcceptsOnlyItsForwarderAndWorkflow() public {
         T.Observation memory o = oracle.latest(indexId);
-        vm.expectRevert();
-        oracle.publish(o, new bytes[](0));
         o.observedAt += 300;
         o.sequence++;
+        o.valueE8 = 1234e8;
         vm.warp(o.observedAt);
-        bytes[] memory sigs = signatures(o);
-        sigs[1] = sigs[0];
+        bytes memory report = CreReport.single(o);
+        vm.prank(alice);
         vm.expectRevert();
-        oracle.publish(o, sigs);
-        publish(o.observedAt, 1000e8, 7400);
+        oracle.onReport(CreReport.metadata(), report);
+        vm.expectRevert(); // another owner's workflow on the same DON
+        oracle.onReport(CreReport.metadata(alice, CreReport.NAME), report);
+        vm.expectRevert(); // the owner's other workflow
+        oracle.onReport(CreReport.metadata(CreReport.OWNER, bytes10("0000000000")), report);
+        vm.expectRevert(); // no metadata while an owner is pinned
+        oracle.onReport("", report);
+        vm.expectRevert(); // the same workflow's HSX reference report is not an index report
+        oracle.onReport(CreReport.metadata(), CreReport.hsx(1886, o.observedAt));
+        require(oracle.latest(indexId).valueE8 == 1000e8, "recorded");
+        oracle.onReport(CreReport.metadata(), report);
+        require(oracle.latest(indexId).valueE8 == 1234e8 && oracle.at(indexId, o.observedAt).sequence == o.sequence, "not recorded");
+        require(oracle.supportsInterface(0x805f2132) && oracle.supportsInterface(0x01ffc9a7), "erc165");
+        vm.prank(alice);
+        vm.expectRevert();
+        oracle.setWorkflow(alice, alice, bytes10(0));
+        oracle.setWorkflow(alice, CreReport.OWNER, bytes10(0));
+        vm.expectRevert();
+        oracle.onReport(CreReport.metadata(), report);
+    }
+
+    function testOracleSkipsReplayAndStaleWithoutBlockingTheBatch() public {
+        T.Observation memory replayed = oracle.latest(indexId);
+        uint64 next = replayed.observedAt + 300;
+        vm.warp(next);
+        T.Observation[] memory batch = new T.Observation[](3);
+        batch[0] = replayed; // same slot and sequence again
+        batch[1] = T.Observation(keccak256("HS-KNIFE20"), versionId, next, 2000e8, 9700, keccak256("composition"), keccak256("sources"), 1);
+        batch[2] = T.Observation(keccak256("HS-GLOVE10"), versionId, next - 300, 3000e8, 9700, keccak256("composition"), keccak256("sources"), 1);
+        vm.warp(next + 200); // batch[2] is now 500 s old: outside the publication window
+        oracle.onReport(CreReport.metadata(), abi.encode(batch));
+        require(oracle.latest(indexId).observedAt == replayed.observedAt, "replay recorded");
+        require(oracle.latest(keccak256("HS-KNIFE20")).valueE8 == 2000e8, "valid observation blocked");
+        require(oracle.latest(keccak256("HS-GLOVE10")).valueE8 == 0, "stale recorded");
+        vm.expectRevert();
+        oracle.onReport(CreReport.metadata(), abi.encode(new T.Observation[](0)));
+    }
+
+    function testUnsafeConfidenceBlocksCreation() public {
+        publish(uint64(block.timestamp + 300), 1000e8, 7400);
         T.Definition memory d = definition();
         vm.startPrank(alice);
         vm.expectRevert();
         factory.create(d, T.Expiry.DAILY, 1000e6);
         vm.stopPrank();
+    }
+
+    function testSettlementIsTheMedianSoOneBadPrintCannotFlipTheResult() public {
+        NativeBinaryMarket m = createMarket(); // LEVEL UP 1000
+        T.Definition memory d = m.definition();
+        publish(d.resolutionTime - 300, 1010e8, 9500);
+        publish(d.resolutionTime, 100e8, 9500); // one manipulated slot
+        publish(d.resolutionTime + 300, 1020e8, 9500);
+        vm.warp(block.timestamp + 240);
+        (bool ok, uint192 v) = settlement.windowValue(indexId, d.resolutionTime, 300);
+        require(ok && v == 1010e8, "median");
+        settlement.propose(m);
+        vm.warp(block.timestamp + 1 hours);
+        settlement.finalize(m);
+        require(m.state() == T.State.RESOLVED_YES, "bad print decided the market");
     }
 
     function testEarlyFinalityAndChallengeBond() public {
@@ -301,7 +340,7 @@ contract NativeProtocolTest {
         publish(d.resolutionTime + 900, 1200e8, 9500);
         vm.warp(block.timestamp + 240); // the oracle publication window must have closed
         (uint192 value, uint8 result) = settlement.compute(m);
-        require(value == 1050e8 && result == uint8(T.State.RESOLVED_YES), "fallback TWAP");
+        require(value == 1100e8 && result == uint8(T.State.RESOLVED_YES), "fallback median");
     }
 
     function testVoidedSlotIsSkippedInsteadOfInvalidatingTheMarket() public {
@@ -337,7 +376,7 @@ contract NativeProtocolTest {
         settlement.compute(m);
         vm.warp(uint256(d.resolutionTime) + 3600 + 240);
         (uint192 value, uint8 result) = settlement.compute(m);
-        require(value == 1075e8 && result == uint8(T.State.RESOLVED_YES), "hour fallback");
+        require(value == 1100e8 && result == uint8(T.State.RESOLVED_YES), "hour fallback");
     }
 
     function testPauserCanOnlyPauseAndAdminUnpauses() public {
@@ -369,13 +408,12 @@ contract NativeProtocolTest {
         require(config.expiry(T.Expiry.MONTHLY, 1832976000) == 1835452800, "leap month");
     }
 
-    function testOracleRejectsUnscheduledCompositionEvenWithQuorum() public {
+    function testOracleSkipsUnscheduledComposition() public {
         uint64 next = uint64(block.timestamp + 300);
         vm.warp(next);
         T.Observation memory o=T.Observation(indexId,versionId,next,1000e8,9800,keccak256("unauthorized basket"),keccak256("sources"),seq+1);
-        bytes[] memory signed=signatures(o);
-        vm.expectRevert();
-        oracle.publish(o,signed);
+        oracle.onReport(CreReport.metadata(), CreReport.single(o));
+        require(oracle.latest(indexId).observedAt < next, "unscheduled composition recorded");
     }
 
     function testGenesisVersionsAreLiveAndLaterVersionsNeedNotice() public {

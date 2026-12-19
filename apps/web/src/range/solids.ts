@@ -37,10 +37,10 @@ function standsSolid(object: THREE.Object3D): object is THREE.Mesh {
  * player has to be able to walk to (the stations, the furnace): if the plan would cut any of them
  * off, something that is not really an obstacle got into it, and no plan is better than a wrong one.
  */
-export function surveySolids(
+export async function surveySolids(
   renderer: THREE.WebGLRenderer, scene: THREE.Scene, body: number,
   start: [number, number], mustReach: Array<[number, number]>,
-): Solids | null {
+): Promise<Solids | null> {
   const width = Math.round((X1 - X0) / CELL), height = Math.round((Z1 - Z0) / CELL);
   const camera = new THREE.OrthographicCamera(X0, X1, -Z0, -Z1, 0, HIGH - LOW);
   camera.position.set(0, HIGH, 0);
@@ -60,6 +60,7 @@ export function surveySolids(
     clear: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha(), target: renderer.getRenderTarget(),
   };
   const pixels = new Uint8Array(width * height * 4);
+  let readback: Promise<unknown>;
   try {
     scene.background = null;
     scene.fog = null;
@@ -68,7 +69,7 @@ export function surveySolids(
     renderer.setRenderTarget(target);
     renderer.clear();
     renderer.render(scene, camera);
-    renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
+    readback = renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height, pixels);
   } finally {
     scene.overrideMaterial = kept.override;
     scene.background = kept.background;
@@ -76,9 +77,11 @@ export function surveySolids(
     renderer.setClearColor(kept.clear, kept.alpha);
     renderer.setRenderTarget(kept.target);
     tagged.forEach((mesh) => mesh.layers.disable(LAYER));
-    target.dispose();
     white.dispose();
   }
+
+  // Restore the scene before yielding. The GPU can finish while the hands are fitted.
+  try { await readback; } finally { target.dispose(); }
 
   // Grow by the body's radius: a row pass then a column pass gives a square, close enough to a disc here.
   const reach = Math.max(1, Math.round(body / CELL));

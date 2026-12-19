@@ -1,16 +1,30 @@
+import { surfaceQueue } from "./range/surfaceQueue";
+import { destruction } from "./range/fracture";
+import { warmPasses } from "./range/warmPasses";
+import { practice } from "./range/practice";
+import { flashlight } from "./range/practical";
+import { localWildlife } from "./range/wildlife";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import * as THREE from "three";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { fetchProbe } from "./range/probes";
+import { usePointLightCulling } from "./range/pointLights";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { FXAAShader } from "three/addons/shaders/FXAAShader.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { flashTexture } from "./range/foundryFx";
+import { FOUNDRY_GRADE, foundryBounce, classifyFoundryDetails } from "./range/foundryLook";
+import { paintFoundryPanel, stationHardware } from "./range/foundryStation";
+import { handling } from "./range/weaponDetails";
 import { createBallistics } from "./range/ballistics";
+import { localReflections } from "./range/roomLight";
 import { displayMaterial, projectUv } from "./range/environment";
+import { directions } from "./range/maps/venue";
+import { workshop, type RoomAction } from "./range/maps/workshop";
 import { buildMap } from "./range/maps";
 import { leanShadowMaps, releasePictures } from "./range/memory";
 import { createRangeSound } from "./range/sound";
@@ -40,6 +54,7 @@ type Props = {
   map?: RangeMapId;
   markets: IndexMarket[];
   onSelect: (market: IndexMarket) => void;
+  onRoomAction?: (label: string | null) => void;
   onProximity: (market: IndexMarket | null) => void;
   entered: boolean;
   onEntered: () => void;
@@ -59,6 +74,7 @@ type Props = {
   control?: MutableRefObject<RangeControl | null>;
   /** The browser took the graphics context away, which on a phone means it ran out of memory. */
   onContextLost?: () => void;
+  onStartError?: (message: string) => void;
 };
 
 const BRAND = 0x8ef5e3;
@@ -66,35 +82,8 @@ const STRIKE_ORANGE = 0xe89a42;
 const YES_LIGHT = 0x6df3b6;
 const NO_LIGHT = 0xf06d63;
 
-function muzzleFireTexture() {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 256;
-  const ctx = canvas.getContext("2d")!;
-  ctx.translate(128, 128);
-  const gradient = ctx.createRadialGradient(0, 0, 2, 0, 0, 118);
-  gradient.addColorStop(0, "rgba(255,255,238,1)");
-  gradient.addColorStop(0.12, "rgba(255,246,174,.98)");
-  gradient.addColorStop(0.34, "rgba(255,152,34,.9)");
-  gradient.addColorStop(0.68, "rgba(234,52,8,.45)");
-  gradient.addColorStop(1, "rgba(80,4,0,0)");
-  ctx.fillStyle = gradient;
-  ctx.beginPath();
-  for (let point = 0; point < 24; point += 1) {
-    const angle = point / 24 * Math.PI * 2;
-    const radius = point % 2 === 0 ? 112 : 36 + (point % 3) * 9;
-    const x = Math.cos(angle) * radius;
-    const y = Math.sin(angle) * radius;
-    if (point === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
-  ctx.closePath();
-  ctx.fill();
-  const texture = new THREE.CanvasTexture(leanCanvas(canvas));
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
-function controlCenterTexture(entry: PortfolioDisplayEntry | null, index: number, total: number, committed: number) {
+/** One index on the position wall: every call held on it, market by market. */
+function indexLcdTexture(ticker: string, entries: PortfolioDisplayEntry[], lcd: number, offered: number, live: boolean) {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
   canvas.height = 576;
@@ -104,16 +93,106 @@ function controlCenterTexture(entry: PortfolioDisplayEntry | null, index: number
   gradient.addColorStop(1, "#02090b");
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.strokeStyle = index % 2 ? "#e89a42" : "#8ef5e3";
+  ctx.strokeStyle = lcd % 2 ? "#e89a42" : "#8ef5e3";
   ctx.lineWidth = 10;
   ctx.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
   ctx.fillStyle = "#668d8f";
   ctx.font = "800 25px monospace";
-  ctx.fillText(`PORTFOLIO CONTROL / LCD ${String(index + 1).padStart(2, "0")}`, 46, 66);
+  ctx.fillText(`PORTFOLIO CONTROL / LCD ${String(lcd + 1).padStart(2, "0")}`, 46, 66);
+  ctx.textAlign = "right";
+  ctx.fillText(`${offered} ${live ? "LIVE" : "PAPER"} MARKET${offered === 1 ? "" : "S"}`, 978, 66);
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#eff3ee";
+  ctx.font = "italic 900 74px Arial";
+  ctx.fillText(ticker.replace("HS-", ""), 46, 158, 520);
+  const exposure = entries.reduce((sum, entry) => sum + entry.amount, 0);
+  ctx.textAlign = "right";
+  ctx.fillStyle = entries.length ? "#e89a42" : "#55787a";
+  ctx.font = "900 54px monospace";
+  ctx.fillText(entries.length ? `$${exposure.toFixed(2)}` : "NO CALLS", 978, 154);
+  ctx.textAlign = "left";
+  ctx.strokeStyle = "#1d4047";
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(46, 190); ctx.lineTo(978, 190); ctx.stroke();
+  if (!entries.length) {
+    ctx.fillStyle = "#55787a";
+    ctx.font = "700 26px monospace";
+    ctx.fillText("SHOOT YES OR NO TO STAGE A CALL", 48, 262);
+    if (offered > 1) ctx.fillText("SHOOT THE DIAL TO TURN TO THE NEXT MARKET", 48, 306);
+  }
+  entries.slice(0, 3).forEach((entry, row) => {
+    const y = 258 + row * 92;
+    ctx.fillStyle = entry.side === "YES" ? "#6df3b6" : "#f06d63";
+    ctx.font = "900 50px monospace";
+    ctx.fillText(entry.side, 46, y);
+    ctx.fillStyle = "#eff3ee";
+    ctx.font = "800 36px monospace";
+    ctx.fillText(entry.label, 176, y - 4, 500);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#e89a42";
+    ctx.fillText(`$${entry.amount.toFixed(2)}`, 978, y - 4);
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#668d8f";
+    ctx.font = "700 21px monospace";
+    ctx.fillText(`${entry.contracts} CONTRACTS · ${Math.round(entry.entryPrice)}¢ ENTRY`, 178, y + 28);
+  });
+  if (entries.length > 3) {
+    ctx.fillStyle = "#9fb7b8";
+    ctx.font = "800 22px monospace";
+    ctx.textAlign = "right";
+    ctx.fillText(`+${entries.length - 3} MORE`, 978, 540);
+  }
+  const texture = new THREE.CanvasTexture(leanCanvas(canvas));
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}
+
+/** The dial that turns a station to its next market: which one is up, out of how many. */
+function paintDial(canvas: HTMLCanvasElement, shown: number, total: number, accent: string) {
+  const ctx = canvas.getContext("2d")!;
+  ctx.clearRect(0, 0, 256, 256);
+  ctx.fillStyle = "#07191e";
+  ctx.beginPath(); ctx.arc(128, 128, 126, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 9;
+  // A ring broken into one arc per market, the one on show drawn solid.
+  for (let i = 0; i < total; i += 1) {
+    const from = -Math.PI / 2 + (i / total) * Math.PI * 2 + 0.09, to = -Math.PI / 2 + ((i + 1) / total) * Math.PI * 2 - 0.09;
+    ctx.globalAlpha = i === shown ? 1 : 0.28;
+    ctx.beginPath(); ctx.arc(128, 128, 110, from, to); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = "#f4fffa";
+  ctx.textAlign = "center";
+  ctx.font = "900 76px Arial";
+  ctx.fillText(`${shown + 1}/${total}`, 128, 150);
+  ctx.fillStyle = accent;
+  ctx.font = "800 21px monospace";
+  ctx.fillText("SHOOT · NEXT", 128, 192);
+  ctx.textAlign = "left";
+}
+
+function controlCenterTexture(entry: PortfolioDisplayEntry | null, index: number, total: number, committed: number, lcd = index) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 576;
+  const ctx = canvas.getContext("2d")!;
+  const gradient = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+  gradient.addColorStop(0, "#071f24");
+  gradient.addColorStop(1, "#02090b");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = lcd % 2 ? "#e89a42" : "#8ef5e3";
+  ctx.lineWidth = 10;
+  ctx.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
+  ctx.fillStyle = "#668d8f";
+  ctx.font = "800 25px monospace";
+  ctx.fillText(`PORTFOLIO CONTROL / LCD ${String(lcd + 1).padStart(2, "0")}`, 46, 66);
   if (!entry) {
     ctx.fillStyle = "#8ef5e3";
     ctx.font = "italic 900 58px Arial";
-    ctx.fillText(index === 0 ? `${total} REGISTERED CALLS` : "AWAITING POSITION", 46, 172);
+    ctx.fillText(index === 0 ? `${total} REGISTERED CALLS` : "LATEST CALLS", 46, 172);
     ctx.fillStyle = "#eff3ee";
     ctx.font = "900 94px monospace";
     ctx.fillText(index === 0 ? `$${committed.toFixed(2)}` : "—", 45, 300);
@@ -124,13 +203,13 @@ function controlCenterTexture(entry: PortfolioDisplayEntry | null, index: number
     const sideColor = entry.side === "YES" ? "#6df3b6" : "#f06d63";
     ctx.fillStyle = "#eff3ee";
     ctx.font = "italic 900 54px Arial";
-    ctx.fillText(entry.marketName.toUpperCase(), 46, 160, 910);
+    ctx.fillText(`${entry.marketName.replace("HS-", "")} ${entry.label}`.toUpperCase(), 46, 160, 910);
     ctx.fillStyle = sideColor;
     ctx.font = "900 104px monospace";
     ctx.fillText(entry.side, 44, 292);
     ctx.fillStyle = "#9fb7b8";
     ctx.font = "800 27px monospace";
-    ctx.fillText(`${entry.contracts} CONTRACTS · ${entry.entryPrice}¢ ENTRY`, 48, 356);
+    ctx.fillText(`${entry.contracts} CONTRACTS · ${Math.round(entry.entryPrice)}¢ ENTRY`, 48, 356);
     ctx.fillStyle = "#e89a42";
     ctx.font = "900 42px monospace";
     ctx.fillText(`$${entry.amount.toFixed(2)} EXPOSURE`, 48, 424);
@@ -144,126 +223,9 @@ function controlCenterTexture(entry: PortfolioDisplayEntry | null, index: number
   return texture;
 }
 
-const BODYCAM_SHADER = {
-  uniforms: {
-    tDiffuse: { value: null },
-    time: { value: 0 },
-    distortion: { value: 0.018 },
-    aberration: { value: 0.00012 },
-  },
-  vertexShader: /* glsl */`
-    varying vec2 vUv;
-    void main() {
-      vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-  `,
-  fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse;
-    uniform float time;
-    uniform float distortion;
-    uniform float aberration;
-    varying vec2 vUv;
-
-    float hash(vec2 p) {
-      return fract(sin(dot(p, vec2(127.1, 311.7)) + time * 0.017) * 43758.5453);
-    }
-
-    void main() {
-      vec2 p = vUv * 2.0 - 1.0;
-      float r2 = dot(p, p);
-      // Normalised so the warped image always fills the frame (no dark border).
-      vec2 uv = (p * (1.0 + distortion * r2) / (1.0 + distortion * 2.0)) * 0.5 + 0.5;
-      vec2 split = normalize(p + vec2(0.0001)) * aberration * (0.3 + r2);
-      float red = texture2D(tDiffuse, uv + split).r;
-      float green = texture2D(tDiffuse, uv).g;
-      float blue = texture2D(tDiffuse, uv - split).b;
-      vec3 color = vec3(red, green, blue);
-      float grain = hash(vUv * vec2(1919.0, 1079.0)) - 0.5;
-      float luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
-      color = mix(vec3(luminance), color, 1.12);
-      color = (color - 0.5) * 1.08 + 0.5;
-      color += vec3(-0.012, 0.018, 0.022) * (1.0 - smoothstep(0.18, 0.72, luminance));
-      color += vec3(0.024, 0.009, -0.012) * smoothstep(0.56, 1.0, luminance);
-      color += grain * 0.012 * (1.0 - luminance * 0.6);
-      color *= 1.0 - smoothstep(0.5, 1.7, r2) * 0.3;
-      // The contrast curve pushes near-black below zero, which the tone mapper turns red.
-      gl_FragColor = vec4(max(color, 0.0), 1.0);
-    }
-  `,
-};
-
 function marketLightColor(market: IndexMarket, count?: VoteCount) {
   if (!count || count.YES === count.NO) return market.accent;
   return count.YES > count.NO ? YES_LIGHT : NO_LIGHT;
-}
-
-function labelTexture(market: IndexMarket) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 1024;
-  canvas.height = 512;
-  const ctx = canvas.getContext("2d")!;
-  const accent = `#${market.accent.toString(16).padStart(6, "0")}`;
-  const gradient = ctx.createLinearGradient(0, 0, 1024, 512);
-  gradient.addColorStop(0, "#102a30");
-  gradient.addColorStop(1, "#07191e");
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, 1024, 512);
-  ctx.fillStyle = "#8ef5e3";
-  ctx.fillRect(0, 0, 12, 512);
-  ctx.fillRect(54, 60, 72, 5);
-  ctx.font = "700 23px monospace";
-  ctx.letterSpacing = "2px";
-  ctx.fillText("INDEX NATIVE · PAPER RANGE", 54, 110);
-  ctx.fillStyle = "#effffc";
-  ctx.font = "900 58px Arial";
-  ctx.letterSpacing = "-2px";
-  ctx.fillText(market.name.toUpperCase(), 54, 190, 840);
-  ctx.fillStyle = "#bed8d2";
-  ctx.font = "700 24px monospace";
-  ctx.letterSpacing = "1px";
-  ctx.fillText(market.condition, 55, 232, 910);
-  ctx.strokeStyle = "#295057";
-  ctx.beginPath();
-  ctx.moveTo(54, 275);
-  ctx.lineTo(955, 275);
-  ctx.stroke();
-  ctx.fillStyle = "#bed8d2";
-  ctx.font = "700 23px monospace";
-  ctx.fillText("YES", 55, 345);
-  ctx.fillStyle = "#74f0bd";
-  ctx.font = "900 76px Arial";
-  ctx.fillText(`${market.yes}¢`, 52, 430);
-  ctx.fillStyle = "#bed8d2";
-  ctx.font = "700 23px monospace";
-  ctx.fillText("REFERENCE", 420, 345);
-  ctx.fillStyle = accent;
-  ctx.font = "800 40px monospace";
-  ctx.fillText(market.currentPrice, 418, 408);
-  ctx.fillStyle = "#bed8d2";
-  ctx.font = "700 23px monospace";
-  ctx.fillText("VOLUME", 735, 345);
-  ctx.fillStyle = "#e2f4f2";
-  ctx.font = "800 34px monospace";
-  ctx.fillText(market.volume, 732, 408);
-  const texture = new THREE.CanvasTexture(leanCanvas(canvas));
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
-  return texture;
-}
-
-function indexExhibitTexture(market: IndexMarket) {
-  const canvas = document.createElement("canvas"); canvas.width = 1024; canvas.height = 512;
-  const c = canvas.getContext("2d")!;
-  c.fillStyle = "#071819"; c.fillRect(0, 0, 1024, 512);
-  c.strokeStyle = "#254a43"; c.lineWidth = 1;
-  for (let x=40;x<1024;x+=80) { c.beginPath();c.moveTo(x,40);c.lineTo(x,450);c.stroke(); }
-  for (let y=50;y<450;y+=70) { c.beginPath();c.moveTo(40,y);c.lineTo(984,y);c.stroke(); }
-  c.fillStyle="#9af5df";c.font="italic 900 104px Arial";c.fillText(market.name,45,180,930);
-  c.font="700 28px monospace";c.fillStyle="#88a9a0";c.fillText("BASE 1,000 / ILLUSTRATIVE INDEX",48,235);
-  c.strokeStyle="#9af5df";c.lineWidth=4;c.setLineDash([12,10]);c.beginPath();c.moveTo(45,315);c.lineTo(979,315);c.stroke();
-  c.setLineDash([]);c.fillStyle="#eea45d";c.font="700 23px monospace";c.fillText("NO INDIVIDUAL-ITEM PREDICTIONS",48,423);
-  const texture = new THREE.CanvasTexture(leanCanvas(canvas));texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=8;return texture;
 }
 
 function wordmarkTexture() {
@@ -311,7 +273,7 @@ function wordmarkTexture() {
 }
 
 /** A YES / NO target: the side, and under it the contracts staged on it so far and what they cost. */
-function paintOutcome(canvas: HTMLCanvasElement, side: VoteSide, staged: number, cents: number) {
+function paintOutcome(canvas: HTMLCanvasElement, side: VoteSide, staged: number, cents: number, live = false) {
   const ctx = canvas.getContext("2d")!;
   const yes = side === "YES";
   const accent = yes ? "#6df3b6" : "#ff776f";
@@ -346,7 +308,7 @@ function paintOutcome(canvas: HTMLCanvasElement, side: VoteSide, staged: number,
     ctx.fillText(`@ ${cents}¢ · SHOOT +1`, 29, 153);
   } else {
     ctx.fillStyle = "#b6cecf";
-    ctx.fillText(`SHOOT · +1 @ ${cents}¢`, 29, 153);
+    ctx.fillText(live ? "PRESS E · WALLET TICKET" : `SHOOT · +1 @ ${cents}¢`, 29, 153);
   }
 }
 
@@ -428,12 +390,24 @@ function smooth01(value: number) {
   return clamped * clamped * (3 - 2 * clamped);
 }
 
-export function World({ quality="HIGH", map="foundry", markets, onSelect, onProximity, entered, onEntered, onLockChange, onAmmoChange, onVote, votes, portfolio, onFurnace, onFurnaceProximity, onChart, onChartProximity, onReady, onProgress, control, onContextLost }: Props) {
+export function World({ quality="HIGH", map="foundry", markets, onSelect, onProximity, onRoomAction, entered, onEntered, onLockChange, onAmmoChange, onVote, votes, portfolio, onFurnace, onFurnaceProximity, onChart, onChartProximity, onReady, onProgress, control, onContextLost, onStartError }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const scopeRef = useRef<HTMLDivElement>(null);
   const enteredRef = useRef(entered);
   const selectRef = useRef(onSelect);
   const proximityRef = useRef(onProximity);
+  // A range can outlive its HUD during a hot reload or a map change.
+  const roomPrompt = useRef<string | null>(null);
+  const roomSink = useRef<Props["onRoomAction"]>(undefined);
+  useEffect(() => {
+    const sink = typeof onRoomAction === "function" ? onRoomAction : undefined;
+    roomSink.current = sink;
+    sink?.(roomPrompt.current);
+    return () => {
+      if (roomPrompt.current !== null) sink?.(null);
+      roomSink.current = undefined;
+    };
+  }, [onRoomAction]);
   const enteredEventRef = useRef(onEntered);
   const lockRef = useRef(onLockChange);
   const ammoRef = useRef(onAmmoChange);
@@ -464,6 +438,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
   const [weaponHud, setWeaponHud] = useState<WeaponHud | null>(null);
   const [hordeHud, setHordeHud] = useState<HordeHud | null>(null);
   /** The last YES / NO target struck: which market and side, and how many in a row. */
+  const [score, setScore] = useState<string|null>(null);
   const [strike, setStrike] = useState<{ id: number; market: number; side: VoteSide; streak: number } | null>(null);
 
   useEffect(() => { enteredRef.current = entered; }, [entered]);
@@ -537,6 +512,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
 
     const scene = new THREE.Scene();
 
+    const art = map === "foundry" ? null : directions[map];
     const BASE_FOV = 76;
     const camera = new THREE.PerspectiveCamera(BASE_FOV, mount.clientWidth / mount.clientHeight, 0.16, 110);
     camera.position.set(0, 1.62, 7.2);
@@ -545,13 +521,13 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     const viewModelCamera = new THREE.PerspectiveCamera(54, mount.clientWidth / mount.clientHeight, 0.01, 12);
     viewModelCamera.position.set(0, 0, 0);
     viewModelScene.add(viewModelCamera);
-    viewModelScene.add(new THREE.HemisphereLight(0xd9ecec, 0x2a2622, 0.22));
+    viewModelScene.add(new THREE.HemisphereLight(0xd9ecec, 0x2a2622, .43));
 
     // Every frame is drawn into the composer's own buffers and reaches the canvas as one flat picture, so the
     // canvas wants neither multisampling nor depth of its own: at this size they would be 130 MB held for nothing.
     const renderer = new THREE.WebGLRenderer({ antialias: false, depth: false, powerPreference: "high-performance", stencil: false });
     // Internal resolution: HIGH renders close to a retina panel's native pixels and supersamples a
-    // little on standard-density screens. It only steps down if the frame rate stays low (see below).
+    // little on standard-density screens. Keep the chosen resolution throughout play.
     const pixelBudget=quality==="HIGH"?4_000_000:1_800_000;
     const initialPixelRatio = Math.min(quality==="HIGH"?Math.max(window.devicePixelRatio,1.25):window.devicePixelRatio, quality==="HIGH"?2:1.4, Math.sqrt(pixelBudget / (mount.clientWidth * mount.clientHeight)));
     renderer.setPixelRatio(initialPixelRatio);
@@ -572,24 +548,42 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     const onLost = (event: Event) => { event.preventDefault(); if (!disposed) lostRef.current?.(); };
     renderer.domElement.addEventListener("webglcontextlost", onLost);
 
+    const restoreLights = usePointLightCulling();
+    const probeRequest = new AbortController();
+    const lighting = fetchProbe(map, probeRequest.signal);
     const sound = createRangeSound(map);
     sound.setVolume(rangeVolume());
     const offVolume = onRangeVolume((level) => sound.setVolume(level));
     const ambience = createAmbience(sound, map);
     // The map's own props, read off a plan of the floor once everything has loaded (range/solids.ts).
     let solids: Solids | null = null;
-    const range = buildMap(map, {
+    let animals: ReturnType<typeof localWildlife> = null;
+    let alarm = false;
+    const mapOptions = {
       scene, renderer, quality, loadingManager,
       cue: ambience.cue,
-      blocked: (x, z) => solids?.blocked(x, z) ?? false,
-    });
+      blocked: (x:number, z:number) => solids?.blocked(x, z) ?? false,
+    };
+    const surfaces = surfaceQueue(loadingManager);
+    const range = surfaces.build(() => buildMap(map, mapOptions));
+    setScore(null);
+    const drill = practice(scene,map,ambience.cue,setScore);
+    const props = surfaces.build(() => workshop(map, range, mapOptions, sound, drill));
+    let roomAction: RoomAction | null = null;
+    const setRoomPrompt = (label: string | null) => {
+      if (label === roomPrompt.current) return;
+      roomPrompt.current = label;
+      roomSink.current?.(label);
+    };
+    const damage = destruction(scene,range,quality === "HIGH",ambience.cue);
     const look = range.look;
+    if (quality === "HIGH") localReflections(scene, range.probeAt, Math.max(6, Math.min(16, look.hazeCeiling)));
     scene.background = new THREE.Color(look.background);
     scene.fog = new THREE.FogExp2(look.fog, look.fogDensity);
     renderer.toneMappingExposure = look.exposure;
     camera.far = look.far;
     camera.updateProjectionMatrix();
-    const ballistics = createBallistics(scene);
+    const ballistics = createBallistics(scene, ambience.cue);
     range.mirrorHidden.push(...ballistics.transient);
     const strikeFx = createStrikeFx(scene);
     range.mirrorHidden.push(...strikeFx.transient);
@@ -611,10 +605,11 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     const renderAO = aoPass.render.bind(aoPass);
     // The sharp sky dome (HIGH only) stands in for the background, so it stays out of the depth passes.
     let backdrop: SkyBackdrop | null = null;
+    let smallDetails: ReadonlySet<THREE.Object3D> | undefined;
     aoPass.render = (...args: Parameters<typeof aoPass.render>) => {
       const dome = backdrop?.mesh, shown = dome?.visible ?? false;
       if (dome) dome.visible = false;
-      withOpaqueOccluders(scene, () => renderAO(...args));
+      withOpaqueOccluders(scene, () => renderAO(...args), smallDetails);
       if (dome) dome.visible = shown;
     };
     aoPass.enabled = quality === "HIGH";
@@ -628,6 +623,10 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     // Sun shafts are marched against the opaque depth the occlusion pass already produced.
     const volumetricPass = new VolumetricPass(camera, range.sun, aoPass.depthTexture, look.haze.clone());
     volumetricPass.density = look.hazeDensity;
+    if (quality === "HIGH") volumetricPass.useDensityVolume();
+    volumetricPass.resolutionScale = .4;
+    volumetricPass.sunScatter = art?.scatter ?? 1.6;
+    if (!art) volumetricPass.skylightPitch = 1.15;
     volumetricPass.ceiling = look.hazeCeiling;
     volumetricPass.ceilingFade = look.hazeFade;
     volumetricPass.enabled = quality === "HIGH";
@@ -643,11 +642,16 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       renderWeapon(...args);
     };
     composer.addPass(weaponPass);
-    const bloomPass = new UnrealBloomPass(new THREE.Vector2(mount.clientWidth, mount.clientHeight), 0.26, 0.42, 1.15);
+    const bloomStrength = art?.bloom ?? .128;
+    const bloomPass = new UnrealBloomPass(new THREE.Vector2(mount.clientWidth, mount.clientHeight), bloomStrength, .28, 1.32);
     composer.addPass(bloomPass);
-    const bodycamPass = new ShaderPass(BODYCAM_SHADER);
+    const bodycamPass = new ShaderPass(FOUNDRY_GRADE);
+    if (art) {
+      bodycamPass.uniforms.shadowTint.value.lerp(new THREE.Color(art.shadow), .23).multiplyScalar(.84);
+      bodycamPass.uniforms.lightTint.value.lerp(new THREE.Color(art.key), .11).multiplyScalar(1.035);
+    }
+    bodycamPass.uniforms.toneMappingExposure.value = look.exposure;
     composer.addPass(bodycamPass);
-    composer.addPass(new OutputPass());
     // Anti-alias the display-referred image: edge detection is unreliable on HDR values.
     const fxaaPass = new ShaderPass(FXAAShader);
     fxaaPass.uniforms.resolution.value.set(
@@ -658,7 +662,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     range.reflection.setSize(mount.clientWidth * initialPixelRatio * 0.6, mount.clientHeight * initialPixelRatio * 0.6);
 
     // The HDR sky is the backdrop; image-based light comes from a probe of the lit map itself.
-    const pmrem = new THREE.PMREMGenerator(renderer);
+    let pmrem: THREE.PMREMGenerator | undefined;
     let roomProbe: THREE.WebGLRenderTarget | null = null;
     let skyMap: THREE.Texture | null = null, skyCube: THREE.WebGLCubeRenderTarget | null = null;
     if (look.sky) new HDRLoader(loadingManager).load(look.sky, (hdr) => {
@@ -670,10 +674,10 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
         for (let i = 0; i < data.length; i += 1) if (i % 4 !== 3 && data[i] > cap && data[i] < 0x8000) data[i] = cap;
       }
       // three.js turns the sky into a cube as tall as the picture: 48 MB from a 2K sky. A phone
-      // shows it across a few hundred pixels, so it gets the sky at half the size (12 MB).
+      // shows it across a few hundred pixels. Cap the panorama before generating the cube.
       if (leanAssets() && hdr.image.data instanceof Uint16Array) {
         let { data, width, height } = hdr.image as { data: Uint16Array; width: number; height: number };
-        while (height > textureLimit() && width % 2 === 0 && height % 2 === 0) {
+        while (Math.max(width, height) > textureLimit() && width % 2 === 0 && height % 2 === 0) {
           const w = width / 2, h = height / 2, out = new Uint16Array(w * h * 4), below = width * 4;
           for (let y = 0; y < h; y += 1) {
             let from = y * 2 * below, to = y * w * 4;
@@ -806,7 +810,23 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     brandMark.scale.setScalar(0.44);
     scene.add(brandMark);
 
-    const marketPositions = markets.map((market) => new THREE.Vector3(...market.position));
+    // A station stands for an index. The markets on that index take turns on its display.
+    const stations: IndexMarket[][] = [];
+    markets.forEach((market) => {
+      const station = stations.find((list) => list[0].definition.indexId === market.definition.indexId);
+      if (station) station.push(market); else stations.push([market]);
+    });
+    const shown = stations.map(() => 0);
+    const marketAt = (station: number) => stations[station][shown[station]];
+    const marketPositions = stations.map((list) => new THREE.Vector3(...list[0].position));
+    const heads: THREE.Group[] = [];
+    const dialMeshes: THREE.Mesh[] = [];
+    const dialTextures: THREE.CanvasTexture[] = [];
+    /** A station mid-turn: when it began, and whether the next market is on the screen yet. */
+    const turns = stations.map(() => ({ at: -1, swapped: false }));
+    const TURN_MS = 900;
+    // The display is wider than the gap above the exhibit, so it rises clear of it before it swings.
+    const HEAD_Y = 2.72, HEAD_LIFT = 0.56;
     const exhibitGroups: THREE.Group[] = [];
     const screenMaterials: THREE.MeshPhysicalMaterial[] = [];
     const stationLights: THREE.PointLight[] = [];
@@ -814,6 +834,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     const stationMajorities: string[] = [];
     const interactiveMeshes: THREE.Mesh[] = [];
     const voteMeshes: THREE.Mesh[] = [];
+    const voteFrames: THREE.Mesh[] = [];
     const skinTextures: THREE.Texture[] = [];
     const voteTextures: THREE.Texture[] = [];
     const { darkMetal, machine, structural, brushed } = range.materials;
@@ -837,7 +858,19 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     const voteShell = new RoundedBoxGeometry(1.5, 0.61, 0.06, 2, 0.015);
     const braceGeometry = new THREE.BoxGeometry(0.035, 0.035, 0.74);
 
-    markets.forEach((market, index) => {
+    const installHardware = stationHardware(range.materials);
+    const stationLabel = (market: IndexMarket, slot: number, total: number, lower = false) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1024;
+      canvas.height = 512;
+      paintFoundryPanel(canvas, market, slot, total, lower);
+      const texture = new THREE.CanvasTexture(leanCanvas(canvas));
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = 8;
+      return texture;
+    };
+    stations.forEach((list, index) => {
+      const market = list[0];
       const group = new THREE.Group();
       group.position.copy(marketPositions[index]);
       const initialVoteCount = votesRef.current[market.id];
@@ -866,19 +899,26 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
         const stay = solid(braceGeometry, structural, x, 0.74, -0.74, group);
         stay.rotation.x = -0.72;
       }
-      const screenFrame = solid(screenShell, machine, 0, 2.72, -0.42, group);
+      // The display turns about its own upright when the station moves on to its next market.
+      const head = new THREE.Group();
+      head.position.set(0, HEAD_Y, -0.42);
+      group.add(head);
+      heads.push(head);
+      installHardware(group, head);
+      // The spindle it rises and turns on, out of sight behind the exhibit until then.
+      if (list.length > 1) solid(new THREE.CylinderGeometry(0.055, 0.055, 0.9, 16), brushed, 0, -1.5, 0, head);
+      const screenFrame = solid(screenShell, machine, 0, 0, 0, head);
       screenFrame.userData.marketIndex = index;
       interactiveMeshes.push(screenFrame);
-      const screenMaterial = displayMaterial(labelTexture(market));
+      const screenMaterial = displayMaterial(stationLabel(market, 0, list.length));
       const screen = new THREE.Mesh(new THREE.PlaneGeometry(3.28, 1.78), screenMaterial);
-      screen.position.set(0, 2.72, -0.315);
+      screen.position.set(0, 0, 0.105);
       screen.userData.marketIndex = index;
-      group.add(screen);
+      head.add(screen);
       interactiveMeshes.push(screen);
       screenMaterials.push(screenMaterial);
 
-      const skinTexture = indexExhibitTexture(market);
-      skinTexture.colorSpace = THREE.SRGBColorSpace;
+      const skinTexture = stationLabel(market, 0, list.length, true);
       skinTexture.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
       skinTextures.push(skinTexture);
       solid(exhibitShell, machine, 0, 1.3, 0.16, group);
@@ -892,12 +932,14 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       (["YES", "NO"] as VoteSide[]).forEach((side, sideIndex) => {
         const staged = initialVoteCount?.[side] ?? 0, cents = side === "YES" ? market.yes : 100 - market.yes;
         const texture = outcomeTexture(side, staged, cents);
+        if (market.provenance === "CANONICAL") paintOutcome(texture.image as HTMLCanvasElement, side, 0, cents, true);
         voteTextures.push(texture);
         const x = sideIndex === 0 ? -0.88 : 0.88;
-        solid(voteShell, darkMetal, x, 0.73, 0.485, group);
+        const surround = solid(voteShell, darkMetal, x, 0.73, 0.485, group);
         const target = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 0.53), displayMaterial(texture));
         target.position.set(x, 0.73, 0.52);
         target.userData.marketIndex = index;
+        voteFrames.push(surround);
         target.userData.voteSide = side;
         target.userData.staged = staged;
         target.userData.cents = cents;
@@ -906,9 +948,61 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
         voteMeshes.push(target);
       });
 
+      // The dial: a round target beside the exhibit. A shot turns the station to its next market.
+      const dialCanvas = document.createElement("canvas");
+      dialCanvas.width = 256; dialCanvas.height = 256;
+      const accentCss = `#${market.accent.toString(16).padStart(6, "0")}`;
+      paintDial(dialCanvas, 0, list.length, accentCss);
+      const dialTexture = new THREE.CanvasTexture(dialCanvas);
+      dialTexture.colorSpace = THREE.SRGBColorSpace;
+      dialTextures.push(dialTexture);
+      const dial = new THREE.Mesh(new THREE.CircleGeometry(0.29, 48), displayMaterial(dialTexture));
+      dial.position.set(1.93, 1.3, 0.2);
+      dial.userData.marketIndex = index;
+      dial.userData.accent = accentCss;
+      dial.userData.hitAt = -1000;
+      dial.visible = list.length > 1;
+      if (list.length > 1) {
+        const backing = solid(new THREE.CylinderGeometry(0.33, 0.33, 0.07, 40), darkMetal, 1.93, 1.3, 0.16, group);
+        backing.rotation.x = Math.PI / 2;
+        solid(new THREE.BoxGeometry(0.2, 0.05, 0.05), brushed, 1.62, 1.3, 0.14, group);
+      }
+      group.add(dial);
+      dialMeshes.push(dial);
+
       scene.add(group);
       exhibitGroups.push(group);
     });
+
+    /** Puts a station's next market on its display, its targets and its light. */
+    const showNext = (index: number) => {
+      const list = stations[index];
+      shown[index] = (shown[index] + 1) % list.length;
+      const market = list[shown[index]];
+      const material = screenMaterials[index];
+      material.emissiveMap?.dispose();
+      {
+        paintFoundryPanel(skinTextures[index].image as HTMLCanvasElement, market, shown[index], list.length, true);
+        skinTextures[index].needsUpdate = true;
+      }
+      material.emissiveMap = stationLabel(market, shown[index], list.length);
+      material.needsUpdate = true;
+      for (let sideIndex = 0; sideIndex < 2; sideIndex += 1) {
+        const target = voteMeshes[index * 2 + sideIndex];
+        target.userData.cents = sideIndex === 0 ? market.yes : 100 - market.yes;
+        target.userData.staged = -1; // repainted on the next frame from this market's own count
+      }
+      stationMajorities[index] = "";
+      paintDial(dialTextures[index].image as HTMLCanvasElement, shown[index], list.length, String(dialMeshes[index].userData.accent));
+      dialTextures[index].needsUpdate = true;
+      if (index === lastTargeted) proximityRef.current(market);
+    };
+    const turnStation = (index: number, now: number) => {
+      if (stations[index].length < 2 || turns[index].at >= 0) return false;
+      turns[index] = { at: now, swapped: false };
+      setStrike(null); // the readout of the market being turned away must not linger
+      return true;
+    };
 
     // What stands on the floor is solid to the player too: without this the camera walks through
     // the station displays and the furnace, and the near plane slices them open.
@@ -933,7 +1027,6 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     };
 
     const targetMeshes: THREE.Mesh[] = [];
-    const committedExposure = portfolio.reduce((sum, entry) => sum + entry.amount, 0);
     const lcdMaterials: THREE.MeshPhysicalMaterial[] = [];
     const controlCenter = new THREE.Group();
     controlCenter.position.set(0, 0, -25.7);
@@ -947,10 +1040,19 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       [-4.35, 1.85], [-1.45, 1.85], [1.45, 1.85], [4.35, 1.85],
     ] as Array<[number, number]>;
     const lcdShell = new RoundedBoxGeometry(2.72, 1.58, 0.22, 3, 0.03);
+    // The top row is the indexes, one screen each, in the order they stand on the floor. Below
+    // them: the total, then the three latest calls.
+    const tickers = stations.map((list) => list[0].name);
+    const wallTexture = (lcd: number, entries: PortfolioDisplayEntry[]) => {
+      if (lcd < tickers.length && lcd < 5)
+        return indexLcdTexture(tickers[lcd], entries.filter((entry) => entry.marketName === tickers[lcd]), lcd, stations[lcd].length, stations[lcd][0].provenance === "CANONICAL");
+      const committed = entries.reduce((sum, entry) => sum + entry.amount, 0);
+      if (lcd <= 5) return controlCenterTexture(null, 0, entries.length, committed, lcd);
+      return controlCenterTexture(entries[entries.length - (lcd - 5)] ?? null, lcd, entries.length, committed, lcd);
+    };
     lcdLayouts.forEach(([x, y], index) => {
       solid(lcdShell, darkMetal, x, y, -0.28, controlCenter);
-      const entry = index === 0 ? null : portfolio[index - 1] ?? null;
-      const lcdTexture = controlCenterTexture(entry, index, portfolio.length, committedExposure);
+      const lcdTexture = wallTexture(index, portfolio);
       const screen = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 1.36), displayMaterial(lcdTexture, 1.12));
       screen.position.set(x, y, -0.165);
       controlCenter.add(screen);
@@ -960,7 +1062,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       const entries = portfolioRef.current;
       lcdMaterials.forEach((material, index) => {
         material.emissiveMap?.dispose();
-        material.emissiveMap = controlCenterTexture(index === 0 ? null : entries[index - 1] ?? null, index, entries.length, entries.reduce((sum, e) => sum + e.amount, 0));
+        material.emissiveMap = wallTexture(index, entries);
         material.needsUpdate = true;
       });
     };
@@ -1001,7 +1103,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     const weaponBody = new THREE.Group();
     viewWeapon.add(weaponBody);
     const anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
-    const arsenal = createArsenal(anisotropy, loadingManager, () => disposed);
+    const arsenal = surfaces.build(() => createArsenal(anisotropy, loadingManager, () => disposed));
     const arms = createArms(anisotropy, loadingManager, () => disposed);
     weaponBody.add(arms.hands);
     viewWeapon.add(arms.sleeves);
@@ -1028,7 +1130,8 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
 
     // The rifle is lit by the room: an overhead key that stays world-anchored as the
     // player looks around, plus direct sun whenever they stand in a sun patch.
-    const weaponKey = new THREE.DirectionalLight(0xdff3ef, 1.5);
+    const bounce = foundryBounce(viewModelScene, stationLights);
+    const weaponKey = new THREE.DirectionalLight(art?.key ?? 0xcbe4ff, 3.15);
     weaponKey.castShadow = quality === "HIGH";
     weaponKey.shadow.mapSize.set(1024, 1024);
     weaponKey.shadow.camera.left = -1.3; weaponKey.shadow.camera.right = 1.3;
@@ -1039,15 +1142,15 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     weaponKey.target.position.set(0.25, -0.35, -1.25);
     const weaponSun = new THREE.DirectionalLight(0xfff0d8, 0);
     weaponSun.target.position.copy(weaponKey.target.position);
-    const weaponRim = new THREE.DirectionalLight(0xffc89a, 0.55);
-    weaponRim.position.set(2.4, 0.4, 1.2);
+    const weaponRim = new THREE.DirectionalLight(art?.rim ?? 0xffc89a, 2.25);
+    weaponRim.position.set(2.79, 1.06, -3.72);
     weaponRim.target.position.copy(weaponKey.target.position);
     viewModelScene.add(weaponKey, weaponKey.target, weaponSun, weaponSun.target, weaponRim, weaponRim.target);
     const overhead = new THREE.Vector3(), sunward = new THREE.Vector3(), inverseView = new THREE.Quaternion();
     let weaponSunAmount = 0;
     const muzzle = new THREE.PointLight(0xff9c43, 0, 5, 2);
     muzzleAnchor.add(muzzle);
-    const muzzleFireMap = muzzleFireTexture();
+    const muzzleFireMap = flashTexture();
     environmentTextures.push(muzzleFireMap);
     const muzzleFlash = new THREE.Group();
     const muzzleCore = new THREE.Mesh(
@@ -1068,11 +1171,26 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     muzzleBurst.position.z = -0.1;
     muzzleBurst.scale.set(0.62, 0.62, 1);
     muzzleFlash.add(muzzleBurst);
+    {
+      muzzleCore.scale.set(.55,.48,.55);
+      muzzleCore.position.z = -.1;
+      muzzleOuter.visible = false;
+      muzzleBurst.material.color.setRGB(6,4.4,2.4);
+      muzzleBurst.scale.setScalar(.78);
+    }
     muzzleFlash.visible = false;
     muzzleAnchor.add(muzzleFlash);
     const roomMuzzleLight = new THREE.PointLight(0xff7a24, 0, 13, 2);
     scene.add(roomMuzzleLight);
     scene.add(camera);
+    const torch = flashlight(camera, renderer, quality === "HIGH", ambience.cue);
+    const roomShadows: THREE.LightShadow[] = [];
+    scene.traverse(object => {
+      if ((object instanceof THREE.DirectionalLight || object instanceof THREE.SpotLight) && object.castShadow) {
+        roomShadows.push(object.shadow);
+      }
+    });
+    let darkness = 0;
 
     const keys = new Set<string>();
     const raycaster = new THREE.Raycaster();
@@ -1082,8 +1200,8 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     let pitch = 0.06;
     let lookKickX = 0;
     let lookKickY = 0;
-    let recoil = 0;
     let muzzleEnergy = 0;
+    let lastShotAt = -1e6, gaitWeight = 0;
     let lastTargeted = -1;
     let furnaceTargeted = false;
     let chartTargeted = false;
@@ -1108,7 +1226,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     let forceFire = false;
     let lastStride = 0;
     // Aiming: held on the right mouse button. `aim` eases 0→1; looking slows by the magnification.
-    let forceScope = false, aim = 0, lookScale = 1, throughScope = false, aimHeld = false;
+    let forceScope = false, aim = 0, lookScale = 1, hideCrosshair = false, aimHeld = false;
     // Stance: eye height standing and ducked, and a jump (height off the floor, and how fast it is changing).
     const EYE = 1.62, DUCK = 1.1, JUMP = 4.1, GRAVITY = 13.5;
     const RUN = 5.1, WALK = 2.65, CREEP = 1.9;
@@ -1131,6 +1249,34 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     const FLOOR = 0.035, DROP_GRAVITY = 12;
     let frozenReload: number | null = null;
 
+    const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    const finishPrograms = async () => {
+      const programs = () => (renderer.info.programs ?? []) as Array<THREE.WebGLProgram & { isReady?: () => boolean }>;
+      // Submit the batch before polling. On ANGLE a synchronous query issued
+      // while the preceding draws are queued can serialize all pending compiles.
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      const patience = performance.now() + 12000;
+      if (fence) {
+        while (!disposed && performance.now() < patience && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) {
+          await new Promise(resolve => setTimeout(resolve, 8));
+        }
+        if (!disposed) gl.deleteSync(fence);
+      }
+      while (!disposed && performance.now() < patience && programs().some((program) => program.isReady?.() === false)) {
+        await new Promise((resolve) => { setTimeout(resolve, 16); });
+      }
+      // Uniform discovery can still block after linking. Bound the work between paints.
+      let batch = performance.now();
+      for (const program of [...programs()]) {
+        if (disposed) return;
+        program.getUniforms();
+        program.getAttributes();
+        if (performance.now() - batch > (live ? 2 : 12)) { await nextFrame(); batch = performance.now(); }
+      }
+    };
+
     /**
      * Compiles the shaders of everything under `root`, as the scene pass and the occlusion pass will
      * draw it, without holding up a frame: the driver builds them in the background and this waits
@@ -1139,39 +1285,28 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     const warm = async (root: THREE.Object3D) => {
       const bound = renderer.getRenderTarget();
       // The passes draw into render targets, and that selects other shader variants than the canvas does.
-      renderer.setRenderTarget(composer.renderTarget1);
-      renderer.compile(root, camera, scene);
-      if (aoPass.enabled) {
-        // The occlusion pass draws every mesh with one normal material; a skinned body is a variant of it.
-        const kinds = new Set<string>();
-        root.traverse((child) => {
-          const mesh = child as THREE.SkinnedMesh;
-          if (!mesh.isSkinnedMesh) return;
-          const kind = Object.keys(mesh.geometry.attributes).sort().join();
-          if (kinds.has(kind)) return;
-          kinds.add(kind);
-          const own = mesh.material;
-          mesh.material = aoPass.normalMaterial;
-          renderer.compile(mesh, camera, scene);
-          mesh.material = own;
-        });
+      try {
+        renderer.setRenderTarget(composer.renderTarget1);
+        renderer.compile(root, camera, scene);
+        if (aoPass.enabled) {
+          // The occlusion pass draws every mesh with one normal material; a skinned body is a variant of it.
+          const kinds = new Set<string>();
+          root.traverse((child) => {
+            const mesh = child as THREE.SkinnedMesh;
+            if (!mesh.isSkinnedMesh) return;
+            const kind = Object.keys(mesh.geometry.attributes).sort().join();
+            if (kinds.has(kind)) return;
+            kinds.add(kind);
+            const own = mesh.material;
+            mesh.material = aoPass.normalMaterial;
+            try { renderer.compile(mesh, camera, scene); }
+            finally { mesh.material = own; }
+          });
+        }
+      } finally {
+        renderer.setRenderTarget(bound);
       }
-      renderer.setRenderTarget(bound);
-      const programs = () => (renderer.info.programs ?? []) as Array<THREE.WebGLProgram & { isReady?: () => boolean }>;
-      const patience = performance.now() + 8000;
-      while (!disposed && performance.now() < patience && programs().some((program) => program.isReady?.() === false)) {
-        await new Promise((resolve) => { setTimeout(resolve, 16); });
-      }
-      // Listing a program's uniforms is the last of its set-up and takes the driver ten milliseconds or
-      // so each, compiled or not. Done here, one new program a frame, rather than all on the frame
-      // that first draws them.
-      for (const program of [...programs()]) {
-        if (disposed) return;
-        const began = performance.now();
-        program.getUniforms();
-        program.getAttributes();
-        if (performance.now() - began > 1.5) await new Promise((resolve) => { requestAnimationFrame(resolve); });
-      }
+      await finishPrograms();
     };
 
     // Wave mode (unlocked with the Konami code).
@@ -1354,6 +1489,12 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       reportWeapon();
     };
 
+    const projectPort = (rig: WeaponRig, port: THREE.Vector3) => {
+      weaponBody.updateWorldMatrix(true, false);
+      port.copy(rig.port).applyMatrix4(weaponBody.matrixWorld).project(viewModelCamera);
+      tracerRaycaster.setFromCamera(new THREE.Vector2(port.x, port.y), camera);
+      return tracerRaycaster.ray.at(.56, port);
+    };
     const spawnShotEffects = (now: number, endpoint: THREE.Vector3, hit: THREE.Intersection<THREE.Object3D> | undefined, eject: boolean) => {
       camera.updateMatrixWorld(true);
       viewModelCamera.updateMatrixWorld(true);
@@ -1362,11 +1503,16 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       tracerRaycaster.setFromCamera(new THREE.Vector2(muzzleNdc.x, muzzleNdc.y), camera);
       const start = tracerRaycaster.ray.origin.clone().addScaledVector(tracerRaycaster.ray.direction, 1.15);
       roomMuzzleLight.position.copy(start);
+      muzzleBurst.material.rotation = Math.random() * Math.PI * 2;
       ballistics.fire(now, start, endpoint, hit);
-      if (eject) ballistics.eject(
-        now,
-        camera.localToWorld(new THREE.Vector3(0.36, -0.2, -0.75)),
+      if (!eject) return;
+      const rig = arsenal.rigs[current];
+      const port = new THREE.Vector3();
+      projectPort(rig, port);
+      ballistics.eject(
+        now, port,
         new THREE.Vector3(1.5 + Math.random() * 0.9, 1.5 + Math.random() * 0.6, 0.25).applyQuaternion(camera.quaternion),
+        handling[rig.spec.id].caseSize,
       );
     };
 
@@ -1409,22 +1555,24 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       inspectStartedAt = -1;
       magazines[current] -= 1;
       reportWeapon();
-      recoil = spec.kick;
       climbDebt += spec.climb;
       pitch = THREE.MathUtils.clamp(pitch + spec.climb, -1.28, 1.28);
       lookKickX = THREE.MathUtils.clamp(lookKickX + (Math.random() - 0.5) * spec.climb * 1.6, -0.035, 0.035);
       muzzleEnergy = 1;
+      lastShotAt = now;
       sound.shot(spec.id);
       // The report carries: wildlife bolts and the soundscape ducks under it.
       ambience.bang();
       range.startle?.(camera.position, 1);
+      alarm = true;
       raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
-      const hits = raycaster.intersectObjects([...voteMeshes, ...targetMeshes, ...interactiveMeshes, ...shootableObjects, ...(horde.active ? horde.targets : [])], false);
+      const hits = raycaster.intersectObjects([...voteMeshes, ...dialMeshes.filter((dial) => dial.visible), ...targetMeshes, ...interactiveMeshes, ...shootableObjects, ...(drill.disk.visible ? [drill.disk] : []), ...(horde.active ? horde.targets : [])], false);
       // Bullets stop in the first zombie; the bolt-action punches through a line of them.
       let hit: THREE.Intersection<THREE.Object3D> | undefined;
       let flesh: THREE.Vector3 | null = null;
       const struck = new Set<number>();
       for (const candidate of hits) {
+        if (candidate.object.userData.broken) continue;
         const zombie = candidate.object.userData.zombie as number | undefined;
         if (zombie === undefined) { hit = candidate; break; }
         if (struck.has(zombie)) continue;
@@ -1435,11 +1583,16 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       if (flesh && modes[current] !== "BOLT") hit = undefined;
       const endpoint = hit?.point.clone() ?? flesh ?? raycaster.ray.origin.clone().addScaledVector(raycaster.ray.direction, 45);
       if (hit && targetMeshes.includes(hit.object as THREE.Mesh)) hit.object.userData.hitAt = now;
-      if (hit && !horde.active && voteMeshes.includes(hit.object as THREE.Mesh)) {
+      if (hit && !horde.active && !drill.active() && dialMeshes.includes(hit.object as THREE.Mesh)) {
+        hit.object.userData.hitAt = now;
+        if (turnStation(Number(hit.object.userData.marketIndex), now)) chime(659);
+      }
+      // A live market is never staged by gunfire: it is traded from the wallet ticket (E).
+      if (hit && !horde.active && !drill.active() && voteMeshes.includes(hit.object as THREE.Mesh) && marketAt(Number(hit.object.userData.marketIndex)).provenance !== "CANONICAL") {
         const marketIndex = Number(hit.object.userData.marketIndex);
         const side = hit.object.userData.voteSide as VoteSide;
         hit.object.userData.hitAt = now;
-        voteRef.current(markets[marketIndex], side);
+        voteRef.current(marketAt(marketIndex), side);
         // Make it land: effects on the panel, a rising chime for a run of hits, and the live contract readout.
         strikeStreak = now - lastStrikeAt < 1400 ? strikeStreak + 1 : 1;
         lastStrikeAt = now;
@@ -1447,10 +1600,13 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
         stationLights[marketIndex].userData.hitAt = now;
         chime((side === "YES" ? 784 : 523) * 2 ** (Math.min(strikeStreak - 1, 7) / 12));
         strikeId += 1;
-        setStrike({ id: strikeId, market: marketIndex, side, streak: strikeStreak });
+        setStrike({ id: strikeId, market: markets.indexOf(marketAt(marketIndex)), side, streak: strikeStreak });
       }
       // A map can own what was hit (a chicken, a hanging lamp): then it reacts and no hole is left in the air.
-      const claimed = hit !== undefined && range.shootable.includes(hit.object) && range.struck?.(hit.object, hit.point) === true;
+      const clay = hit?.object === drill.disk && drill.hit();
+      if (clay && hit) damage.clay(hit.point);
+      const claimed = clay || hit !== undefined && range.shootable.includes(hit.object) &&
+        (range.struck?.(hit.object, hit.point, hit) === true || damage.strike(hit, spec.damage, ballistics.erase));
       spawnShotEffects(now, endpoint, claimed ? undefined : hit, modes[current] !== "BOLT");
       // What the action does after the shot. A bolt is only worked if there is a round to chamber, and throws
       // its case out as it opens; a self-loader has already thrown its own.
@@ -1509,6 +1665,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       if (event.code === "Space" && !airborne) { airborne = true; rise = JUMP; }
       if (event.code === "KeyR") startReload();
       if (event.code === "KeyV") cycleMode();
+      if (typed === "KeyL") torch.toggle();
       if (typed === "KeyM") toggleRangeMute();
       if (event.code === "KeyQ") switchWeapon(previous);
       // 1 to 0 are the ten slots; the weapons fill the first of them.
@@ -1528,9 +1685,10 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       // A weapon lying at the player's feet comes first: picking it up does not free the pointer.
       const lying = withinReach(2.3, false);
       if (lying) { pickUp(lying); return; }
+      if (roomAction) { wake(); roomAction.use(); return; }
       if (furnaceTargeted) furnaceRef.current();
       else if (chartTargeted) chartRef.current();
-      else if (lastTargeted >= 0) selectRef.current(markets[lastTargeted]);
+      else if (lastTargeted >= 0) selectRef.current(marketAt(lastTargeted));
       else return;
       release();
     };
@@ -1553,6 +1711,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       },
       aim: (on) => { touchAim = on; },
       reload: () => { if (acting()) startReload(); },
+      flashlight: () => { if (acting()) torch.toggle(); },
       nextWeapon: () => { if (acting()) cycleWeapon(1); },
       mode: () => { if (acting()) cycleMode(); },
       pause: release,
@@ -1575,10 +1734,16 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     let frame = 0;
     let fpsFrames = 0;
     let fpsSampleStarted = performance.now();
-    let lowFpsSamples = 0;
-    let fpsSamples = 0;
-    let adaptivePixelRatio = initialPixelRatio;
+
     let moodApplied = 0;
+    const scanFloor = () => surveySolids(
+      renderer, scene, 0.3, [0, 7.2],
+      [...marketPositions.map((position): [number, number] => [position.x, position.z + 2.6]), [7.2, -11.6]],
+    ).catch(error => {
+      if (!disposed) console.warn("Could not read the range floor", error);
+      return null;
+    });
+    let rebuilding = false, rebuild = false, nextSurvey = 0;
     const animate = (now: number) => {
       frame = requestAnimationFrame(animate);
       fpsFrames += 1;
@@ -1586,17 +1751,6 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       if (fpsElapsed >= 1000) {
         const measuredFps = Math.round((fpsFrames * 1000) / fpsElapsed);
         mount.dataset.fps = String(measuredFps);
-        fpsSamples += 1;
-        // The first seconds compile shaders and upload textures; they say nothing about steady state.
-        lowFpsSamples = fpsSamples > 8 && measuredFps < 46 ? lowFpsSamples + 1 : 0;
-        // Four slow seconds in a row: give back resolution rather than frames, down to a floor.
-        if (lowFpsSamples >= 4 && adaptivePixelRatio > Math.min(1, initialPixelRatio) + 0.01) {
-          lowFpsSamples = 0;
-          adaptivePixelRatio = Math.max(Math.min(1, initialPixelRatio), adaptivePixelRatio * 0.82);
-          renderer.setPixelRatio(adaptivePixelRatio);
-          composer.setPixelRatio(adaptivePixelRatio);
-          onResize();
-        }
         fpsFrames = 0;
         fpsSampleStarted = now;
       }
@@ -1635,14 +1789,17 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       if (airborne) {
         rise -= GRAVITY * dt;
         lift += rise * dt;
-        if (lift <= 0) { lift = 0; rise = 0; airborne = false; landedAt = now; ambience.step(true); }
+        if (lift <= 0) { lift = 0; rise = 0; airborne = false; landedAt = now; ambience.step(true); range.footfall?.(camera.position, .78); }
       }
       eye += ((ducking ? DUCK : EYE) - eye) * Math.min(1, dt * 11);
       const quiet = ducking || walking, grounded = moving && !airborne;
       gait += dt * 1000 * (ducking ? 0.0052 : walking ? 0.0064 : 0.0092);
       // A foot lands at each low point of the bob: that is when the ground is heard. Walking and ducking are silent.
       const stride = Math.floor(gait / Math.PI);
-      if (grounded && !quiet && stride !== lastStride) ambience.step(false);
+      if (grounded && stride !== lastStride) {
+        if (!quiet) ambience.step(false);
+        range.footfall?.(camera.position, quiet ? .24 : .45);
+      }
       lastStride = stride;
       const bodyBob = grounded ? Math.abs(Math.sin(gait)) * (ducking ? 0.02 : walking ? 0.03 : 0.052) : Math.sin(now * 0.0015) * 0.007;
       const bodyRoll = grounded ? Math.sin(gait * 0.5) * (quiet ? 0.007 : 0.013) : Math.sin(now * 0.0012) * 0.0025;
@@ -1662,7 +1819,10 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       horde.update(now, dt, camera.position, yaw);
       ambience.update(now, camera.position, yaw);
       const dreadful = horde.mood();
-      if (dreadful > 0.002 || moodApplied > 0) {
+      const dim = props.lowLight() && !horde.active;
+      if (dreadful > 0.002 || moodApplied > 0 || dim || darkness > 0) {
+        darkness = THREE.MathUtils.damp(darkness, dim ? 1 : 0, 7, dt);
+        if (!dim && darkness < 0.001) darkness = 0;
         moodApplied = dreadful > 0.002 ? dreadful : 0;
         ambience.setDread(moodApplied);
         const m = moodApplied, fog = scene.fog as THREE.FogExp2;
@@ -1670,14 +1830,24 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
         fog.density = calm.fogDensity * (1 + m * 1.5);
         scene.environmentIntensity = THREE.MathUtils.lerp(look.environmentIntensity, look.environmentIntensity * 0.25, m);
         scene.backgroundIntensity = look.skyIntensity * THREE.MathUtils.lerp(1, 0.1, m);
-        viewModelScene.environmentIntensity = THREE.MathUtils.lerp(1.15, 0.5, m);
+        viewModelScene.environmentIntensity = THREE.MathUtils.lerp(1.35, 0.5, m);
         range.sun.color.copy(calm.sun).lerp(dread.sun, m);
         range.sun.intensity = THREE.MathUtils.lerp(calm.sunIntensity, 2.2, m);
         volumetricPass.haze.copy(calm.haze).lerp(dread.haze, m);
         volumetricPass.density = THREE.MathUtils.lerp(calm.density, 0.026, m);
         const flicker = Math.sin(now * 0.021) * Math.sin(now * 0.0047) > 0.72 ? 0.2 : 1;
         range.fills.forEach((light, index) => { light.intensity = calm.fills[index] * THREE.MathUtils.lerp(1, 0.2 * flicker, m); });
-        bloomPass.strength = THREE.MathUtils.lerp(0.26, 0.42, m);
+        // Preserve the practicals, signs and hot furnace as navigation cues.
+        const level = 1 - darkness * 0.975;
+        scene.environmentIntensity *= level;
+        scene.backgroundIntensity *= level;
+        range.sun.intensity *= level;
+        for (const light of range.fills) light.intensity *= level;
+        fog.color.multiplyScalar(level);
+        volumetricPass.haze.multiplyScalar(level);
+        bodycamPass.uniforms.toneMappingExposure.value = look.exposure * (1 - 0.48 * darkness);
+        viewModelScene.environmentIntensity *= 1 - darkness * 0.75;
+        bloomPass.strength = THREE.MathUtils.lerp(bloomStrength, 0.42, m);
         alarmLens.emissiveIntensity = THREE.MathUtils.lerp(0.3, 2.2 + 3.2 * (0.5 + 0.5 * Math.sin(now * 0.0075)), m);
       }
 
@@ -1718,7 +1888,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
           while (cycleCursor < sounds.length && sounds[cycleCursor].t <= progress) { playAction(sounds[cycleCursor].kind); cycleCursor += 1; }
           if (!cycleEjected && progress >= (timeline.eject ?? 2)) {
             cycleEjected = true;
-            ballistics.eject(now, camera.localToWorld(new THREE.Vector3(0.36, -0.2, -0.75)), new THREE.Vector3(1.2 + Math.random() * 0.6, 1.9 + Math.random() * 0.5, 0.5).applyQuaternion(camera.quaternion));
+            ballistics.eject(now, projectPort(rig, new THREE.Vector3()), new THREE.Vector3(1.2 + Math.random() * 0.6, 1.9 + Math.random() * 0.5, 0.5).applyQuaternion(camera.quaternion), handling[spec.id].caseSize);
           }
         }
       }
@@ -1732,8 +1902,8 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       climbDebt -= climbBack;
       pitch -= climbBack;
 
-      recoil = THREE.MathUtils.lerp(recoil, 0, Math.min(1, dt * 14));
-      muzzleEnergy = THREE.MathUtils.lerp(muzzleEnergy, 0, Math.min(1, dt * 25));
+      const motion = handling[spec.id];
+      muzzleEnergy = Math.exp(-Math.max(0, now - lastShotAt) / motion.duration);
       // Aim down the sights while the right button is held; an optic takes over the whole view once it is up.
       const aiming = enteredRef.current && (forceScope || ((aimHeld || touchAim) && acting())) && !reloading && switchingTo < 0 && !(cycleStartedAt >= 0 && modes[current] === "BOLT");
       aim += ((aiming ? 1 : 0) - aim) * Math.min(1, dt * 13);
@@ -1744,15 +1914,15 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       lookScale = 1 / magnification;
       const through = spec.scope && aim > 0.82;
       if (scopeRef.current) scopeRef.current.style.opacity = spec.scope ? String(THREE.MathUtils.clamp((aim - 0.6) / 0.3, 0, 1)) : "0";
-      if (through !== throughScope) { throughScope = through; document.documentElement.toggleAttribute("data-scoped", through); }
+      const onSights = through || aim > 0.94;
+      if (onSights !== hideCrosshair) { hideCrosshair = onSights; document.documentElement.toggleAttribute("data-scoped", onSights); }
       viewWeapon.visible = enteredRef.current && !through;
       muzzleFlash.visible = enteredRef.current && muzzleEnergy > 0.12;
-      muzzleFlash.scale.setScalar(0.76 + muzzleEnergy * (0.9 + Math.sin(now * 0.071) * 0.14));
+      muzzleFlash.scale.setScalar(motion.flash * (.76 + muzzleEnergy * (.9 + Math.sin(now * .071) * .14)));
       muzzleFlash.rotation.z = Math.sin(now * 0.053) * 0.22;
-      muzzle.intensity = muzzleEnergy * 48;
-      roomMuzzleLight.intensity = muzzleEnergy * 72;
-      const walkBob = moving ? Math.sin(now * 0.011) * 0.018 : Math.sin(now * 0.0022) * 0.004;
-      const lateralBob = moving ? Math.cos(now * 0.0055) * 0.012 : Math.sin(now * 0.0017) * 0.003;
+      muzzleBurst.material.opacity = muzzleEnergy;
+      muzzle.intensity = muzzleEnergy * 5;
+      roomMuzzleLight.intensity = muzzleEnergy * 26 * motion.flash;
       const contact = contactOf(rig);
       rig.pose(timeline, progress, rigPose);
       // Looking the weapon over: turned to show one side, then the other. Anything else asked of the hands ends it.
@@ -1774,23 +1944,49 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       arms.left.apply(rigPose.left);
       arms.right.apply(rigPose.right);
       muzzleAnchor.position.copy(rig.muzzle.position);
+      // Settle the weapon's sight axis onto the camera ray independently of the
+      // hit test. The recoil impulse and counter-roll decay before the next cycle.
+      const relaxed = 1 - sighted;
+      const age = Math.max(0, now - lastShotAt) / 1000;
+      const kick = motion.impulse * Math.exp(-age * motion.settle) * Math.sin(age * motion.settle * 2.05);
+      const rock = motion.twist * Math.exp(-age * motion.settle * .74) * Math.sin(age * motion.settle * 1.68);
+      gaitWeight = THREE.MathUtils.damp(gaitWeight, grounded ? quiet ? .32 : 1 : 0, 12, dt);
+      const step = Math.sin(gait) * gaitWeight, bobHeight = Math.abs(step);
+      const breath = Math.sin(now * .0018);
+      const [px, py, pz] = rig.view.p, [rx, ry, rz] = rig.view.r;
       viewWeapon.position.set(
-        (shoulder.x + rig.view.p[0] * VIEW_SCALE) * inward * (1 - 0.82 * sighted) + (lateralBob - lookKickX * 0.9) * (1 - 0.6 * sighted),
-        shoulder.y + rig.view.p[1] * VIEW_SCALE + 0.1 * sighted + walkBob * (1 - 0.6 * sighted) + recoil * 0.35 + lookKickY * 0.7 - lowered * 0.75,
-        shoulder.z + rig.view.p[2] * VIEW_SCALE + recoil * 0.9,
-      );
+        ((.379 + px * VIEW_SCALE) * inward + .013 * step + .003 * breath - lookKickX) * relaxed,
+        THREE.MathUtils.lerp(-.425 + py * VIEW_SCALE + .005 * breath - .024 * bobHeight + lookKickY * .65, -motion.sight * VIEW_SCALE, sighted) - lowered * .75 + .017 * kick,
+        -.958 + pz * VIEW_SCALE - .025 * sighted + .104 * kick + .011 * bobHeight);
       viewWeapon.rotation.set(
-        weaponRotation.x + rig.view.r[0] + recoil * 0.55 + lookKickY * 0.45 - lowered * 0.7,
-        weaponRotation.y + rig.view.r[1] + lookKickX * 0.55 + lowered * 0.25,
-        weaponRotation.z + rig.view.r[2] - lookKickX * 0.4,
-      );
+        (.027 + rx + .005 * breath - .014 * bobHeight + .46 * lookKickY) * relaxed + .066 * kick - lowered * .7,
+        (.082 + ry + .012 * step + .43 * lookKickX) * relaxed + lowered * .25 + .006 * rock,
+        (-.035 + rz - .027 * step - .6 * lookKickX) * relaxed - .034 * rock);
       contact?.update();
       arms.update(contact);
 
       // Wave mode puts the stations' lights out, and then uses three of them as its alarm beacons.
       const stationGlow = 1 - THREE.MathUtils.smoothstep(dreadful, 0, ALARM_FROM);
       exhibitGroups.forEach((group, index) => {
-        const market = markets[index];
+        // Turning: the display swings edge-on, changes market out of sight, and swings back in.
+        const turn = turns[index];
+        if (turn.at >= 0) {
+          const t = (now - turn.at) / TURN_MS;
+          if (t >= 0.5 && !turn.swapped) { turn.swapped = true; showNext(index); }
+          if (t >= 1) { turn.at = -1; heads[index].rotation.y = 0; heads[index].position.y = HEAD_Y; }
+          else {
+            // Up over the first fifth, round through the middle, and back down over the last fifth.
+            const smooth = (x: number) => { const c = THREE.MathUtils.clamp(x, 0, 1); return c * c * (3 - 2 * c); };
+            heads[index].position.y = HEAD_Y + HEAD_LIFT * (smooth(t / 0.2) - smooth((t - 0.8) / 0.2));
+            const spin = THREE.MathUtils.clamp((t - 0.16) / 0.68, 0, 1);
+            const half = spin < 0.5 ? spin * 2 : (spin - 0.5) * 2, eased = half * half * (3 - 2 * half);
+            heads[index].rotation.y = spin < 0.5 ? eased * (Math.PI / 2) : (eased - 1) * (Math.PI / 2);
+          }
+        }
+        const dial = dialMeshes[index], struck = now - (dial.userData.hitAt ?? -1000);
+        (dial.material as THREE.MeshStandardMaterial).emissiveIntensity = struck < 420 ? 1 + (1 - struck / 420) ** 2 * 2.4 : 1;
+        dial.rotation.z = turn.at >= 0 ? -((now - turn.at) / TURN_MS) * Math.PI * 2 : 0;
+        const market = marketAt(index);
         const count = votesRef.current[market.id] ?? { YES: 0, NO: 0 };
         const majority = count.YES === count.NO ? "TIE" : count.YES > count.NO ? "YES" : "NO";
         const lent = horde.holds(stationLights[index]);
@@ -1806,14 +2002,13 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
           if (target.userData.staged === staged) continue;
           target.userData.staged = staged;
           const texture = voteTextures[index * 2 + sideIndex];
-          paintOutcome(texture.image as HTMLCanvasElement, target.userData.voteSide as VoteSide, staged, Number(target.userData.cents));
+          paintOutcome(texture.image as HTMLCanvasElement, target.userData.voteSide as VoteSide, market.provenance === "CANONICAL" ? 0 : staged, Number(target.userData.cents), market.provenance === "CANONICAL");
           texture.needsUpdate = true;
         }
         const flare = Math.max(0, 1 - (now - (stationLights[index].userData.hitAt ?? -1e6)) / 420);
         if (!lent) stationLights[index].intensity = 7 * (1 + flare * flare * 2.6) * stationGlow;
         const targeted = index === lastTargeted;
         screenMaterials[index].emissiveIntensity = targeted ? 1.1 : 1;
-        group.scale.setScalar(THREE.MathUtils.lerp(group.scale.x, targeted ? 1.03 : 1, 0.1));
       });
 
       targetMeshes.forEach((target) => {
@@ -1824,7 +2019,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
         material.emissiveIntensity = elapsed < 130 ? 5 : 0.7;
       });
 
-      voteMeshes.forEach((target) => {
+      voteMeshes.forEach((target, index) => {
         const elapsed = now - (target.userData.hitAt ?? -1000);
         // Struck: the panel flares white-hot, is driven back and springs out again.
         const flare = elapsed < 520 ? (1 - elapsed / 520) ** 2 : 0;
@@ -1832,6 +2027,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
         (target.material as THREE.MeshStandardMaterial).emissiveIntensity = 1 + flare * 2.4;
         target.scale.setScalar(1 + flare * 0.07 - spring * 0.05);
         target.position.z = 0.52 - spring * 0.07;
+        voteFrames[index].position.z = target.position.z - .035;
       });
 
       // Dropped weapons: thrown clear, they turn over once in the air and come to rest on their side.
@@ -1849,9 +2045,30 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       if (acting() && dropped.length) { const underfoot = withinReach(0.95, true); if (underfoot) pickUp(underfoot); }
 
       range.update(now);
+      if (horde.active) drill.stop();
+      else if (acting()) drill.update(dt);
+      damage.update(dt);
+      if (damage.changed()) rebuild = true;
+      // Coalesce bursts. Keep using the previous solid map until the GPU
+      // readback is complete and the replacement passes reachability checks.
+      if (rebuild && !rebuilding && now >= nextSurvey) {
+        rebuild = false;
+        rebuilding = true;
+        nextSurvey = now + 240;
+        range.reflection.bake(scene, quality === "HIGH");
+        renderer.shadowMap.needsUpdate = false;
+        void scanFloor().then(plan => {
+          if (!disposed && plan) solids = plan;
+          rebuilding = false;
+        });
+        for (const shadow of roomShadows) shadow.needsUpdate = true;
+        renderer.shadowMap.needsUpdate = true;
+      }
+      torch.update(dt, renderer.shadowMap.needsUpdate || horde.active);
+      animals?.(dt, now * .001, camera.position, alarm);
+      alarm = false;
       ballistics.update(now, dt);
       strikeFx.update(now, dt);
-      bodycamPass.uniforms.time.value = now;
       camera.updateMatrixWorld(true);
       // Viewmodel space is camera space, so world lighting is rotated into it each frame.
       inverseView.copy(camera.quaternion).invert();
@@ -1861,8 +2078,13 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       sunward.copy(range.sun.position).sub(range.sun.target.position).normalize().applyQuaternion(inverseView);
       weaponSun.position.copy(weaponSun.target.position).addScaledVector(sunward, 4);
       weaponSunAmount = THREE.MathUtils.lerp(weaponSunAmount, range.sunlitAt(camera.position), Math.min(1, dt * 7));
-      weaponSun.intensity = weaponSunAmount * range.sun.intensity * 0.8;
+      weaponSun.intensity = weaponSunAmount * range.sun.intensity * .34;
+      weaponSun.color.copy(range.sun.color);
+      bounce?.(camera.position, inverseView, dreadful);
       raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+      props.listen(camera, playing() && !horde.active);
+      roomAction = acting() && !horde.active ? (drill.active() ? drill : props.focus(raycaster)) : null;
+      setRoomPrompt(roomAction?.label() ?? null);
       const aimed = raycaster.intersectObjects(interactiveMeshes, false).find((hit) => hit.distance <= 22);
       let targeted = aimed ? Number(aimed.object.userData.marketIndex) : -1;
       if (targeted < 0) {
@@ -1877,7 +2099,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       }
       if (targeted !== lastTargeted) {
         lastTargeted = targeted;
-        proximityRef.current(targeted >= 0 ? markets[targeted] : null);
+        proximityRef.current(targeted >= 0 ? marketAt(targeted) : null);
       }
       const nextFurnaceTargeted = raycaster.intersectObjects(furnaceMeshes, false).some((hit) => hit.distance <= 9);
       const nextChartTargeted = raycaster.intersectObject(chartScreen, false).some(hit => hit.distance <= 22);
@@ -1893,18 +2115,22 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       // Reflections sample the HDR background; the view itself gets the 8K dome over a flat clear.
       const dome = backdrop?.ready() && skyMap ? backdrop : null;
       if (dome) { scene.background = skyMap; dome.mesh.visible = false; }
+      // The mirror, occlusion and colour passes all see the same simulation tick.
+      // Refresh world transforms once for all three traversals.
+      scene.updateMatrixWorld();
+      scene.matrixWorldAutoUpdate = false;
       range.reflection.render(scene, camera, range.mirrorHidden);
       range.beforeRender(camera);
       if (dome) { scene.background = flatBackground; dome.setIntensity(scene.backgroundIntensity); dome.mesh.visible = true; }
-      renderer.clear();
       composer.render(dt);
+      scene.matrixWorldAutoUpdate = true;
       if (dome) { scene.background = skyMap; dome.mesh.visible = false; }
     };
     if (import.meta.env.DEV) {
       // Dev-only camera hook for automated visual checks (pointer lock is unavailable headless).
       (window as unknown as Record<string, unknown>).__hsRange = {
         view: (x: number, z: number, nextYaw: number, nextPitch = 0) => { camera.position.x = x; camera.position.z = z; yaw = nextYaw; pitch = nextPitch; },
-        flash: (energy = 1) => { muzzleEnergy = energy; },
+        flash: (energy = 1) => { muzzleEnergy = energy; lastShotAt = performance.now() + 22 * Math.log(Math.max(.0001, energy)); },
         shoot: () => { if (magazines[current] > 0) fireShot(performance.now()); },
         hold: (down: boolean) => { forceFire = down; if (down) pressTrigger(trigger); else releaseTrigger(trigger); },
         weapon: (index: number) => switchWeapon(index),
@@ -1925,46 +2151,141 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
         hasSolids: () => solids !== null,
       };
     }
-    const startRendering = () => {
-      if (disposed || frame) return;
+    const uploadTextures = async (root: THREE.Object3D) => {
+      const images = new Set<THREE.Texture>();
+      root.traverse(object => {
+        for (const material of [(object as THREE.Mesh).material ?? []].flat()) {
+          const uniforms = Object.values((material as THREE.ShaderMaterial).uniforms ?? {}).map(u => u.value);
+          for (const value of [...Object.values(material), ...uniforms]) {
+            const texture = value as THREE.Texture | null;
+            if (texture?.isTexture && !texture.isRenderTargetTexture && texture.version && texture.image) images.add(texture);
+          }
+        }
+      });
+      let batch = performance.now();
+      for (const image of images) {
+        if (disposed) return;
+        renderer.initTexture(image);
+        if (performance.now() - batch > 12) { await nextFrame(); batch = performance.now(); }
+      }
+    };
+    let starting = false;
+    const startRendering = async () => {
+      if (disposed || frame || starting) return;
+      starting = true;
+      await nextFrame();
+      if (disposed) return;
       // Light the room by itself: capture the lit scene, then again so the second
       // capture includes one bounce of the first.
       range.update(performance.now());
+      range.reflection.bake(scene, quality==="HIGH");
       leanShadowMaps(renderer, scene, viewModelScene);
+      // Issue the independent floor read before linking the full material set.
+      // Rendering it between link and completion forces a synchronous driver flush.
+      const floorPlan = scanFloor();
       renderer.shadowMap.needsUpdate = true;
-      for (let bounce = 0; bounce < 2; bounce += 1) {
-        const captured = range.captureProbe(pmrem);
-        roomProbe?.dispose();
-        roomProbe = captured;
-        scene.environment = captured.texture;
+      range.beforeRender(camera);
+      // Downloads overlap scene construction. A late or unavailable atlas never
+      // holds up the range indefinitely. The live path is also the authoring path.
+      const timeout = setTimeout(() => probeRequest.abort(), 1250);
+      const baked = await lighting;
+      clearTimeout(timeout);
+      if (disposed) return;
+      warmPasses(renderer, composer, scene, camera);
+      if (baked) {
+        scene.environment = baked;
         scene.environmentIntensity = look.environmentIntensity;
+        renderer.initTexture(baked);
+        await Promise.all([warm(scene), uploadTextures(scene)]);
+        if (disposed) return;
+      } else {
+        pmrem = new THREE.PMREMGenerator(renderer);
+        await uploadTextures(scene);
+        if (disposed) return;
+        for (let bounce = 0; bounce < 2; bounce++) {
+          await warm(scene);
+          if (disposed) return;
+          const captured = range.captureProbe(pmrem);
+          roomProbe?.dispose();
+          roomProbe = captured;
+          scene.environment = captured.texture;
+          scene.environmentIntensity = look.environmentIntensity;
+          await nextFrame();
+          if (disposed) return;
+        }
       }
-      viewModelScene.environment = roomProbe!.texture;
-      viewModelScene.environmentIntensity = 1.15;
+      viewModelScene.environment = scene.environment;
+      viewModelScene.environmentIntensity = 1.35;
       // Each weapon's skin is its own shader and its own textures. Have the driver build and take
       // them all now, in the background, rather than on the frame that first draws a weapon.
       const stowed = arsenal.rigs.filter((rig) => !rig.root.visible);
       stowed.forEach((rig) => { rig.root.visible = true; });
       renderer.setRenderTarget(composer.renderTarget1);
+      {
+        if (aoPass.enabled) smallDetails = classifyFoundryDetails(scene, range.mirrorHidden);
+        for (const root of [...ballistics.transient, ...strikeFx.transient]) {
+          renderer.compile(root, camera, scene);
+          root.traverse(object => {
+            const material = (object as THREE.Mesh).material as THREE.MeshBasicMaterial;
+            if (material?.map) renderer.initTexture(material.map);
+          });
+        }
+        renderer.initTexture(muzzleFireMap);
+      }
       renderer.compile(viewModelScene, viewModelCamera);
       renderer.setRenderTarget(null);
-      stowed.forEach((rig) => rig.root.traverse((object) => {
-        for (const material of [(object as THREE.Mesh).material ?? []].flat()) {
-          for (const value of Object.values(material)) if ((value as THREE.Texture | null)?.isTexture) renderer.initTexture(value as THREE.Texture);
-        }
-      }));
       stowed.forEach((rig) => { rig.root.visible = false; });
       // The hands are fitted to every weapon now as well: laying a thumb in place is a search, and
       // too long a one for the frame that first draws a weapon.
-      arsenal.rigs.forEach(contactOf);
-      releasePictures(renderer, scene, viewModelScene);
-      pmrem.dispose();
+      const fitHands = async () => {
+        for (const rig of arsenal.rigs) {
+          if (disposed) return;
+          const began = performance.now();
+          contactOf(rig);
+          if (performance.now() - began > 8) await nextFrame();
+        }
+      };
+      [solids] = await Promise.all([floorPlan, uploadTextures(viewModelScene), finishPrograms(), fitHands()]);
+      if (disposed) return;
+      // ANGLE Metal builds render pipelines at first draw, even when its
+      // shader programs have already linked. Submit the mirror separately
+      // and yield while the GPU drains before drawing the multisampled scene.
+      animals = localWildlife(scene, map, solids, ambience.cue, quality === "HIGH");
+      if (animals) {
+        animals(0, performance.now() * .001, camera.position, false);
+        await warm(scene);
+      }
+      if (disposed) return;
+      // Submit variants behind and beside spawn too. Never leave culling off
+      // between frames, or let a first turn trigger fresh pipeline creation.
+      const submitAll = (submit: () => void) => {
+        const culled: THREE.Object3D[] = [];
+        scene.traverseVisible(object => {
+          if (object instanceof THREE.Mesh && object.frustumCulled) {
+            culled.push(object);
+            object.frustumCulled = false;
+          }
+        });
+        try { submit(); } finally { culled.forEach(object => { object.frustumCulled = true; }); }
+      };
       renderer.shadowMap.needsUpdate = true;
-      solids = surveySolids(
-        renderer, scene, 0.3, [0, 7.2],
-        [...marketPositions.map((position): [number, number] => [position.x, position.z + 2.6]), [7.2, -11.6]],
-      );
+      submitAll(() => range.reflection.render(scene, camera, range.mirrorHidden));
+      await finishPrograms();
+      if (disposed) return;
+      submitAll(() => scenePass.prime(renderer, composer.renderTarget1));
+      await finishPrograms();
+      if (disposed) return;
+      releasePictures(renderer, scene, viewModelScene);
+      pmrem?.dispose();
+      pmrem = undefined;
+      renderer.shadowMap.needsUpdate = true;
+      // Refreshing a moving flashlight must never redraw all 4096² sun maps.
+      for (const shadow of roomShadows) {
+        shadow.autoUpdate = false;
+        shadow.needsUpdate = true;
+      }
       if (!solids && import.meta.env.DEV) console.warn("Range floor plan rejected: a station or the furnace would be cut off. Props are not solid on this map.");
+      fpsSampleStarted = lastFrameTime = performance.now();
       frame = requestAnimationFrame(animate);
       live = true;
       setLive(true);
@@ -1978,7 +2299,13 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       syncPlay();
       readyRef.current();
     };
-    loadingManager.onLoad = startRendering;
+    loadingManager.onLoad = () => {
+      void startRendering().catch(error => {
+        if (disposed) return;
+        console.error("Could not prepare the range", error);
+        onStartError?.(String(error instanceof Error ? error.message : error).slice(0, 200));
+      });
+    };
     loadingManager.itemEnd("hyperstrike-world-bootstrap");
 
     const onResize = () => {
@@ -1989,16 +2316,20 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       frameWeapon();
       renderer.setSize(mount.clientWidth, mount.clientHeight);
       composer.setSize(mount.clientWidth, mount.clientHeight);
-      range.reflection.setSize(mount.clientWidth * adaptivePixelRatio * 0.6, mount.clientHeight * adaptivePixelRatio * 0.6);
+      range.reflection.setSize(mount.clientWidth * initialPixelRatio * 0.6, mount.clientHeight * initialPixelRatio * 0.6);
       fxaaPass.uniforms.resolution.value.set(
-        1 / (mount.clientWidth * adaptivePixelRatio),
-        1 / (mount.clientHeight * adaptivePixelRatio),
+        1 / (mount.clientWidth * initialPixelRatio),
+        1 / (mount.clientHeight * initialPixelRatio),
       );
     };
     window.addEventListener("resize", onResize);
 
     return () => {
       disposed = true;
+      surfaces.dispose();
+      restoreLights();
+      probeRequest.abort();
+      void lighting.then(texture => texture?.dispose());
       unsubscribeChart();
       lcdRefreshRef.current = null;
       cancelAnimationFrame(frame);
@@ -2022,6 +2353,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       // Dropped weapons share their geometry and materials with the rigs, which dispose of them.
       dropped.splice(0).forEach((item) => scene.remove(item.model));
       furnaceProximityRef.current(false);
+      setRoomPrompt(null);
       offVolume();
       ambience.dispose();
       sound.dispose();
@@ -2046,13 +2378,17 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       roomProbe?.dispose();
       skyCube?.dispose();
       backdrop?.dispose();
+      damage.dispose();
+      torch.dispose();
       range.dispose();
+      muzzleBurst.material.dispose();
       ballistics.dispose();
       strikeFx.dispose();
       arsenal.dispose();
       arms.dispose();
       horde.dispose();
-      pmrem.dispose();
+      pmrem?.dispose();
+      pmrem = undefined;
       lcdMaterials.forEach(material => material.emissiveMap?.dispose());
       composer.passes.forEach(pass => pass.dispose());
       composer.dispose();
@@ -2067,6 +2403,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     <>
       <div className="world-canvas" ref={mountRef} aria-label="HyperStrike first-person ballistic price range" />
       <div className="scope-view" ref={scopeRef} aria-hidden="true"><div><i /><i /><i /><i /><b /></div></div>
+      {playing && score && <div className="practice-score">{score}</div>}
       {touch && playing && <RangeTouch api={touchApiRef} weapon={weaponHud} />}
       {entered && live && <RangeHud weapon={weaponHud} horde={hordeHud} strike={strike && markets[strike.market] ? { ...strike, market: markets[strike.market], count: votes[markets[strike.market].id] ?? { YES: 0, NO: 0 } } : null} />}
     </>

@@ -1,5 +1,5 @@
 import { buildRange } from "../environment";
-import type { RangeEnvironment, RangeOptions } from "../kit";
+import { createKit, type Kit, type RangeEnvironment, type RangeOptions } from "../kit";
 import type { RangeMapId } from "../mapList";
 import { buildMetro } from "./metro";
 import { buildDocks } from "./docks";
@@ -19,8 +19,9 @@ import { buildDam } from "./dam";
 import { buildCinema } from "./cinema";
 import { buildOffice } from "./office";
 
-const BUILDERS: Record<RangeMapId, (options: RangeOptions) => RangeEnvironment> = {
-  foundry: buildRange,
+import { dressVenue } from "./venue";
+
+const BUILDERS: Record<Exclude<RangeMapId, "foundry">, (options: RangeOptions, kit: Kit) => RangeEnvironment> = {
   courtyard: buildCourtyard,
   reactor: buildReactor,
   piazza: buildPiazza,
@@ -41,5 +42,9 @@ const BUILDERS: Record<RangeMapId, (options: RangeOptions) => RangeEnvironment> 
 };
 
 export function buildMap(id: RangeMapId, options: RangeOptions): RangeEnvironment {
-  return BUILDERS[id](options);
+  if (id === "foundry") return buildRange(options);
+  const kit = createKit(options);
+  const range = BUILDERS[id](options, kit);
+  dressVenue(id, kit, range, options.cue);
+  return range;
 }

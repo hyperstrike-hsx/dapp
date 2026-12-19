@@ -1,5 +1,8 @@
 import * as THREE from "three";
+import { uniteParts } from "./fracture";
+import { textureLimit } from "./touch";
 import { drawnOnce } from "./memory";
+import type { TreeJob } from "./treeQueue";
 import type { Kit } from "./kit";
 import { applyWind, type Wind } from "./wind";
 
@@ -817,7 +820,7 @@ type AtlasPixels = { size: number; colour: Uint8ClampedArray; surface: Uint8Clam
 /** Paints the whole foliage sheet at `size` (2048 on HIGH) and its surface sheet at half that. */
 function paintFoliage(size: number, seed: number): AtlasPixels {
   const make = (pixels: number) => {
-    const canvas = document.createElement("canvas");
+    const canvas = typeof document === "undefined" ? new OffscreenCanvas(1,1) as unknown as HTMLCanvasElement : document.createElement("canvas");
     canvas.width = canvas.height = pixels;
     const context = canvas.getContext("2d", { willReadFrequently: true })!;
     context.scale(pixels / ATLAS, pixels / ATLAS);
@@ -1001,7 +1004,7 @@ function tiled(ink: Ink, column: number, x: number, y: number, reach: number, dr
 
 function paintBark(scale: number, seed: number) {
   const make = () => {
-    const canvas = document.createElement("canvas");
+    const canvas = typeof document === "undefined" ? new OffscreenCanvas(1,1) as unknown as HTMLCanvasElement : document.createElement("canvas");
     canvas.width = BARK_W * 4 * scale; canvas.height = BARK_H * scale;
     const context = canvas.getContext("2d", { willReadFrequently: true })!;
     context.scale(scale, scale);
@@ -1125,7 +1128,7 @@ const BAND = {
 
 function paintPots(scale: number, seed: number) {
   const make = () => {
-    const canvas = document.createElement("canvas");
+    const canvas = typeof document === "undefined" ? new OffscreenCanvas(1,1) as unknown as HTMLCanvasElement : document.createElement("canvas");
     canvas.width = canvas.height = POTS * scale;
     const context = canvas.getContext("2d", { willReadFrequently: true })!;
     context.scale(scale, scale);
@@ -2515,6 +2518,15 @@ const KINDS: Record<TreeKind, KindSpec> = {
 
 const PARTS: TreePart[] = ["bark", "foliage", "pot"];
 
+export function paintTree({part,size,seed,high,limit}:TreeJob,anisotropy:number){
+  if(part==="foliage"){
+    const pixels=paintFoliage(size,seed);
+    return {map:foliageTexture(pixels,anisotropy),normal:surfaceTexture(pixels.surface,pixels.surfaceSize,pixels.surfaceSize,.04,anisotropy)};
+  }
+  const sheet = part === "bark" ? paintBark(size / BARK_H, seed + 1) : paintPots(Math.min(high ? 1 : 0.5, limit / POTS), seed + 2);
+  return sheetTextures(sheet, part === "bark" ? 0.034 : 0.02, anisotropy, part === "bark", part === "bark" ? 0.1 : 0.05);
+}
+
 export function createTrees(kit: Kit, options: TreesOptions): Trees {
   const seed = options.seed ?? 1, { high } = kit, { wind } = options;
   const sun = { value: new THREE.Vector3(0.4, 0.8, 0.3).normalize() };
@@ -2538,20 +2550,22 @@ export function createTrees(kit: Kit, options: TreesOptions): Trees {
   const owned: Array<{ dispose: () => void }> = [], meshes: THREE.InstancedMesh[] = [];
   const own = <T extends { dispose: () => void }>(item: T) => { owned.push(item); return kit.track(item); };
   let depth: THREE.MeshDepthMaterial | null = null, distance: THREE.MeshDistanceMaterial | null = null;
+  // Raw texels bypass the renderer’s image resizer. Preserve power-of-two mip levels.
+  const limit = 2 ** Math.floor(Math.log2(textureLimit()));
+  const atlasSize = Math.min(high ? ATLAS : ATLAS / 2, limit);
   const material = (part: TreePart) => {
     const ready = materials[part];
     if (ready) return ready;
+    const request = {part,size:atlasSize,seed,high,limit};
+    const textures = kit.atlases.request(request, () => paintTree(request,kit.anisotropy));
     let made: THREE.MeshStandardMaterial;
     if (part === "foliage") {
-      const pixels = paintFoliage(high ? 2048 : 1024, seed);
-      const map = own(foliageTexture(pixels, kit.anisotropy)), surface = own(surfaceTexture(pixels.surface, pixels.surfaceSize, pixels.surfaceSize, 0.04, kit.anisotropy));
+      const map=own(textures.map),surface=own(textures.normal);
       // HIGH: the scene pass is multisampled, so alpha goes to coverage for a soft, stable edge. PERFORMANCE: a plain cut-out.
       made = new THREE.MeshStandardMaterial({ map, normalMap: surface, side: THREE.DoubleSide, vertexColors: true, roughness: 1, metalness: 0, alphaTest: 0.5, alphaToCoverage: high, envMapIntensity: 0.5 });
       depth = own(patchTreeDepth(new THREE.MeshDepthMaterial()));
       distance = own(patchTreeDepth(new THREE.MeshDistanceMaterial()));
     } else {
-      const sheet = part === "bark" ? paintBark(high ? 1 : 0.5, seed + 1) : paintPots(high ? 1 : 0.5, seed + 2);
-      const textures = sheetTextures(sheet, part === "bark" ? 0.034 : 0.02, kit.anisotropy, part === "bark", part === "bark" ? 0.1 : 0.05);
       made = new THREE.MeshStandardMaterial({ map: own(textures.map), normalMap: own(textures.normal), vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 0.6 });
     }
     patchTreeMaterial(made, part, wind, sun, reach);
@@ -2597,6 +2611,7 @@ export function createTrees(kit: Kit, options: TreesOptions): Trees {
     const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), scale = new THREE.Vector3(), turnQ = new THREE.Quaternion(), tiltQ = new THREE.Quaternion(), axis = new THREE.Vector3(), colour = new THREE.Color(), Y = new THREE.Vector3(0, 1, 0);
     for (const group of groups.values()) {
       const entry = build(kind, group.variant, group.detail);
+      const plant: THREE.InstancedMesh[] = [];
       for (const part of PARTS) {
         const source = entry.parts[part];
         if (!source) continue;
@@ -2629,8 +2644,9 @@ export function createTrees(kit: Kit, options: TreesOptions): Trees {
         if (part === "foliage") { mesh.customDepthMaterial = depth!; mesh.customDistanceMaterial = distance!; }
         if (!stands) mesh.userData.walkThrough = true;
         owned.push(geometry);
-        meshes.push(mesh); added.push(mesh);
+        meshes.push(mesh); added.push(mesh); plant.push(mesh);
       }
+      if (!spec.flat) uniteParts(plant);
     }
     return added;
   };

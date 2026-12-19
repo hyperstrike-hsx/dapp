@@ -5,7 +5,7 @@ import {
   cappedWeights,
   calculateIndex,
   continuityDivisor,
-  settlementTwap,
+  settlementMedian,
   eligibilityScore,
   E8,
   WAD,
@@ -85,7 +85,7 @@ describe("reference price deterministic engine", () => {
       expect(r.confidenceBps).toBeLessThan(9000);
     }
   });
-  describe("HS-MVA-1 consolidated ask reference", () => {
+  describe("HS-MVA-2 consolidated ask reference", () => {
     const ask = (
       providerId: string,
       usd: number,
@@ -127,6 +127,42 @@ describe("reference price deterministic engine", () => {
       if (r.status === "AVAILABLE") expect(r.valueE8).toBe(103n * E8);
       else throw Error("unavailable");
     });
+    it("relayed venues add depth but cannot set the band, the minimum or the median", () => {
+      const relayed = (id: string, usd: number, listed = 50) => ({
+        ...ask(id, usd, listed),
+        channel: "aggregator",
+      });
+      // Two direct venues are not enough however many relayed ones agree.
+      expect(
+        price([ask("a", 100), ask("b", 101), relayed("r1", 100), relayed("r2", 100), relayed("r3", 100)]).status,
+      ).toBe("UNAVAILABLE");
+      // A compromised aggregator moving every relayed venue is rejected against the direct band.
+      const attacked = price([
+        ask("a", 100),
+        ask("b", 101),
+        ask("c", 102),
+        ...["r1", "r2", "r3", "r4", "r5", "r6"].map((id) => relayed(id, 140, 100_000)),
+      ]);
+      if (attacked.status !== "AVAILABLE") throw Error("unavailable");
+      expect(attacked.valueE8).toBe(101n * E8);
+      expect(attacked.rejected.filter((r) => r.reason === "OUTLIER")).toHaveLength(6);
+      // Inside the band, deep relayed venues together stay at 40% of the weight.
+      const nudged = price([
+        ask("a", 100, 1),
+        ask("b", 101, 1),
+        ask("c", 102, 1),
+        ...["r1", "r2", "r3", "r4", "r5", "r6"].map((id) => relayed(id, 110, 100_000)),
+      ]);
+      if (nudged.status !== "AVAILABLE") throw Error("unavailable");
+      const weight = (channelled: boolean) =>
+        nudged.sources
+          .filter((x) => x.providerId.startsWith("r") === channelled)
+          .reduce((sum, x) => sum + x.weightE18, 0n);
+      expect(weight(true)).toBeLessThanOrEqual((WAD * 40n) / 100n);
+      expect(weight(false)).toBeGreaterThanOrEqual((WAD * 60n) / 100n - 3n);
+      expect(nudged.valueE8).toBe(102n * E8);
+      expect(nudged.components.sources).toBe(400);
+    });
     it("rejects an outlier ask and a venue with no ask, and is permutation invariant", () => {
       const qs = [
         ask("a", 100),
@@ -162,8 +198,8 @@ describe("reference price deterministic engine", () => {
         ask("a", 100),
         ask("b", 100),
         ask("c", 100),
-        ask("d", 100, 50, undefined, 450_000),
-        ask("e", 100, 50, undefined, 600_001),
+        ask("d", 100, 50, undefined, 600_000),
+        ask("e", 100, 50, undefined, 900_001),
       ]);
       if (old.status !== "AVAILABLE") throw Error("unavailable");
       expect(old.components.staleness).toBe(350);
@@ -267,29 +303,51 @@ describe("canonical index math", () => {
     ];
     expect(calculateIndex(values, 1000n * E8).confidenceBps).toBe(6666);
   });
-  it("TWAP requires covering boundaries, cadence and confidence", () => {
+  it("settles on the window median: boundaries, cadence, confidence, voided slots", () => {
     const t = 1800000000;
-    const obs = [-300, 0, 300].map((dt, i) => ({
+    const at = (dt: number, value: number, i: number, confidenceBps = 9500) => ({
       indexId: INDEXES[0].indexId,
       versionId: "0x01" as const,
       observedAt: t + dt,
-      valueE8: BigInt(1000 + i * 100) * E8,
-      confidenceBps: 9500,
+      valueE8: BigInt(value) * E8,
+      confidenceBps,
       status: "HEALTHY" as const,
       constituentRoot: "0x02" as const,
       sourceDataRoot: "0x03" as const,
       sequence: BigInt(i + 1),
-    }));
-    expect(settlementTwap(obs, INDEXES[0].indexId, t, t + 300)).toMatchObject({
+    });
+    // One manipulated slot at the resolution instant does not move the result.
+    const obs = [at(-300, 1010, 0), at(0, 100, 1), at(300, 1020, 2)];
+    const id = INDEXES[0].indexId;
+    expect(settlementMedian(obs, id, t, t + 540)).toMatchObject({
+      state: "READY",
+      valueE8: 1010n * E8,
+      window: "PRIMARY",
+    });
+    // The publication window of the last slot must have closed.
+    expect(settlementMedian(obs, id, t, t + 539)).toEqual({ state: "WAITING" });
+    expect(settlementMedian(obs.slice(1), id, t, t + 540)).toEqual({
+      state: "WAITING",
+    });
+    expect(settlementMedian(obs.slice(1), id, t, t + 86400)).toEqual({
+      state: "INVALID",
+    });
+    // A low-confidence boundary falls back to ±15 minutes; an even count averages the middle pair.
+    const wide = [
+      at(-900, 1000, 0),
+      at(-300, 1010, 1, 8000),
+      at(0, 1040, 2),
+      at(300, 1060, 3),
+      at(900, 1100, 4),
+    ];
+    expect(settlementMedian(wide, id, t, t + 1140)).toMatchObject({
       state: "READY",
       valueE8: 1050n * E8,
+      window: "FALLBACK",
     });
     expect(
-      settlementTwap(obs.slice(1), INDEXES[0].indexId, t, t + 300),
-    ).toEqual({ state: "WAITING" });
-    expect(settlementTwap(obs, INDEXES[0].indexId, t, t + 86400, true)).toEqual(
-      { state: "INVALID" },
-    );
+      settlementMedian(wide, id, t, t + 1140, new Set([t + 300])),
+    ).toMatchObject({ state: "READY", valueE8: 1040n * E8 });
   });
 });
 describe("capacity and complete-set AMM", () => {

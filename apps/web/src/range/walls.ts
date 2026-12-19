@@ -291,6 +291,7 @@ export function createWalls(renderer: THREE.WebGLRenderer, options: { high: bool
     renderer.xr.enabled = xr;
     renderer.shadowMap.needsUpdate = shadows;
     if (options.high && style.depth >= 0.0055) registerRelief(normalMap, orm, "a", style.depth);
+    map.userData.impact = style.kind === 0 ? "brick" : "concrete";
     return { map, normalMap, roughnessMap: orm, aoMap: orm };
   };
 }

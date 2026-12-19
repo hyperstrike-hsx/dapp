@@ -6,7 +6,7 @@ import {ProtocolAccess} from "./ProtocolAccess.sol";
 interface IHsxTwap {
     function consult() external view returns (uint192 usdE8, uint64 observedAt);
 }
-// Requires an independently implemented, reviewed pool TWAP adapter AND quorum reference.
+// Requires the on-chain pool TWAP adapter AND the Chainlink CRE reference (HsxCreReference).
 // It intentionally cannot be configured with an instantaneous spot price by StrikeMinter.
 
 contract HsxPriceOracle {

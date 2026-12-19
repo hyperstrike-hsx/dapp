@@ -667,8 +667,7 @@ function gorgeWall(line: Array<[number, number]>, side: 1 | -1, seed: number, le
   return { geometry, ledges };
 }
 
-export function buildDam(options: RangeOptions): RangeEnvironment {
-  const kit = createKit(options);
+export function buildDam(options: RangeOptions, kit = createKit(options)): RangeEnvironment {
   const { scene, high, anisotropy, track, photoSet, wall } = kit;
   const metals = kit.metals();
   const random = rng(1958);
@@ -861,6 +860,7 @@ export function buildDam(options: RangeOptions): RangeEnvironment {
     edge: new THREE.Color(0.85, 0.6, 0.2),
     markings: 0.62,
     wet: 0.0,
+    drainage: x => .13 * (1 - THREE.MathUtils.smoothstep(x, -9.5, 5)) - .045,
   });
   {
     // Wetter toward the tailrace, where the spray comes over the wall; sawn joints every six metres.
@@ -868,7 +868,6 @@ export function buildDam(options: RangeOptions): RangeEnvironment {
     ground.onBeforeCompile = (shader, renderer) => {
       base.call(ground, shader, renderer);
       shader.fragmentShader = shader.fragmentShader
-        .replace("+ floorWetBias;", "+ floorWetBias + 0.13 * smoothstep(5.0, -9.5, slab.x) - 0.045;")
         .replace("#include <normal_fragment_maps>", /* glsl */`#include <normal_fragment_maps>
           {
             vec2 bay = vec2(abs(fract(vFloorWorld.z / 6.0 + 0.25) - 0.5) * 6.0, abs(abs(vFloorWorld.x) - 4.75));

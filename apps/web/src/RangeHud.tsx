@@ -1,3 +1,4 @@
+import { shortLabel } from "./markets";
 import type { FireMode } from "./range/arsenalSpec";
 import type { HordeHud } from "./range/horde";
 import type { IndexMarket, VoteCount, VoteSide } from "./types";
@@ -41,7 +42,7 @@ function StrikeCard({ strike }: { strike: StrikeHud }) {
           <span>CONTRACT STAGED</span>
           {strike.streak > 1 && <em>STREAK ×{strike.streak}</em>}
         </header>
-        <strong>{market.name}</strong>
+        <strong>{market.name} {shortLabel(market)}</strong>
         <div className="strike-side">
           <b>{side}</b>
           <span className="strike-count">×{staged}</span>
@@ -142,13 +143,19 @@ export function RangeHud({ weapon, horde, strike }: { weapon: WeaponHud | null; 
           </div>
           {horde.phase === "over" && (
             <div className="horde-over">
-              <span>YOU WERE OVERRUN</span>
-              <strong>{horde.score.toLocaleString("en-US")}</strong>
+              {horde.wave === 0 ? (
+                <strong>WAVE ASSETS UNAVAILABLE</strong>
+              ) : (
+                <>
+                  <span>YOU WERE OVERRUN</span>
+                  <strong>{horde.score.toLocaleString("en-US")}</strong>
+                  <p>
+                    WAVE {horde.wave} · {horde.kills} KILLS · BEST {horde.best.toLocaleString("en-US")}
+                  </p>
+                </>
+              )}
               <p>
-                WAVE {horde.wave} · {horde.kills} KILLS · BEST {horde.best.toLocaleString("en-US")}
-              </p>
-              <p>
-                <kbd>ENTER</kbd> FIGHT AGAIN <kbd>BACKSPACE</kbd> RETURN TO THE RANGE
+                <kbd>ENTER</kbd> {horde.wave === 0 ? "RETRY" : "FIGHT AGAIN"} <kbd>BACKSPACE</kbd> RETURN TO THE RANGE
               </p>
             </div>
           )}

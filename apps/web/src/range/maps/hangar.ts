@@ -898,8 +898,7 @@ function statusTexture() {
   });
 }
 
-export function buildHangar(options: RangeOptions): RangeEnvironment {
-  const kit = createKit(options);
+export function buildHangar(options: RangeOptions, kit = createKit(options)): RangeEnvironment {
   const { scene, high, anisotropy, keep, track, photoSet, wall, place, instances } = kit;
   // One wind for the whole place: it comes in off the apron through the open doors, in gusts, and everything that
   // moves in air reads it (plants, birds, blown leaves, the windsock, the idle propeller, the hoist chain).

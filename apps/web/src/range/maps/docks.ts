@@ -1,3 +1,4 @@
+import { heightNormals } from "../heightNormals";
 import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { paintedSteel, pbrMaterial } from "../pbr";
@@ -110,17 +111,7 @@ function reliefTextures(width: number, height: number, colour: (context: CanvasR
   context.fillStyle = "#000";
   context.fillRect(0, 0, width, height);
   relief(context);
-  const source = context.getImageData(0, 0, width, height), target = context.createImageData(width, height);
-  const h = (x: number, y: number) => source.data[(((y + height) % height) * width + ((x + width) % width)) * 4] / 255;
-  for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) {
-    const dx = (h(x + 1, y) - h(x - 1, y)) * strength, dy = (h(x, y + 1) - h(x, y - 1)) * strength;
-    const length = Math.hypot(dx, dy, 1), i = (y * width + x) * 4;
-    target.data[i] = (-dx / length * 0.5 + 0.5) * 255;
-    target.data[i + 1] = (dy / length * 0.5 + 0.5) * 255;
-    target.data[i + 2] = (1 / length * 0.5 + 0.5) * 255;
-    target.data[i + 3] = 255;
-  }
-  context.putImageData(target, 0, 0);
+  heightNormals(context, canvas.width, canvas.height, strength);
   const normalMap = new THREE.CanvasTexture(canvas);
   normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping;
   return { map, normalMap };
@@ -1632,8 +1623,7 @@ const LAMP_SHADER = {
   `,
 };
 
-export function buildDocks(options: RangeOptions): RangeEnvironment {
-  const kit = createKit(options);
+export function buildDocks(options: RangeOptions, kit = createKit(options)): RangeEnvironment {
   const props = createProps(kit);
   const { scene, high, anisotropy, keep, track, photoSet, wall, place, instances } = kit;
   const metals = kit.metals();

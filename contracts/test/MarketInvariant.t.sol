@@ -5,7 +5,7 @@ import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IER
 import {ProtocolTypes as T} from "../src/native/ProtocolTypes.sol";
 import {ProtocolAccess} from "../src/native/ProtocolAccess.sol";
 import {IndexRegistry} from "../src/native/IndexRegistry.sol";
-import {OracleSignerRegistry} from "../src/native/OracleSignerRegistry.sol";
+import {CreReport} from "./CreReport.sol";
 import {IndexOracle} from "../src/native/IndexOracle.sol";
 import {ProtocolConfig} from "../src/native/ProtocolConfig.sol";
 import {STRIKEToken} from "../src/native/STRIKEToken.sol";
@@ -119,7 +119,7 @@ contract MarketInvariantTest is IResolver {
         vm.warp(1790946000);
         access = new ProtocolAccess(address(this));
         IndexRegistry registry = new IndexRegistry(access, [v, v, v, v, v], [c, c, c, c, c], keccak256("m"));
-        oracle = new IndexOracle(registry, new OracleSignerRegistry(access, [vm.addr(1), vm.addr(2), vm.addr(3)]));
+        oracle = new IndexOracle(registry, address(this), CreReport.OWNER, CreReport.NAME);
         publish(1790946000, 1000e8);
         usd = new PilotCollateral();
         config = new ProtocolConfig(IERC20Metadata(address(usd)), oracle, 100000e6);
@@ -154,14 +154,7 @@ contract MarketInvariantTest is IResolver {
         vm.warp(at_);
         seq++;
         T.Observation memory o = T.Observation(indexId, v, at_, value, 9500, c, keccak256("sources"), seq);
-        bytes[] memory sigs = new bytes[](2);
-        bytes32 digest = oracle.digest(o);
-        (uint8 v1, bytes32 r1, bytes32 s1) = vm.sign(1, digest);
-        (uint8 v2, bytes32 r2, bytes32 s2) = vm.sign(2, digest);
-        bool ordered = vm.addr(1) < vm.addr(2);
-        sigs[ordered ? 0 : 1] = abi.encodePacked(r1, s1, v1);
-        sigs[ordered ? 1 : 0] = abi.encodePacked(r2, s2, v2);
-        oracle.publish(o, sigs);
+        oracle.onReport(CreReport.metadata(), CreReport.single(o));
     }
 
     function resolve(uint8 outcome) external {
