@@ -11,6 +11,7 @@ function makeKit() {
     scene: new T.Scene(),
     high: true,
     updates: [],
+    shootable: [],
     mirrorHidden: [],
     probeHidden: [],
     track: (x: unknown) => x,
@@ -133,4 +134,25 @@ it("brings side returns forward on approach, flips them on turning, and disconne
     room.dispose();
     expect(panners.mock.results[1].value.disconnect).toHaveBeenCalledOnce();
   }
+});
+
+it("a burning Nightline car keeps its slot, stops the cars behind it and leaves other lanes open", () => {
+  const kit = makeKit();
+  expressway(kit, -2.4, () => 0.6);
+  const cars = kit.shootable[0] as T.InstancedMesh;
+  const z = (slot: number) => {
+    const pose = new T.Matrix4();
+    cars.getMatrixAt(slot, pose);
+    return pose.elements[14];
+  };
+  kit.updates.forEach((tick) => tick(2000));
+  const wreck = z(0),
+    open = z(1);
+  cars.userData.disable(0);
+  kit.updates.forEach((tick) => tick(12000));
+  expect(z(0)).toBeCloseTo(wreck);
+  expect(z(cars.count - 4)).toBeCloseTo(wreck - 7.4);
+  expect(z(1)).not.toBeCloseTo(open);
+  expect(cars.instanceColor!.getX(0)).toBe(0);
+  expect(cars.instanceColor!.getX(1)).toBeGreaterThan(0);
 });

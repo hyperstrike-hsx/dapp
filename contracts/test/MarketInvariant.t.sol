@@ -122,7 +122,7 @@ contract MarketInvariantTest is IResolver {
         oracle = new IndexOracle(registry, address(this), CreReport.OWNER, CreReport.NAME);
         publish(1790946000, 1000e8);
         usd = new PilotCollateral();
-        config = new ProtocolConfig(IERC20Metadata(address(usd)), oracle, 100000e6);
+        config = new ProtocolConfig(IERC20Metadata(address(usd)), oracle, 100000e6, address(0));
         STRIKEToken strike = new STRIKEToken(address(this));
         strike.setMinter(address(this));
         strike.mint(alice, 1e18);

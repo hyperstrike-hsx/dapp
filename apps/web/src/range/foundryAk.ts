@@ -428,6 +428,8 @@ export function buildFoundryAk(b: Builder, kit: FinishKit): Built {
     { ...kit, finishes },
     {
       enamel,
+      blued: { ...enamel, key: "foundry-cover", paint: "" },
+      parkerized: { ...enamel, key: "foundry-mag", paint: "" },
       lacquer: {
         ...AK_SKINS.Material_1,
         key: "foundry-receiver",

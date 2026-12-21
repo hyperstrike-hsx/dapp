@@ -40,3 +40,16 @@ Source times are in seconds in the contributor’s Freesound HQ MP3 preview. Edi
 | [dam.mp3](dam.mp3) | [Mountain River, Large 001.wav by Auxide_Audio](https://freesound.org/people/Auxide_Audio/sounds/588180/) | 3–44.50 |
 | [cinema.mp3](cinema.mp3) | [silence movie theater.wav by IsraGallo](https://freesound.org/people/IsraGallo/sounds/514305/) | 10–51.50 |
 | [office.mp3](office.mp3) | [Empty Office Space Room Tone with Aircon SFX by Soup_UnderScore](https://freesound.org/people/Soup_UnderScore/sounds/708021/) | 4–45.50 |
+
+## Weapon reports
+
+These CC0 one-shots are cropped from HQ previews, high-pass filtered, equalized, faded and peak limited. The game adds the action, low end and room response. The bullpup and machine pistol use related cartridge recordings as sound design layers. The bolt-action uses a composite rifle source.
+
+| Local file | Source | Start (s) | Length (s) | Speed |
+| --- | --- | --- | --- | --- |
+| [ak47](shots/ak47.mp3) | [AK-47 single shot by ninebilly](https://freesound.org/people/ninebilly/sounds/520934/) | 1.113 | 0.78 | 1 |
+| [m4](shots/m4.mp3) | [M4 Assault rifle Long Burst, final report by mnslugger20](https://freesound.org/people/mnslugger20/sounds/360607/) | 2.164 | 0.61 | 1 |
+| [famas](shots/famas.mp3) | [AR-15 recording, shorter pitched transient by SuperPhat](https://freesound.org/people/SuperPhat/sounds/432366/) | 0.321 | 0.33 | 1.068 |
+| [uzi](shots/uzi.mp3) | [9 mm gunshot by mnslugger20](https://freesound.org/people/mnslugger20/sounds/244138/) | 0.17 | 0.39 | 1.02 |
+| [rifle](shots/rifle.mp3) | [Sniper Shots, DOD 56706 and DOD 146324 by qubodup](https://freesound.org/people/qubodup/sounds/182435/) | 1.003 | 1.45 | 0.95 |
+| [deagle](shots/deagle.mp3) | [Magnum Research Desert Eagle by areniporgen](https://freesound.org/people/areniporgen/sounds/712310/) | 0.012 | 1.02 | 1 |

@@ -1,7 +1,8 @@
 import type { WeaponId } from "./arsenalSpec";
 import type { RangeMapId } from "./mapList";
 
-// Range audio, synthesised: nothing is downloaded.
+// The recorded transient is mixed into each variation offline. The procedural
+// layers can also stand alone while a file loads or when audio is unavailable.
 //
 // A gunshot is built from the parts a real report has — the supersonic crack, the
 // muzzle blast's body, a low thump, the action cycling a few hundredths of a second
@@ -37,7 +38,7 @@ const SHOTS: Record<WeaponId, ShotProfile> = {
   uzi: { crack: { hz: 2600, gain: 0.7, decay: 0.018 }, body: { hz: 820, q: 0.9, gain: 0.9, decay: 0.085 }, thump: { from: 185, to: 70, gain: 0.65, decay: 0.07 }, clack: { hz: 1900, gain: 0.5, decay: 0.03, delay: 0.045 }, rumble: { hz: 450, gain: 0.22, decay: 0.25 }, drive: 1.6, length: 0.6, level: 0.42, tail: 0.24 },
   // Full-power rifle round: a boom that rolls on. The bolt is worked by hand, so no clack.
   rifle: { crack: { hz: 2800, gain: 1.2, decay: 0.03 }, body: { hz: 480, q: 0.6, gain: 1.3, decay: 0.26 }, thump: { from: 95, to: 32, gain: 1.4, decay: 0.22 }, clack: { hz: 2000, gain: 0, decay: 0.02, delay: 0.05 }, rumble: { hz: 260, gain: 0.8, decay: 1.1 }, drive: 3, length: 1.8, level: 0.75, tail: 0.6 },
-  // .50 AE from a six-inch barrel: a hard, deep bark, and a heavy slide slamming home after it.
+  // .50 AE: a hard, deep bark, and a heavy slide slamming home after it.
   deagle: { crack: { hz: 3000, gain: 1.15, decay: 0.024 }, body: { hz: 560, q: 0.65, gain: 1.25, decay: 0.19 }, thump: { from: 112, to: 36, gain: 1.3, decay: 0.17 }, clack: { hz: 2600, gain: 0.4, decay: 0.028, delay: 0.085 }, rumble: { hz: 300, gain: 0.62, decay: 0.75 }, drive: 2.8, length: 1.3, level: 0.66, tail: 0.5 },
 };
 
@@ -114,13 +115,25 @@ function burst(context: BaseAudioContext, out: AudioNode, source: AudioBuffer, a
   node.stop(at + layer.decay * 3 + 0.05);
 }
 
-async function renderShot(profile: ShotProfile): Promise<AudioBuffer> {
+const gains: Record<WeaponId, number> = { ak47: 1.16, m4: 1.23, famas: .93, uzi: 1.3, rifle: .96, deagle: 1.62 };
+
+async function renderShot(profile: ShotProfile, recording?: AudioBuffer, gain = 1): Promise<AudioBuffer> {
   const context = new OfflineAudioContext(1, Math.floor(RATE * profile.length), RATE);
   const noise = noiseBuffer(context, 0.5);
   const vary = () => 0.94 + Math.random() * 0.12;
   const out = context.createGain();
   out.gain.value = profile.level;
   out.connect(context.destination);
+  if (recording) {
+    const report = context.createBufferSource(), level = context.createGain();
+    report.buffer = recording;
+    report.playbackRate.value = .985 + Math.random() * .03;
+    level.gain.value = profile.level * gain;
+    report.connect(level).connect(context.destination);
+    report.start();
+    // Preserve the mechanical signature while clearing space for the attack.
+    out.gain.value *= .32;
+  }
   // The blast itself is saturated; the rumble and action sit outside it so they stay clean.
   const blast = saturator(context, profile.drive);
   blast.connect(out);
@@ -174,11 +187,23 @@ export function createRangeSound(map: RangeMapId): RangeSound {
 
   // Rendering needs no user gesture, so the shots are ready before the first trigger pull.
   const shots = new Map<WeaponId, AudioBuffer[]>();
+  const pending = new AbortController();
   if (typeof OfflineAudioContext !== "undefined") {
+    const decoder = new OfflineAudioContext(1, 1, RATE);
     for (const id of Object.keys(SHOTS) as WeaponId[]) {
-      void Promise.all(Array.from({ length: VARIATIONS }, () => renderShot(SHOTS[id])))
-        .then((buffers) => { if (!disposed) shots.set(id, buffers); })
-        .catch(() => { /* audio is optional */ });
+      const profile = SHOTS[id];
+      void renderShot(profile).then(buffer => {
+        if (!disposed && !shots.has(id)) shots.set(id, [buffer]);
+      }).catch(() => {});
+      void fetch("/audio/range/shots/" + id + ".mp3", { signal: pending.signal })
+        .then(response => response.arrayBuffer())
+        .then(data => decoder.decodeAudioData(data))
+        .then(async recording => {
+          if (disposed) return;
+          const buffers = await Promise.all(Array.from({ length: VARIATIONS }, () =>
+            renderShot(profile, recording, gains[id])));
+          if (!disposed) shots.set(id, buffers);
+        }).catch(() => { /* keep the procedural report */ });
     }
   }
 
@@ -239,9 +264,38 @@ export function createRangeSound(map: RangeMapId): RangeSound {
       if (output && context) output.gain.setTargetAtTime(0.9 * volume, context.currentTime, 0.04);
     },
     dispose() {
+      pending.abort();
       disposed = true;
       shots.clear();
       void context?.close();
     },
   };
+}
+
+// A low impact followed by a rising, doubled fifth and a long glassy tail.
+// Schedule on the range clock so the reveal follows the shot even on a slow frame.
+export function finishFanfare(sound: RangeSound) {
+  const ctx = sound.context();
+  const start = ctx.currentTime + 0.13;
+  const out = sound.bus(0.28);
+  function voice(offset: number, hz: number, level: number, duration: number, end = hz) {
+    const at = start + offset;
+    const source = ctx.createOscillator(), envelope = ctx.createGain();
+    source.frequency.setValueAtTime(hz, at);
+    source.frequency.exponentialRampToValueAtTime(end, at + duration * 0.35);
+    envelope.gain.setValueAtTime(0, at);
+    envelope.gain.linearRampToValueAtTime(level, at + 0.012);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+    source.connect(envelope).connect(out);
+    source.start(at);
+    source.stop(at + duration);
+  }
+  voice(0, 164, 0.32, 0.75, 55);
+  for (const [i, hz] of [293.66, 440, 587.33, 739.99, 880, 1174.66].entries()) {
+    const offset = i * 0.09;
+    voice(offset, hz, 0.13, 1.65);
+    voice(offset, hz * 2.003, 0.045, 0.75);
+  }
+  voice(0.45, 146.83, 0.18, 2.3);
+  voice(0.45, 440.8, 0.08, 2.1);
 }

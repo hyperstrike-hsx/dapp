@@ -5,6 +5,11 @@ import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IER
 import {ProtocolTypes as T} from "./ProtocolTypes.sol";
 import {IndexOracle} from "./IndexOracle.sol";
 
+interface IRangeFinishes {
+    function FAMILIES() external view returns (uint256);
+    function familyCount(address player) external view returns (uint256);
+}
+
 // Immutable launch policy. New policies/factories are versioned, never retroactive.
 contract ProtocolConfig {
     bytes32 public constant SETTLEMENT_POLICY = keccak256("HS-CRE-MEDIAN-5M-15M-60M-V1");
@@ -19,12 +24,33 @@ contract ProtocolConfig {
     uint64 public constant TRADE_CLOSE_LEAD = 900;
     IndexOracle public immutable oracle;
 
-    constructor(IERC20Metadata c, IndexOracle o, uint256 cap) {
+    IRangeFinishes public immutable finishes;
+
+    constructor(IERC20Metadata c, IndexOracle o, uint256 cap, address collection) {
+        IRangeFinishes source = IRangeFinishes(collection);
+        if (collection != address(0)) {
+            require(source.FAMILIES() == 18 && source.familyCount(address(0)) == 0, "finish collection");
+        }
+        finishes = source;
         require(address(c).code.length > 0 && c.decimals() <= 18 && cap > 0 && cap <= 1e30, "collateral/cap");
         collateral = c;
         collateralDecimals = c.decimals();
         oracle = o;
         pilotCap = cap;
+    }
+
+    function tradingFee(address trader) external view returns (uint256 bps, uint256 families, bool enabled) {
+        if (address(finishes) == address(0)) return (feeBps, 0, false);
+        families = finishes.familyCount(trader);
+        require(families <= 18, "finish count");
+        if (families == 18) bps = 10;
+        else if (families >= 14) bps = 12;
+        else if (families >= 10) bps = 14;
+        else if (families >= 6) bps = 16;
+        else if (families >= 3) bps = 18;
+        else if (families >= 1) bps = 19;
+        else bps = feeBps;
+        enabled = true;
     }
 
     function expiry(T.Expiry slot, uint256 now_) public pure returns (uint64) {

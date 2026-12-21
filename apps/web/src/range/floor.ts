@@ -50,6 +50,7 @@ export function createFloorReflection(renderer: THREE.WebGLRenderer, enabled: bo
   };
   // Reuse the previous projection and its matching texture together while the
   // eye is still. The wet shader, disturbances and specular lights stay live.
+  const hiddenNow: THREE.Object3D[] = [];
   let last = -Infinity;
   const previousEye = new THREE.Vector3(), previousRotation = new THREE.Quaternion();
   const up = new THREE.Vector3(), forward = new THREE.Vector3(), lookAt = new THREE.Vector3();
@@ -58,8 +59,7 @@ export function createFloorReflection(renderer: THREE.WebGLRenderer, enabled: bo
   return {
     uniforms,
     bake(scene,high){
-      shade?.dispose();
-      shade=bakeFloorShade(renderer,scene,high);
+      shade=bakeFloorShade(renderer,scene,high,shade);
       uniforms.shade.value=shade.texture;
     },
     setSize(width, height) {
@@ -91,8 +91,10 @@ export function createFloorReflection(renderer: THREE.WebGLRenderer, enabled: bo
       mirror.updateMatrixWorld(true);
       uniforms.reflectionMatrix.value.copy(bias).multiply(mirror.projectionMatrix).multiply(mirror.matrixWorldInverse);
 
-      const visibility = hidden.map((object) => object.visible);
-      hidden.forEach((object) => { object.visible = false; });
+      for (const object of hidden) if (object.visible) {
+        hiddenNow.push(object);
+        object.visible = false;
+      }
       const previous = renderer.getRenderTarget();
       try {
         renderer.setRenderTarget(target);
@@ -100,7 +102,8 @@ export function createFloorReflection(renderer: THREE.WebGLRenderer, enabled: bo
         renderer.render(scene, mirror);
       } finally {
         renderer.setRenderTarget(previous);
-        hidden.forEach((object, index) => { object.visible = visibility[index]; });
+        for (const object of hiddenNow) object.visible = true;
+        hiddenNow.length = 0;
       }
     },
     dispose() { target.dispose(); shade?.dispose(); },
@@ -210,8 +213,10 @@ export function applyWetFloor(material: THREE.MeshStandardMaterial, reflection: 
           roughnessFactor = mix(roughnessFactor * mix(1.0, 0.62, damp), 0.035, floorWet);
           normal = normalize(mix(normal, nonPerturbedNormal, max(floorWet * 0.985, damp * 0.35)));
           #ifdef RIPPLE_COUNT
+          float footprint=max(length(dFdx(slab)),length(dFdy(slab)));
           if (floorWet > .01) {
             vec2 slope = .018*vec2(sin(slab.y*38.+basinTime*2.+chips*4.),cos(slab.x*26.-basinTime*1.4+chips*6.));
+            slope*=1.-smoothstep(.031,.12,footprint);
             float crest = 0.;
             for(int i=0;i<RIPPLE_COUNT;i++) {
               float age = impacts[i].z;
@@ -219,11 +224,14 @@ export function applyWetFloor(material: THREE.MeshStandardMaterial, reflection: 
               vec2 d = slab - impacts[i].xy;
               float r = length(d);
               float u = r - age * (1.42-.42*age);
-              float wave = cos(u*86.) * exp(-u*u*110.) * (1.-smoothstep(.0,.9,age));
+              float v=r-age*.74;
+              float wave=cos(u*56.)*exp(-u*u*94.)*(1.-smoothstep(.024,.081,footprint));
+              wave+=.54*sin(v*92.)*exp(-v*v*180.-age*2.)*(1.-smoothstep(.014,.054,footprint));
+              wave*=1.-smoothstep(.0,.9,age);
               slope += wave*d/max(.001,r)*impacts[i].w;
               crest += max(0.,wave)*impacts[i].w;
             }
-            totalEmissiveRadiance += vec3(.24,.31,.34)*floorWet*crest;
+            totalEmissiveRadiance += vec3(.095,.145,.165)*floorWet*crest;
             normal = normalize(normal + mat3(viewMatrix)*vec3(slope.x,0.,slope.y) * floorWet * .24);
           }
           #endif
@@ -241,10 +249,10 @@ export function applyWetFloor(material: THREE.MeshStandardMaterial, reflection: 
           outgoingLight*=1.-min(.74,occlusion)*mix(.83,1.,floorWet);
           if(reflectionStrength>0.){
             vec3 toEye = normalize(cameraPosition - vFloorWorld);
-            float facing = clamp(toEye.y, 0.0, 1.0);
+            float facing = clamp(mix(toEye.y,dot(normal,mat3(viewMatrix)*toEye),floorWet), 0.0, 1.0);
             float fresnel = 0.04 + 0.96 * pow(1.0 - facing, 5.0);
             vec4 projected = reflectionMatrix * vec4(vFloorWorld, 1.0);
-            vec2 ripple = (normal.xy - nonPerturbedNormal.xy) * mix(0.09, 0.012, floorWet);
+            vec2 ripple = (normal.xy - nonPerturbedNormal.xy) * mix(0.09, 0.085, floorWet);
             #ifdef RIPPLE_COUNT
             // Keep the sun glint within bloom range even at grazing incidence.
             outgoingLight /= 1. + max(0.,max(outgoingLight.r,outgoingLight.b)-1.2)*.31;

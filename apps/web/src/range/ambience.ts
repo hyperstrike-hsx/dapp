@@ -696,6 +696,16 @@ const VOICES: Record<CueName, Voice> = {
     const hz = rand(820, 980), far = faraway(k, 2200, 0.21, 0.2);
     for (let i = 0; i < 2 + Math.floor(Math.random() * 2); i += 1) tone(k, { t: t + i * 0.27, d: 0.16, type: "triangle", f: hz, g: [[0, 0], [0.012, 1], [0.13, 1], [0.15, 0]], to: far });
   } },
+  // Pressure front, sheet metal tearing open, then a bed of burning fuel.
+  fuelBlast: { len: 7, db: -6, reach: 17, gap: .12, takes: 1, build(k,t) {
+    thud(k,t,153,34,.72,1.3);
+    puff(k,t,"white","highpass",1680,.7,.095,.58);
+    noise(k,{src:"brown",t,d:1.52,type:"lowpass",f:[[0,2400],[.26,540],[1.5,120]],g:[[0,0],[.012,1.5],[.25,.84],[1.5,0]]});
+    ring(k,t+.04,285,[[1,.19,.7],[2.12,.13,.43],[4.36,.1,.36]]);
+    const fire=noise(k,{src:"pink",t:t+.15,d:6.8,type:"lowpass",f:570,g:[[0,0],[.48,.24],[4,.17],[6.79,0]]});
+    wobble(k,fire.volume.gain,t+.18,6,6,.05);
+    noise(k,{src:"crackle",t:t+.12,d:6.85,f:2450,q:1.4,g:[[0,0],[.2,.27],[4,.17],[6.83,0]]});
+  } },
   sparkZap: { len: 0.6, db: -11, gap: 0.1, build(k, t) {
     const d = rand(0.15, 0.4);
     const arc = noise(k, { t, d, type: "highpass", f: 2500, g: [[0, 0], [0.003, 0.5], [d * 0.5, 0.3], [d, 0]] });
@@ -1133,6 +1143,7 @@ export function createSoundBank(): SoundBank {
         jobs.push(bank.voice(event.cue));
         if (event.then) jobs.push(bank.voice(event.then.cue));
       }
+      for (const name of ["fuelBlast", "sparkZap", "splash", "potClink", "bellToll"] as const) jobs.push(bank.voice(name));
       for (const name of spec.own ?? []) jobs.push(bank.voice(name));
       return Promise.all(jobs).then(() => undefined);
     },

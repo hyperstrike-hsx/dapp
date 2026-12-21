@@ -1,3 +1,4 @@
+import { destruction } from "../fracture";
 import { afterEach, expect, it, vi } from "vitest";
 import * as T from "three";
 import { RANGE_MAPS } from "../mapList";
@@ -16,6 +17,7 @@ it.each(RANGE_MAPS)("operates the $id props without touching market or weapon st
   const previous = vi.fn(),
     cleanup = vi.fn();
   const range = {
+    furnace: new T.Group(),
     shootable: [],
     mirrorHidden: [],
     sun: new T.DirectionalLight(),
@@ -44,6 +46,24 @@ it.each(RANGE_MAPS)("operates the $id props without touching market or weapon st
   action.use();
   expect(action.label()).not.toBe(start);
   const skeleton = stand.children[0];
+  // Measure the actual shade and motor vertices in cabinet space, so
+  // rotating the whole workbench cannot inflate these bounds.
+  stand.updateMatrixWorld(true);
+  const inverse = stand.matrixWorld.clone().invert();
+  function bounds(group: T.Object3D) {
+    const box = new T.Box3(),
+      v = new T.Vector3();
+    group.traverse((mesh) => {
+      if (!(mesh instanceof T.Mesh)) return;
+      const transform = inverse.clone().multiply(mesh.matrixWorld);
+      const vertices = mesh.geometry.attributes.position;
+      for (let i = 0; i < vertices.count; i++)
+        box.expandByPoint(v.fromBufferAttribute(vertices, i).applyMatrix4(transform));
+    });
+    return box;
+  }
+  const shade = bounds(scene.getObjectByName("Reflector")!);
+  expect(bounds(skeleton).min.x - shade.max.x).toBeGreaterThan(0.025);
   const pivots: T.Object3D[] = [];
   skeleton.traverse((obj) => {
     if (obj instanceof T.Group) pivots.push(obj);
@@ -86,6 +106,36 @@ it.each(RANGE_MAPS)("operates the $id props without touching market or weapon st
     const mesh = item as T.Mesh;
     expect(mesh.geometry.attributes.position.array.every(Number.isFinite)).toBe(true);
   }
+  // A machine failure must be local and permanent, even after cycling
+  // controls. Its frame, the task light and workbench should all survive.
+  const damage = destruction(scene, range, true, cue);
+  function shoot(group: T.Object3D) {
+    let target: T.Mesh | undefined;
+    group.traverse((object) => {
+      if (!target && object instanceof T.Mesh && range.shootable.includes(object)) target = object;
+    });
+    if (!target) throw Error(group.name);
+    const hit = { object: target, point: new T.Vector3(), distance: 2 };
+    for (let i = 0; i < 8; i++) damage.strike(hit, 40, vi.fn());
+    expect((target as T.Mesh).visible).toBe(true);
+  }
+  action.use();
+  shoot(skeleton);
+  expect(skeleton.userData.failed).toBe(true);
+  expect(stand.userData.broken).toBeFalsy();
+  expect(point(stand, 0.21, 1.12)).toBeNull();
+  expect(point(stand, -0.48, 1.68)).toBe(lamp);
+  expect(cue.mock.calls.filter(([name]) => name === "sparkZap")).toHaveLength(1);
+  shoot(scene.getObjectByName("Task light")!);
+  expect(point(stand, -0.48, 1.68)).toBeNull();
+  expect(cue.mock.calls.filter(([name]) => name === "sparkZap")).toHaveLength(2);
+  if (!plant) {
+    shoot(side);
+    expect(point(side, 0, 0.49)).toBeNull();
+    expect(cue.mock.calls.some(([name]) => name === "fuelBlast")).toBe(false);
+  }
+  expect(damage.changed()).toBe(false);
+  damage.dispose();
   range.dispose();
   expect(cleanup).toHaveBeenCalledOnce();
 });

@@ -1,3 +1,6 @@
+import { getCollection, subscribeFinishes } from "./range/families";
+import { FinishReveal, type FinishReward } from "./FinishReveal";
+import { useFinishWallet } from "./finishWallet";
 import { prepareModels } from "./range/prepare";
 import {
   Component,
@@ -8,6 +11,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import {
@@ -18,7 +22,7 @@ import {
   rangeMarkets,
   shortLabel,
 } from "./markets";
-import { quoteBuy, quoteSell } from "@hyperstrike/sdk";
+import { finishFee, quoteBuy, quoteSell } from "@hyperstrike/sdk";
 import type {
   IndexMarket,
   PortfolioDisplayEntry,
@@ -172,6 +176,7 @@ export default function App() {
   const [managedSide, setManagedSide] = useState<VoteSide | undefined>();
   const [ticketSide, setTicketSide] = useState<VoteSide | undefined>();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [reward, setReward] = useState<FinishReward | null>(null);
   const [rangePanel, setRangePanel] = useState<"foundry" | "chart" | null>(
     null,
   );
@@ -198,6 +203,9 @@ export default function App() {
     [ledger, setLedger] = useState<Ledger>(loadLedger),
     [notice, setNotice] = useState(""),
     [wallet, setWallet] = useState("");
+  const paperFamilies = useSyncExternalStore(subscribeFinishes, getCollection).owned.length;
+  const paperFee = finishFee(paperFamilies);
+  const finishWallet = useFinishWallet(wallet, setWallet, setNotice);
   const [indexDetail, setIndexDetail] = useState<string | null>(null),
     [oracle, setOracle] = useState<{ status: string } | null>(null),
     [canonical, setCanonical] = useState<Canonical>({});
@@ -332,7 +340,7 @@ export default function App() {
   }, []);
   // Leaving the range ends play, whichever way it was left.
   useEffect(() => {
-    if (!range) setLocked(false);
+    if (!range) { setLocked(false); setReward(null); }
   }, [range]);
   const select = useCallback((market: IndexMarket) => {
     freePointer();
@@ -488,8 +496,11 @@ export default function App() {
   const connect = async () => {
     try {
       setWallet(await (await signer()).getAddress());
+      finishWallet.refresh();
+      return true;
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "Connection failed");
+      return false;
     }
   };
   const transact = (
@@ -512,7 +523,7 @@ export default function App() {
     if (action === "BUY") {
       if (amount > BigInt(ledger.balance))
         throw new Error("Insufficient paper balance");
-      const q = quoteBuy(BigInt(tape.yes), BigInt(tape.no), side, amount);
+      const q = quoteBuy(BigInt(tape.yes), BigInt(tape.no), side, amount, paperFee.bps);
       const updated: Position = {
         id,
         marketId: market.id,
@@ -536,7 +547,7 @@ export default function App() {
     } else {
       if (!position || amount > BigInt(position.tokens))
         throw new Error("Insufficient outcome tokens");
-      const q = quoteSell(BigInt(tape.yes), BigInt(tape.no), side, amount);
+      const q = quoteSell(BigInt(tape.yes), BigInt(tape.no), side, amount, paperFee.bps);
       const remaining = BigInt(position.tokens) - amount;
       next = {
         ...ledger,
@@ -674,6 +685,7 @@ export default function App() {
               map={rangeMap}
               markets={worldMarkets}
               onSelect={select}
+              onReward={setReward}
               onProximity={setNearby}
               onRoomAction={setRoomAction}
               entered={entered}
@@ -726,8 +738,20 @@ export default function App() {
           <div className="range-tag">
             RANGE {rangeMapInfo.code} <span>{rangeMapInfo.name} · INDEX MARKET SANDBOX</span>
           </div>
-          {ready && !locked && !selected && !rangePanel && !resuming ? (
+          {reward && (
+            <FinishReveal
+              key={reward.at}
+              event={reward}
+              account={finishWallet}
+              connect={connect}
+              resume={() => { setReward(null); backToPlay(); }}
+              brief={() => setReward(null)}
+            />
+          )}
+          {ready && !reward && !locked && !selected && !rangePanel && !resuming ? (
             <RangeLobby
+              account={finishWallet}
+              connect={connect}
               current={rangeMap}
               entered={entered}
               touch={touch}
@@ -1212,6 +1236,7 @@ export default function App() {
               )}
               {portfolioTab === "Paper" && (
                 <PaperPortfolio
+                  feeBps={paperFee.bps}
                   {...ledger}
                   onSelect={(m, side) => {
                     setManagedSide(side);
@@ -1258,7 +1283,7 @@ export default function App() {
                   [
                     "03",
                     "Let the market work",
-                    "Earn your share of the 20 bps trading fee. Claim accrued fees independently of trading pauses.",
+                    "Earn 30% of trading fees after skin discounts. Claim accrued fees independently of trading pauses.",
                   ],
                 ].map(([n, t, p]) => (
                   <section key={n}>
@@ -1357,6 +1382,7 @@ export default function App() {
       {selected && (
         <TradeTicket
           key={selected.id}
+          familyCount={paperFamilies}
           market={selected}
           index={indicative[selected.definition.indexId]}
           initialSide={managedSide ?? ticketSide}

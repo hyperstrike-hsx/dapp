@@ -50,6 +50,8 @@ describe("preflight", () => {
   const collateral = address("cc");
   const code = "0x6001";
   const tokens = new Interface([
+    "function FAMILIES() view returns(uint256)",
+    "function familyCount(address) view returns(uint256)",
     "function decimals() view returns(uint8)",
     "function totalSupply() view returns(uint256)",
     "function token0() view returns(address)",
@@ -62,6 +64,8 @@ describe("preflight", () => {
     call: async ({ to, data }) => {
       const fn = tokens.getFunction(data.slice(0, 10));
       const result = {
+        FAMILIES: [18n],
+        familyCount: [0n],
         decimals: [to.toLowerCase() === collateral ? 6 : 18],
         totalSupply: [1000n],
         token0: [WHYPE],
@@ -124,6 +128,8 @@ describe("preflight", () => {
       HS_REVIEW_REPORT: join(dir, "review.json"),
       HS_GENESIS_CONFIG: join(dir, "genesis.json"),
       HS_CONFIG_TIMELOCK: "",
+      RANGE_FINISH_ADDRESS: "",
+      VITE_RANGE_FINISH_ADDRESS: "",
     }))
       vi.stubEnv(name, value);
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -147,6 +153,23 @@ describe("preflight", () => {
     await genesisBuiltAt(INDEX_BASE_AT + 420);
     const result = await preflight({ provider });
     expect(result.genesis.generatedAt).toBe(INDEX_BASE_AT + 420);
+  });
+
+  it("pins the fee collection to the reviewed deployment and web build", async () => {
+    vi.setSystemTime((INDEX_BASE_AT + 3600) * 1000);
+    await genesisBuiltAt(INDEX_BASE_AT + 420);
+    vi.stubEnv("RANGE_FINISH_ADDRESS", address("f1"));
+    await expect(preflight({ provider })).rejects.toThrow(/collection review mismatch/);
+    const path = join(dir, "review.json");
+    const review = JSON.parse(await readFile(path, "utf8"));
+    review.finishes = { address: address("f1"), codeHash: keccak256(code) };
+    await writeFile(path, JSON.stringify(review));
+    await expect(preflight({ provider })).resolves.toBeDefined();
+    vi.stubEnv("VITE_RANGE_FINISH_ADDRESS", address("f2"));
+    await expect(preflight({ provider })).rejects.toThrow(/Web finish collection/);
+    vi.stubEnv("VITE_RANGE_FINISH_ADDRESS", "");
+    vi.stubEnv("RANGE_FINISH_ADDRESS", "");
+    await expect(preflight({ provider })).rejects.toThrow(/collection review mismatch/);
   });
 
   it("still lets a rehearsal run on preview baskets", async () => {

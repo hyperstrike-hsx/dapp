@@ -212,6 +212,8 @@ function lacquer() {
         if(surface>2.5)colour=.13+sun*.47+sheen*1.6;
         if(surface>3.5)colour=vec3(9.,8.5,7.);
         if(surface>4.5)colour=vec3(5.,.054,.016);
+        // Zero paint marks a wreck, including soot over the lamp lenses.
+        if (dot(paint,paint)<.000001) colour=.009+sheen*.11;
         gl_FragColor=vec4(colour,1.);
         #include <fog_fragment>
         #include <tonemapping_fragment>
@@ -231,6 +233,9 @@ export function expressway(kit: Kit, y: number, pick: () => number, cue?: Cue) {
       draw = pick();
     return {
       x: lanes[lane],
+      distance: 0,
+      wreck: false,
+      moving: true,
       way: lane < 2 ? 1 : -1,
       start: ((Math.floor(i / 4) + pick() * 0.62) * loop) / slots,
       // One speed per lane preserves headway, including at the wrap.
@@ -239,6 +244,25 @@ export function expressway(kit: Kit, y: number, pick: () => number, cue?: Cue) {
       tint: colours[Math.floor(pick() * colours.length)],
       scale: 0.96 + pick() * 0.08,
     };
+  });
+  // The models draw in separate batches, but share a lane simulation. Work
+  // backwards from the first wreck in unwrapped coordinates so the queue
+  // cannot drive through it, even when it crosses the loop seam.
+  const streams = lanes.map((x) => fleet.filter((car) => car.x === x));
+  kit.updates.push((now) => {
+    for (const lane of streams) {
+      const stop = lane.findIndex((car) => car.wreck);
+      for (let j = 0; j < lane.length; j++) {
+        const i = (stop - j + lane.length) % lane.length;
+        const car = lane[i];
+        if (car.wreck) continue;
+        const next = car.start + now * 0.001 * car.speed;
+        const ahead = lane[(i + 1) % lane.length];
+        const limit = ahead.distance - 7.4 + (i === lane.length - 1 ? loop : 0);
+        car.distance = stop < 0 ? next : Math.min(next, limit);
+        car.moving = car.distance === next;
+      }
+    }
   });
   const enamel = track(lacquer());
   const roadLight = track(
@@ -268,7 +292,16 @@ export function expressway(kit: Kit, y: number, pick: () => number, cue?: Cue) {
     if (!row.length) continue;
     const cars = track(new T.InstancedMesh(track(vehicle(model)), enamel, row.length));
     const lights = track(new T.InstancedMesh(pools, roadLight, row.length));
-    lights.instanceMatrix = cars.instanceMatrix;
+    const dark = new T.Matrix4().makeScale(0, 0, 0);
+    cars.userData.hazard = "vehicle";
+    cars.userData.disabled = (slot: number) => row[slot].wreck;
+    cars.userData.disable = (slot: number) => {
+      row[slot].wreck = true;
+      row[slot].moving = false;
+      cars.setColorAt(slot, new T.Color(0));
+      cars.instanceColor!.needsUpdate = true;
+    };
+    kit.shootable?.push(cars);
     cars.name = "Nightline / " + model;
     row.forEach((car, i) => cars.setColorAt(i, new T.Color(car.tint)));
     for (const m of [cars, lights]) {
@@ -279,11 +312,12 @@ export function expressway(kit: Kit, y: number, pick: () => number, cue?: Cue) {
     }
     kit.updates.push((now) => {
       row.forEach((car, i) => {
-        const along = ((car.start + now * 0.001 * car.speed) % loop) - loop / 2;
+        const along = (car.distance % loop) - loop / 2;
         const k = car.scale;
         transform.makeScale(car.way * k, k, car.way * k).setPosition(car.x, y, along * car.way);
         cars.setMatrixAt(i, transform);
-        if (model === "van" && now > nextPass && Math.abs(along + car.speed * 3 + 8 * car.way) < 2) {
+        lights.setMatrixAt(i, car.wreck ? dark : transform);
+        if (car.moving && model === "van" && now > nextPass && Math.abs(along + car.speed * 3 + 8 * car.way) < 2) {
           nextPass = now + 6800;
           cue?.("carPass", new T.Vector3(car.x, y + 1, -8), {
             gain: 0.53,
@@ -292,7 +326,7 @@ export function expressway(kit: Kit, y: number, pick: () => number, cue?: Cue) {
           });
         }
       });
-      cars.instanceMatrix.needsUpdate = true;
+      cars.instanceMatrix.needsUpdate = lights.instanceMatrix.needsUpdate = true;
     });
   }
 }

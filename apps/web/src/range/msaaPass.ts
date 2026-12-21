@@ -19,7 +19,11 @@ export class MultisampledRenderPass extends RenderPass {
 
   constructor(scene: THREE.Scene, camera: THREE.Camera, samples: number) {
     super(scene, camera);
-    this.target = samples > 0 ? new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples }) : null;
+    // Only colour crosses this pass boundary. GTAO and shafts use the
+    // separate normal pass depth. Let tile GPUs discard the 4x depth data.
+    this.target = samples > 0 ? new THREE.WebGLRenderTarget(1, 1, {
+      type: THREE.HalfFloatType, samples, resolveDepthBuffer: false, storeMultisampledDepthBuffer: false,
+    }) : null;
     this.quad = this.target
       ? new FullScreenQuad(new THREE.ShaderMaterial({
         uniforms: THREE.UniformsUtils.clone(CopyShader.uniforms),

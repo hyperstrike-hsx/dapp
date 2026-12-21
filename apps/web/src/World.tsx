@@ -1,3 +1,9 @@
+import { lanes } from "../../../packages/range-drill/index";
+import { shotQuery } from "./range/shotQuery";
+import { FinishSwap, type FinishEvent, type FinishReward } from "./FinishReveal";
+import { finishFanfare } from "./range/sound";
+import { earnFinish, getCollection, cycleFinish, families, issue } from "./range/families";
+import { loadFinishArt } from "./range/weapon";
 import { surfaceQueue } from "./range/surfaceQueue";
 import { destruction } from "./range/fracture";
 import { warmPasses } from "./range/warmPasses";
@@ -26,9 +32,11 @@ import { displayMaterial, projectUv } from "./range/environment";
 import { directions } from "./range/maps/venue";
 import { workshop, type RoomAction } from "./range/maps/workshop";
 import { buildMap } from "./range/maps";
+import { batchVisibility } from "./range/batchVisibility";
 import { leanShadowMaps, releasePictures } from "./range/memory";
 import { createRangeSound } from "./range/sound";
 import { createAmbience } from "./range/ambience";
+import { rangeFov } from "./range/fov";
 import { onRangeVolume, rangeVolume, toggleRangeMute } from "./range/volume";
 import { createSkyBackdrop, type SkyBackdrop } from "./range/skyBackdrop";
 import { MultisampledRenderPass } from "./range/msaaPass";
@@ -54,6 +62,7 @@ type Props = {
   map?: RangeMapId;
   markets: IndexMarket[];
   onSelect: (market: IndexMarket) => void;
+  onReward: (event: FinishReward) => void;
   onRoomAction?: (label: string | null) => void;
   onProximity: (market: IndexMarket | null) => void;
   entered: boolean;
@@ -390,7 +399,7 @@ function smooth01(value: number) {
   return clamped * clamped * (3 - 2 * clamped);
 }
 
-export function World({ quality="HIGH", map="foundry", markets, onSelect, onProximity, onRoomAction, entered, onEntered, onLockChange, onAmmoChange, onVote, votes, portfolio, onFurnace, onFurnaceProximity, onChart, onChartProximity, onReady, onProgress, control, onContextLost, onStartError }: Props) {
+export function World({ quality="HIGH", map="foundry", markets, onSelect, onProximity, onRoomAction, onReward, entered, onEntered, onLockChange, onAmmoChange, onVote, votes, portfolio, onFurnace, onFurnaceProximity, onChart, onChartProximity, onReady, onProgress, control, onContextLost, onStartError }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const scopeRef = useRef<HTMLDivElement>(null);
   const enteredRef = useRef(entered);
@@ -438,6 +447,8 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
   const [weaponHud, setWeaponHud] = useState<WeaponHud | null>(null);
   const [hordeHud, setHordeHud] = useState<HordeHud | null>(null);
   /** The last YES / NO target struck: which market and side, and how many in a row. */
+  const [finishEvent, setFinishEvent] = useState<FinishEvent | null>(null);
+  const marker = useRef<HTMLDivElement>(null);
   const [score, setScore] = useState<string|null>(null);
   const [strike, setStrike] = useState<{ id: number; market: number; side: VoteSide; streak: number } | null>(null);
 
@@ -513,8 +524,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     const scene = new THREE.Scene();
 
     const art = map === "foundry" ? null : directions[map];
-    const BASE_FOV = 76;
-    const camera = new THREE.PerspectiveCamera(BASE_FOV, mount.clientWidth / mount.clientHeight, 0.16, 110);
+    const camera = new THREE.PerspectiveCamera(rangeFov(), mount.clientWidth / mount.clientHeight, 0.16, 110);
     camera.position.set(0, 1.62, 7.2);
     camera.rotation.order = "YXZ";
     const viewModelScene = new THREE.Scene();
@@ -567,7 +577,46 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     const surfaces = surfaceQueue(loadingManager);
     const range = surfaces.build(() => buildMap(map, mapOptions));
     setScore(null);
-    const drill = practice(scene,map,ambience.cue,setScore);
+    setFinishEvent(null);
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let reveal: FinishEvent | null = null;
+    let inspectAfter = -1;
+    const sweep = new THREE.Color();
+    const announce = (event: FinishEvent) => {
+      const { at, id } = event;
+      reveal = event;
+      sweep.setHex((id ? families[id] : issue)[2]);
+      if (event.kind !== "swap") {
+        releaseTrigger(trigger);
+        resetTrigger(trigger);
+        finishFanfare(sound);
+        inspectAfter = reducedMotion ? -1 : at + 340;
+        // The reward belongs to the shell so the mouse can be released without
+        // tearing it down along with the active-play HUD.
+        onReward(event);
+        release();
+      } else {
+        setFinishEvent(event);
+        inspectAfter = -1;
+        ambience.cue("relayClack", null, { gain: 0.44 });
+      }
+    };
+    const clearReveal = () => {
+      if (!reveal) return;
+      weaponRim.position.x = 2.79;
+      weaponRim.color.copy(rimColor);
+      weaponRim.intensity = 2.25;
+      inspectAfter = -1;
+      reveal = null;
+      setFinishEvent(null);
+    };
+    const changeFinish = (direction: 1 | -1) => announce({ id: cycleFinish(direction), at: performance.now(), kind: "swap" });
+    const drill = practice(scene, map, ambience.cue, setScore, (id) => {
+      const known = getCollection().owned.includes(id);
+      const result = earnFinish(id);
+      announce({ id, at: performance.now(), kind: known ? "repeat" : "unlock" });
+      return result;
+    }, camera);
     const props = surfaces.build(() => workshop(map, range, mapOptions, sound, drill));
     let roomAction: RoomAction | null = null;
     const setRoomPrompt = (label: string | null) => {
@@ -583,6 +632,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     renderer.toneMappingExposure = look.exposure;
     camera.far = look.far;
     camera.updateProjectionMatrix();
+    const batches = batchVisibility(scene);
     const ballistics = createBallistics(scene, ambience.cue);
     range.mirrorHidden.push(...ballistics.transient);
     const strikeFx = createStrikeFx(scene);
@@ -1143,6 +1193,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     const weaponSun = new THREE.DirectionalLight(0xfff0d8, 0);
     weaponSun.target.position.copy(weaponKey.target.position);
     const weaponRim = new THREE.DirectionalLight(art?.rim ?? 0xffc89a, 2.25);
+    const rimColor = weaponRim.color.clone();
     weaponRim.position.set(2.79, 1.06, -3.72);
     weaponRim.target.position.copy(weaponKey.target.position);
     viewModelScene.add(weaponKey, weaponKey.target, weaponSun, weaponSun.target, weaponRim, weaponRim.target);
@@ -1194,6 +1245,8 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
 
     const keys = new Set<string>();
     const raycaster = new THREE.Raycaster();
+    const reticle = new THREE.Vector2();
+    const focusHits: THREE.Intersection[] = [];
     const tracerRaycaster = new THREE.Raycaster();
     raycaster.far = 60;
     let yaw = 0;
@@ -1211,6 +1264,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     let switchingTo = -1;
     let switchStartedAt = 0;
     const SWITCH_DOWN = 190, SWITCH_UP = 300;
+    const finishArt = loadFinishArt(weaponBody, anisotropy, map);
     const magazines = arsenal.rigs.map((rig) => rig.spec.magazine);
     const modes: FireMode[] = arsenal.rigs.map((rig) => rig.spec.modes[0]);
     const trigger = createTrigger();
@@ -1233,20 +1287,18 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     let eye = EYE, lift = 0, rise = 0, airborne = false, landedAt = -1e6, gait = 0;
     // Looking a weapon over (F): how far it is turned, eased so whatever interrupts it lets go gently.
     const INSPECT_MS = 3400;
-    let inspectStartedAt = -1;
+    let inspectStartedAt = -1, inspecting = false;
     const inspect = { turn: 0, roll: 0, tip: 0, up: 0 };
     // Weapons can be dropped (G) and picked up again; the last one carried is never let go.
     type Dropped = {
-      index: number; model: THREE.Group; from: THREE.Vector3; velocity: THREE.Vector3; at: number;
-      /** How long the flight lasts, and the heading and pitch it starts and ends with. */
-      lands: number; turn: [number, number]; tip: number;
+      index: number; model: THREE.Group;
+      motion: ReturnType<typeof damage.toss>;
       resting: boolean;
       /** Walking over it picks it up, but only once the player has stepped away from where they let it go. */
       armed: boolean;
     };
     const owned = arsenal.rigs.map(() => true);
     const dropped: Dropped[] = [];
-    const FLOOR = 0.035, DROP_GRAVITY = 12;
     let frozenReload: number | null = null;
 
     const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
@@ -1441,14 +1493,11 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       const from = camera.localToWorld(new THREE.Vector3(0.26, -0.3, -0.75));
       // Thrown the way the player faces, whatever they are looking at: it always lands a few steps ahead.
       const velocity = new THREE.Vector3(-Math.sin(yaw) * 4.2, 1.9 + pitch * 1.4, -Math.cos(yaw) * 4.2);
-      const fall = Math.max(0, from.y - FLOOR);
-      const item: Dropped = {
-        index, model, from, velocity, at: now, turn: [yaw, yaw + 1.5 + Math.random() * 1.6], tip: pitch, resting: false, armed: false,
-        lands: ((velocity.y + Math.sqrt(velocity.y * velocity.y + 2 * DROP_GRAVITY * fall)) / DROP_GRAVITY) * 1000,
-      };
       model.position.copy(from);
-      model.rotation.order = "YXZ";
-      model.rotation.set(pitch, yaw, 0);
+      model.rotation.set(pitch, yaw, 0, "YXZ");
+      const motion = damage.toss(model, velocity, (x,z) =>
+        Math.abs(x) > 8.6 || z < -24.4-BODY || z > 8 || !!solids?.blocked(x,z));
+      const item: Dropped = { index, model, motion, resting: false, armed: false };
       dropped.push(item);
       // Its shaders are built for the room's lights before it is shown, so letting go does not stall a frame.
       void warm(model).then(() => { if (!disposed && dropped.includes(item)) scene.add(model); });
@@ -1461,6 +1510,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       switchStartedAt = now - SWITCH_DOWN;
     };
     const pickUp = (item: Dropped) => {
+      item.motion.remove();
       dropped.splice(dropped.indexOf(item), 1);
       scene.remove(item.model);
       owned[item.index] = true;
@@ -1527,7 +1577,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     /** Brings the scene, the sound and the app shell in line with whether the player is playing. */
     const syncPlay = () => {
       const on = wanted();
-      if (!on) { releaseTrigger(trigger); resetTrigger(trigger); stick.x = stick.y = 0; touchAim = false; aimHeld = false; keys.clear(); }
+      if (!on) { if (reveal?.kind === "swap") clearReveal(); releaseTrigger(trigger); resetTrigger(trigger); stick.x = stick.y = 0; touchAim = false; aimHeld = false; keys.clear(); }
       // Taking the pointer follows a click or a tap, which is what lets a browser start audio.
       if (on && live) ambience.start();
       ambience.setActive(on && live);
@@ -1550,7 +1600,33 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       lookKickY = THREE.MathUtils.clamp(lookKickY + event.movementY * 0.00026, -0.028, 0.028);
       pitch = THREE.MathUtils.clamp(pitch, -1.28, 1.28);
     };
+    const traceRoom = shotQuery(shootableObjects);
+    const projected = new THREE.Vector3();
+    // A sight cue follows the top of the next silhouette. At narrow FOVs
+    // it becomes an edge arrow, including when aiming away from the rack.
+    const updateMarker = () => {
+      const node = marker.current;
+      if (!node) return;
+      if (!drill.sightPoint(projected)) {
+        if (!node.hidden) node.hidden = true;
+        return;
+      }
+      projected.applyMatrix4(camera.matrixWorldInverse);
+      const depth = -projected.z;
+      const x = depth < 0.01 ? (projected.x >= 0 ? 2 : -2) : projected.x * camera.projectionMatrix.elements[0] / depth;
+      const y = depth < 0.01 ? 0 : projected.y * camera.projectionMatrix.elements[5] / depth;
+      const edge = Math.abs(x) > 0.93 || Math.abs(y) > 0.88;
+      const angle = edge ? Math.atan2(-y, x * camera.aspect) - Math.PI / 2 : 0;
+      const rise = edge ? 0 : 0.8 * camera.projectionMatrix.elements[5] / depth;
+      const left = 50 + 50 * THREE.MathUtils.clamp(x, -0.93, 0.93);
+      const top = 50 - 50 * THREE.MathUtils.clamp(y + rise, -0.88, 0.88);
+      node.hidden = false;
+      node.style.left = left + "%";
+      node.style.top = top + "%";
+      node.style.transform = "rotate(" + angle + "rad)";
+    };
     const fireShot = (now: number) => {
+      clearReveal();
       const rig = arsenal.rigs[current], spec = rig.spec;
       inspectStartedAt = -1;
       magazines[current] -= 1;
@@ -1565,8 +1641,10 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       ambience.bang();
       range.startle?.(camera.position, 1);
       alarm = true;
-      raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
-      const hits = raycaster.intersectObjects([...voteMeshes, ...dialMeshes.filter((dial) => dial.visible), ...targetMeshes, ...interactiveMeshes, ...shootableObjects, ...(drill.disk.visible ? [drill.disk] : []), ...(horde.active ? horde.targets : [])], false);
+      raycaster.setFromCamera(reticle, camera);
+      const plate = drill.target();
+      const hits = raycaster.intersectObjects([...voteMeshes, ...dialMeshes.filter((dial) => dial.visible), ...targetMeshes, ...interactiveMeshes, ...(plate ? [plate] : []), ...(horde.active ? horde.targets : [])], false);
+      traceRoom(raycaster, hits);
       // Bullets stop in the first zombie; the bolt-action punches through a line of them.
       let hit: THREE.Intersection<THREE.Object3D> | undefined;
       let flesh: THREE.Vector3 | null = null;
@@ -1603,10 +1681,9 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
         setStrike({ id: strikeId, market: markets.indexOf(marketAt(marketIndex)), side, streak: strikeStreak });
       }
       // A map can own what was hit (a chicken, a hanging lamp): then it reacts and no hole is left in the air.
-      const clay = hit?.object === drill.disk && drill.hit();
-      if (clay && hit) damage.clay(hit.point);
-      const claimed = clay || hit !== undefined && range.shootable.includes(hit.object) &&
-        (range.struck?.(hit.object, hit.point, hit) === true || damage.strike(hit, spec.damage, ballistics.erase));
+      const scored = hit?.object === plate && drill.hit(raycaster.ray);
+      const claimed = scored || hit !== undefined && range.shootable.includes(hit.object) &&
+        damage.strike(hit, spec.damage, ballistics.erase, traceRoom);
       spawnShotEffects(now, endpoint, claimed ? undefined : hit, modes[current] !== "BOLT");
       // What the action does after the shot. A bolt is only worked if there is a round to chamber, and throws
       // its case out as it opens; a self-loader has already thrown its own.
@@ -1618,7 +1695,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     const onMouseDown = (event: MouseEvent) => {
       if (touch || !acting()) return;
       // The right button is the secondary: sights, or the optic.
-      if (event.button === 2) { aimHeld = true; inspectStartedAt = -1; return; }
+      if (event.button === 2) { clearReveal(); aimHeld = true; inspectStartedAt = -1; return; }
       if (event.button !== 0) return;
       wake();
       pressTrigger(trigger);
@@ -1650,6 +1727,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     const onKeyDown = (event: KeyboardEvent) => {
       // Letters are matched by what the key prints, so B and A work on AZERTY and other layouts.
       const typed = /^[a-z]$/i.test(event.key) ? `Key${event.key.toUpperCase()}` : event.code;
+      if (document.querySelector("dialog[open]")) return;
       if (enteredRef.current && !event.repeat && konami(typed)) toggleHorde();
       if (horde.phase === "over" && !event.repeat) {
         if (event.code === "Enter") horde.start(performance.now());
@@ -1666,6 +1744,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       if (event.code === "KeyR") startReload();
       if (event.code === "KeyV") cycleMode();
       if (typed === "KeyL") torch.toggle();
+      if (typed === "KeyK" && !event.metaKey && !event.ctrlKey && !event.altKey) changeFinish(event.shiftKey ? -1 : 1);
       if (typed === "KeyM") toggleRangeMute();
       if (event.code === "KeyQ") switchWeapon(previous);
       // 1 to 0 are the ten slots; the weapons fill the first of them.
@@ -1685,7 +1764,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       // A weapon lying at the player's feet comes first: picking it up does not free the pointer.
       const lying = withinReach(2.3, false);
       if (lying) { pickUp(lying); return; }
-      if (roomAction) { wake(); roomAction.use(); return; }
+      if (roomAction) { clearReveal(); wake(); roomAction.use(); return; }
       if (furnaceTargeted) furnaceRef.current();
       else if (chartTargeted) chartRef.current();
       else if (lastTargeted >= 0) selectRef.current(marketAt(lastTargeted));
@@ -1709,9 +1788,10 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       fire: (down) => {
         if (down && acting()) { wake(); pressTrigger(trigger); } else releaseTrigger(trigger);
       },
-      aim: (on) => { touchAim = on; },
+      aim: (on) => { if (on) clearReveal(); touchAim = on; },
       reload: () => { if (acting()) startReload(); },
       flashlight: () => { if (acting()) torch.toggle(); },
+      nextFinish: () => { if (acting()) changeFinish(1); },
       nextWeapon: () => { if (acting()) cycleWeapon(1); },
       mode: () => { if (acting()) cycleMode(); },
       pause: release,
@@ -1743,7 +1823,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       if (!disposed) console.warn("Could not read the range floor", error);
       return null;
     });
-    let rebuilding = false, rebuild = false, nextSurvey = 0;
+    let rebuild = false, nextShade = 0, refreshShadows = false;
     const animate = (now: number) => {
       frame = requestAnimationFrame(animate);
       fpsFrames += 1;
@@ -1909,7 +1989,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       aim += ((aiming ? 1 : 0) - aim) * Math.min(1, dt * 13);
       if (Math.abs(aim - (aiming ? 1 : 0)) < 0.003) aim = aiming ? 1 : 0;
       const sighted = smooth01(aim), magnification = THREE.MathUtils.lerp(1, spec.zoom, sighted);
-      const fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(BASE_FOV / 2)) / magnification));
+      const fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(rangeFov() / 2)) / magnification));
       if (Math.abs(camera.fov - fov) > 0.005) { camera.fov = fov; camera.updateProjectionMatrix(); }
       lookScale = 1 / magnification;
       const through = spec.scope && aim > 0.82;
@@ -1926,20 +2006,53 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       const contact = contactOf(rig);
       rig.pose(timeline, progress, rigPose);
       // Looking the weapon over: turned to show one side, then the other. Anything else asked of the hands ends it.
+      if (reveal) {
+        const swapping = reveal.kind === "swap";
+        const age = now - reveal.at;
+        if (inspectAfter >= 0 && now >= inspectAfter) {
+          if (lastShotAt > reveal.at || switchingTo >= 0 || drill.active()) inspectAfter = -1;
+          else if (!reloading && cycleStartedAt < 0 && !aiming) {
+            inspectStartedAt = now;
+            inspectAfter = -1;
+          } else if (age > 1600) inspectAfter = -1;
+        }
+        // Move the existing viewmodel rim through the new lacquer. No
+        // new lights, shader variants or changes to the room exposure.
+        const u = Math.min(1, Math.max(0, age / (swapping ? 750 : 3400)));
+        const energy = reducedMotion || u >= 1 ? 0 : Math.sin(Math.PI * u);
+        weaponRim.position.x = 2.79 - 5.2 * energy;
+        weaponRim.color.copy(rimColor).lerp(sweep, energy * 0.78);
+        weaponRim.intensity = 2.25 + 6.5 * energy;
+        if (age > (swapping ? 2450 : 3400) || (swapping && !acting()) || (!swapping && drill.active())) {
+          clearReveal();
+        }
+      }
       let showing = 0;
       if (inspectStartedAt >= 0) {
         const t = (now - inspectStartedAt) / INSPECT_MS;
         if (t >= 1 || reloading || switchingTo >= 0 || cycleStartedAt >= 0 || aiming) inspectStartedAt = -1;
         else showing = t < 0.5 ? 1 : t < 0.93 ? -1 : 0;
       }
+      if (inspecting !== (showing !== 0)) {
+        inspecting = showing !== 0;
+        document.documentElement.toggleAttribute("data-inspecting", inspecting);
+      }
       const turning = Math.min(1, dt * 6.5);
       inspect.turn += ((showing > 0 ? 0.9 : showing < 0 ? -0.42 : 0) - inspect.turn) * turning;
       inspect.roll += ((showing > 0 ? 0.32 : showing < 0 ? -0.8 : 0) - inspect.roll) * turning;
       inspect.tip += ((showing > 0 ? 0.14 : showing < 0 ? 0.2 : 0) - inspect.tip) * turning;
       inspect.up += ((showing !== 0 ? 1 : 0) - inspect.up) * turning;
+      // Bring the painted flank into focus on the first turn only. Keep the
+      // world camera, sight alignment and hit testing independent of inspection.
+      const closeUp = THREE.MathUtils.smoothstep(inspect.turn, .22, .89) * inward;
+      const zoom = 1 + closeUp * (rig.spec.id === "deagle" ? .66 : .31);
+      if (viewModelCamera.zoom !== zoom) {
+        viewModelCamera.zoom = zoom;
+        viewModelCamera.updateProjectionMatrix();
+      }
       weaponBody.position.copy(rigPose.bodyPosition);
-      weaponBody.position.x -= 0.03 * inspect.up;
-      weaponBody.position.y += 0.035 * inspect.up;
+      weaponBody.position.x -= 0.03 * inspect.up + .038 * closeUp;
+      weaponBody.position.y += 0.035 * inspect.up + .022 * closeUp;
       weaponBody.rotation.set(rigPose.bodyRotation.x + inspect.tip, rigPose.bodyRotation.y + inspect.turn, rigPose.bodyRotation.z + inspect.roll);
       arms.left.apply(rigPose.left);
       arms.right.apply(rigPose.right);
@@ -2030,39 +2143,32 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
         voteFrames[index].position.z = target.position.z - .035;
       });
 
-      // Dropped weapons: thrown clear, they turn over once in the air and come to rest on their side.
+      // Only arm pickup once the rigid body has settled.
       for (const item of dropped) {
-        if (item.resting) continue;
-        const t = Math.min(now - item.at, item.lands) / 1000, u = (t * 1000) / item.lands;
-        const x = item.from.x + item.velocity.x * t, z = item.from.z + item.velocity.z * t;
-        // A wall stops it going further; it falls where it met it.
-        if (Math.abs(x) <= 8.6 && z >= -24.4 - BODY && z <= 8 && !(solids?.blocked(x, z))) { item.model.position.x = x; item.model.position.z = z; }
-        item.model.position.y = Math.max(FLOOR, item.from.y + item.velocity.y * t - 0.5 * DROP_GRAVITY * t * t);
-        item.model.rotation.set((1 - u) * item.tip, THREE.MathUtils.lerp(item.turn[0], item.turn[1], u), u * Math.PI / 2);
-        if (u >= 1) { item.resting = true; playAction("slap"); }
+        const resting = item.motion.resting();
+        if (resting && !item.resting) playAction("slap");
+        item.resting = resting;
       }
       // Walking over one picks it up again.
       if (acting() && dropped.length) { const underfoot = withinReach(0.95, true); if (underfoot) pickUp(underfoot); }
 
       range.update(now);
       if (horde.active) drill.stop();
-      else if (acting()) drill.update(dt);
-      damage.update(dt);
+      else if (acting() || !drill.active()) drill.update(dt);
+      roomMuzzleLight.color.setHex(0xff7a24);
+      damage.update(dt, roomMuzzleLight);
       if (damage.changed()) rebuild = true;
-      // Coalesce bursts. Keep using the previous solid map until the GPU
-      // readback is complete and the replacement passes reachability checks.
-      if (rebuild && !rebuilding && now >= nextSurvey) {
-        rebuild = false;
-        rebuilding = true;
-        nextSurvey = now + 240;
-        range.reflection.bake(scene, quality === "HIGH");
-        renderer.shadowMap.needsUpdate = false;
-        void scanFloor().then(plan => {
-          if (!disposed && plan) solids = plan;
-          rebuilding = false;
-        });
+      // Footprints are removed synchronously. Coalesce only lighting,
+      // and keep the two expensive offscreen passes on separate frames.
+      if (refreshShadows) {
         for (const shadow of roomShadows) shadow.needsUpdate = true;
         renderer.shadowMap.needsUpdate = true;
+        refreshShadows = false;
+      } else if (rebuild && now >= nextShade) {
+        rebuild = false;
+        nextShade = now + 240;
+        range.reflection.bake(scene, quality === "HIGH");
+        refreshShadows = true;
       }
       torch.update(dt, renderer.shadowMap.needsUpdate || horde.active);
       animals?.(dt, now * .001, camera.position, alarm);
@@ -2070,6 +2176,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       ballistics.update(now, dt);
       strikeFx.update(now, dt);
       camera.updateMatrixWorld(true);
+      updateMarker();
       // Viewmodel space is camera space, so world lighting is rotated into it each frame.
       inverseView.copy(camera.quaternion).invert();
       viewModelScene.environmentRotation.setFromQuaternion(inverseView);
@@ -2081,11 +2188,13 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       weaponSun.intensity = weaponSunAmount * range.sun.intensity * .34;
       weaponSun.color.copy(range.sun.color);
       bounce?.(camera.position, inverseView, dreadful);
-      raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+      raycaster.setFromCamera(reticle, camera);
       props.listen(camera, playing() && !horde.active);
       roomAction = acting() && !horde.active ? (drill.active() ? drill : props.focus(raycaster)) : null;
       setRoomPrompt(roomAction?.label() ?? null);
-      const aimed = raycaster.intersectObjects(interactiveMeshes, false).find((hit) => hit.distance <= 22);
+      raycaster.far = 22;
+      focusHits.length = 0;
+      const aimed = raycaster.intersectObjects(interactiveMeshes, false, focusHits)[0];
       let targeted = aimed ? Number(aimed.object.userData.marketIndex) : -1;
       if (targeted < 0) {
         let distance = 5.5;
@@ -2101,8 +2210,12 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
         lastTargeted = targeted;
         proximityRef.current(targeted >= 0 ? marketAt(targeted) : null);
       }
-      const nextFurnaceTargeted = raycaster.intersectObjects(furnaceMeshes, false).some((hit) => hit.distance <= 9);
-      const nextChartTargeted = raycaster.intersectObject(chartScreen, false).some(hit => hit.distance <= 22);
+      focusHits.length = 0;
+      const nextChartTargeted = raycaster.intersectObject(chartScreen, false, focusHits).length > 0;
+      raycaster.far = 9;
+      focusHits.length = 0;
+      const nextFurnaceTargeted = raycaster.intersectObjects(furnaceMeshes, false, focusHits).length > 0;
+      raycaster.far = Infinity;
       if (nextChartTargeted !== chartTargeted) {
         chartTargeted = nextChartTargeted;
         chartProximityRef.current(chartTargeted);
@@ -2119,12 +2232,23 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       // Refresh world transforms once for all three traversals.
       scene.updateMatrixWorld();
       scene.matrixWorldAutoUpdate = false;
+      // The mirror temporarily hides some shadow casters. Only consume
+      // a room shadow refresh once the complete scene is visible again.
+      const shadowsPending = renderer.shadowMap.needsUpdate;
+      renderer.shadowMap.needsUpdate = false;
       range.reflection.render(scene, camera, range.mirrorHidden);
+      renderer.shadowMap.needsUpdate = shadowsPending;
       range.beforeRender(camera);
       if (dome) { scene.background = flatBackground; dome.setIntensity(scene.backgroundIntensity); dome.mesh.visible = true; }
-      composer.render(dt);
-      scene.matrixWorldAutoUpdate = true;
-      if (dome) { scene.background = skyMap; dome.mesh.visible = false; }
+      // Never cull potential off-camera shadow casters on a shadow refresh.
+      if (!renderer.shadowMap.needsUpdate) batches.cull(camera);
+      try {
+        composer.render(dt);
+      } finally {
+        batches.restore();
+        scene.matrixWorldAutoUpdate = true;
+        if (dome) { scene.background = skyMap; dome.mesh.visible = false; }
+      }
     };
     if (import.meta.env.DEV) {
       // Dev-only camera hook for automated visual checks (pointer lock is unavailable headless).
@@ -2141,12 +2265,28 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
         key: (code: string, down: boolean) => { if (down) keys.add(code); else keys.delete(code); },
         wheel: (deltaY: number, deltaMode = 0) => onWheel({ deltaY, deltaMode } as WheelEvent),
         state: () => ({ current, owned: owned.slice(), dropped: dropped.map((item) => ({ index: item.index, resting: item.resting, shown: item.model.parent === scene, at: item.model.position.toArray() })), eye: camera.position.y, airborne, aim, inspect: { ...inspect } }),
-        arsenal, arms, weaponBody, viewWeapon, contacts,
+        arsenal, arms, weaponBody, viewWeapon, contacts, drill,
         freeze: (at: number | null) => { frozenReload = at; },
         scope: (on: boolean) => { forceScope = on; },
         horde, toggleHorde,
         reload: () => startReload(),
         scene, viewModelScene, camera, renderer, range, composer,
+        blockedLanes: () => {
+          const test = new THREE.Raycaster(), blocked: string[] = [];
+          for (let lane = 1; lane <= 8; lane++) {
+            const plate = drill.rack.getObjectByName("Silhouette " + lane)!;
+            const centre = plate.parent!.getWorldPosition(new THREE.Vector3());
+            centre.y = 1.22 + lanes[lane - 1][2];
+            for (const z of [3.8, 5, 7.2, 8.9]) for (const x of [-1.3, 0, 1.3]) {
+              const from = new THREE.Vector3(x, 1.62, z);
+              test.set(from, centre.clone().sub(from).normalize());
+              test.far = from.distanceTo(centre);
+              const first = traceRoom(test, test.intersectObjects([...interactiveMeshes, ...targetMeshes, ...voteMeshes, ...dialMeshes.filter(d => d.visible)], false))[0];
+              if (first) blocked.push(plate.name + " from " + x + "," + z + " by " + (first.object.name || first.object.type));
+            }
+          }
+          return blocked;
+        },
         blockedAt: (x: number, z: number) => solids?.blocked(x, z) ?? false,
         hasSolids: () => solids !== null,
       };
@@ -2272,7 +2412,65 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       submitAll(() => range.reflection.render(scene, camera, range.mirrorHidden));
       await finishPrograms();
       if (disposed) return;
-      submitAll(() => scenePass.prime(renderer, composer.renderTarget1));
+      // Link alone leaves the first burst to build Metal pipelines. Include
+      // dormant effects in the tiny scissored submission, then restore pools.
+      const hidden: THREE.Object3D[] = [];
+      const empty: THREE.InstancedMesh[] = [];
+      const fragments: THREE.Object3D[] = [];
+      scene.traverse(object => { if (object.userData.prime) fragments.push(object); });
+      for (const root of [...ballistics.transient, ...strikeFx.transient, ...damage.transient, ...fragments, drill.rack]) {
+        root.traverse(object => {
+          if (!object.visible) { hidden.push(object); object.visible = true; }
+          if (object instanceof THREE.InstancedMesh && !object.count && object.instanceMatrix.count) {
+            empty.push(object);
+            object.count = 1;
+          }
+        });
+      }
+      renderer.shadowMap.needsUpdate = true;
+      for (const shadow of roomShadows) shadow.needsUpdate = true;
+      try {
+        submitAll(() => {
+          scenePass.prime(renderer, composer.renderTarget1);
+          // GTAO uses an override shader, so compiling the colour draws does
+          // not warm its variants (notably instanced and flat-shaded props).
+          // Exercise the real attachments while off-camera meshes, casings,
+          // and breakable batches are still submitted. Never write the canvas.
+          if (aoPass.enabled) {
+            const before = renderer.getRenderTarget();
+            try {
+              aoPass.render(renderer, composer.renderTarget2, composer.renderTarget1, 0, false);
+            } finally { renderer.setRenderTarget(before); }
+          }
+        });
+      }
+      finally {
+        for (const object of hidden) object.visible = false;
+        for (const object of empty) object.count = 0;
+      }
+      await finishPrograms();
+      if (disposed) return;
+      // Populate static instance bounds before the first shot, including
+      // batches that are currently behind the player. Dynamic slots refresh
+      // on version/transform changes.
+      traceRoom.prepare();
+      // Exercise the real post chain, normal pass and viewmodel pipelines
+      // before releasing the player. The sky has a separate full-screen path.
+      const showSky = backdrop?.ready() && skyMap ? backdrop : null;
+      if (showSky) { scene.background = flatBackground; showSky.mesh.visible = true; }
+      const wasVisible = viewWeapon.visible;
+      viewWeapon.visible = muzzleFlash.visible = true;
+      composer.renderToScreen = false;
+      stowed.forEach(rig => { rig.root.visible = true; });
+      try {
+        composer.render(0);
+      } finally {
+        if (showSky) { scene.background = skyMap; showSky.mesh.visible = false; }
+        composer.renderToScreen = true;
+        viewWeapon.visible = wasVisible;
+        muzzleFlash.visible = false;
+        stowed.forEach(rig => { rig.root.visible = false; });
+      }
       await finishPrograms();
       if (disposed) return;
       releasePictures(renderer, scene, viewModelScene);
@@ -2300,6 +2498,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       readyRef.current();
     };
     loadingManager.onLoad = () => {
+      finishArt.ready();
       void startRendering().catch(error => {
         if (disposed) return;
         console.error("Could not prepare the range", error);
@@ -2347,6 +2546,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       document.removeEventListener("wheel", onWheel);
       document.removeEventListener("contextmenu", onContextMenu);
       document.documentElement.removeAttribute("data-scoped");
+      document.documentElement.removeAttribute("data-inspecting");
       document.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("beforeunload", onBeforeUnload);
@@ -2378,12 +2578,14 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       roomProbe?.dispose();
       skyCube?.dispose();
       backdrop?.dispose();
+      drill.dispose();
       damage.dispose();
       torch.dispose();
       range.dispose();
       muzzleBurst.material.dispose();
       ballistics.dispose();
       strikeFx.dispose();
+      finishArt.dispose();
       arsenal.dispose();
       arms.dispose();
       horde.dispose();
@@ -2403,7 +2605,9 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     <>
       <div className="world-canvas" ref={mountRef} aria-label="HyperStrike first-person ballistic price range" />
       <div className="scope-view" ref={scopeRef} aria-hidden="true"><div><i /><i /><i /><i /><b /></div></div>
-      {playing && score && <div className="practice-score">{score}</div>}
+      {playing && score && !score.includes("8/8") && <div key={score} role="status" className="practice-score">{score}</div>}
+      {playing && score && <div className="drill-sight"><div hidden ref={marker} className="drill-marker" /></div>}
+      {playing && finishEvent?.kind === "swap" && <FinishSwap key={finishEvent.at} touch={touch} />}
       {touch && playing && <RangeTouch api={touchApiRef} weapon={weaponHud} />}
       {entered && live && <RangeHud weapon={weaponHud} horde={hordeHud} strike={strike && markets[strike.market] ? { ...strike, market: markets[strike.market], count: votes[markets[strike.market].id] ?? { YES: 0, NO: 0 } } : null} />}
     </>

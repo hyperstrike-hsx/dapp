@@ -44,6 +44,9 @@ importers:
       '@vitejs/plugin-react':
         specifier: latest
         version: 6.1.1(vite@8.3.1(@types/node@24.3.1)(esbuild@0.28.2)(tsx@4.20.5))
+      cannon-es:
+        specifier: 0.20.0
+        version: 0.20.0
       ethers:
         specifier: ^6.17.0
         version: 6.17.0
@@ -92,6 +95,8 @@ importers:
         version: 6.17.0
 
   packages/oracle-types: {}
+
+  packages/range-drill: {}
 
   packages/sdk:
     dependencies:
@@ -949,6 +954,9 @@ packages:
   cac@6.7.14:
     resolution: {integrity: sha512-b6Ilus+c3RrdDk+JhLKUAQfzzgLEPy6wcXqS7f/xe1EETvsDP6GORG7SFuOs6cID5YkqchW/LXZbX5bc8j7ZcQ==}
     engines: {node: '>=8'}
+
+  cannon-es@0.20.0:
+    resolution: {integrity: sha512-eZhWTZIkFOnMAJOgfXJa9+b3kVlvG+FX4mdkpePev/w/rP5V8NRquGyEozcjPfEoXUlb+p7d9SUcmDSn14prOA==}
 
   chai@5.3.3:
     resolution: {integrity: sha512-4zNhdJD/iOjSH0A05ea+Ke6MU5mmpQcbQsSOkgdaUMJ9zTlDTD/GYlwohmIE2u0gaxHYiVHEn1Fw9mZ/ktJWgw==}
@@ -1940,6 +1948,8 @@ snapshots:
   assertion-error@2.0.1: {}
 
   cac@6.7.14: {}
+
+  cannon-es@0.20.0: {}
 
   chai@5.3.3:
     dependencies:

@@ -1,3 +1,4 @@
+import { hazardBody } from "../hazards";
 import { heightNormals } from "../heightNormals";
 import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
@@ -1281,6 +1282,7 @@ const WATER_SHADER = {
   vertexShader: PLAIN_VERTEX,
   fragmentShader: /* glsl */`
     uniform float time;
+    uniform vec4 harbourHits[HIT_COUNT];
     varying vec3 vWorld;
     ${AIR_GLSL}
     ${WATER_GLSL}
@@ -1394,6 +1396,9 @@ const WATER_SHADER = {
         slope += square * cos(shore * 8.5 - time * 2.6 + wNoise(p * 0.8) * 5.0) * exp(-shore * 1.25) * 0.04 * seen;
       }
 
+      float impactFoam=0.;
+      for(int i=0;i<HIT_COUNT;i++) slope+=wRing(p,harbourHits[i],time,footprint,impactFoam);
+
       // ---- What it mirrors ----------------------------------------------------------------------------
       vec3 normal = normalize(vec3(-slope.x, 1.0, -slope.y));
       float rough = sqrt(lost);
@@ -1436,7 +1441,7 @@ const WATER_SHADER = {
       // than the pixel it lands in: it is widened to it, and thinned by as much.
       float reach = mole <= shore ? 1.5 : 0.5, wide = max(reach, abs(dot(square, px)) + abs(dot(square, py)));
       float lapping = 0.6 + 0.4 * sin(time * 1.1 + wNoise(p * 0.35) * 6.2832);
-      float amount = 0.6 * (reach / wide) * exp(-shore / wide * (1.6 - 0.8 * lapping)) * lapping;
+      float amount = impactFoam + 0.6 * (reach / wide) * exp(-shore / wide * (1.6 - 0.8 * lapping)) * lapping;
       // The bone in the tug's teeth and the white water down her sides; then her track, thick under her counter,
       // in clots and with a line down either edge where her stern wave broke.
       amount += exp(-max(hull, 0.0) / 0.7) * (0.3 + 0.7 * smoothstep(-2.0, 10.0, aboard.y)) + 0.8 * feathers;
@@ -2480,7 +2485,16 @@ export function buildDocks(options: RangeOptions, kit = createKit(options)): Ran
   // Where the tug is, the way she heads and how far round her beat she has come: the water draws her wake from these,
   // and the mirrored shore and the lamps' paths give way to it.
   const tugAt = { value: new THREE.Vector4(BEAT.near, BEAT.from, 0, 1) }, tugRound = { value: 0 };
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(540, 940), new THREE.ShaderMaterial({ ...WATER_SHADER, uniforms: { time: clock, tug: tugAt, tugRound }, defines: high ? {} : { W_LEAN: "" } }));
+  const harbourHits = Array.from({ length: high ? 5 : 2 }, () => new THREE.Vector4(0, 0, -100, 0));
+  let nextHit = 0;
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(540, 940), new THREE.ShaderMaterial({
+    ...WATER_SHADER,
+    uniforms: { time: clock, tug: tugAt, tugRound, harbourHits: { value: harbourHits } },
+    defines: { HIT_COUNT: harbourHits.length, ...(high ? {} : { W_LEAN: "" }) },
+  }));
+  water.material.userData.waterStrike = (point: THREE.Vector3) => {
+    harbourHits[nextHit++ % harbourHits.length].set(point.x, point.z, clock.value, .45);
+  };
   water.rotation.x = -Math.PI / 2;
   far(water, [QUAY_EDGE + 269.5, WATER_Y, 40]);
   kit.mirrorHidden.push(water);
@@ -2991,6 +3005,7 @@ export function buildDocks(options: RangeOptions, kit = createKit(options)): Ran
   // ---- Terminal tractor and skeletal trailer under the cranes, a box on its back ----------
   {
     const tx = 18.6, tz = 2.6, yaw = 0.035, YELLOW = 0xd9a31c;
+    hazardBody(kit, "vehicle", [tx, 1.46, tz + 2.62], [2.68, 2.98, 3.05], yaw);
     const set = stage(tx, 0, tz, yaw);
     const wheel = (x: number, z: number, r: number, w: number) => {
       set(B.rubber, cyl(r, w, x, r, z, "x", 20));
@@ -4334,16 +4349,26 @@ export function buildDocks(options: RangeOptions, kit = createKit(options)): Ran
     const pool = new THREE.Mesh(shade(quad(10, 17, 0, 0.05, 0, "y+"), 0.19, 0.21, 0.24), poolMaterial);
     pool.renderOrder = 2;
     const carrier = new THREE.Group();
-    carrier.add(steel(parts, 3), load, new THREE.Mesh(merge(lamps), glowAny), new THREE.Mesh(merge(turning.map((at) => cyl(0.14, 0.24, at[0], at[1], at[2], "y", 8))), beacon), pool);
-    lampHalo(carrier, steady);
-    const amber = lampHalo(carrier, turning.map((position) => ({ position, colour: STRIKE_ORANGE, gain: 1 })));
+    const chassis = steel(parts, 3), lighting = new THREE.Group();
+    lighting.add(new THREE.Mesh(merge(lamps), glowAny), new THREE.Mesh(merge(turning.map((at) => cyl(0.14, 0.24, at[0], at[1], at[2], "y", 8))), beacon), pool);
+    lampHalo(lighting, steady);
+    const amber = lampHalo(lighting, turning.map((position) => ({ position, colour: STRIKE_ORANGE, gain: 1 })));
+    carrier.add(chassis, load, lighting);
     carrier.traverse((child) => { child.castShadow = false; });
+    // The projected pool and suspended cargo are independent of the drive.
+    // A disabled carrier stays on the quay with its load still attached.
+    chassis.userData.hazard = "vehicle";
+    chassis.userData.followMarks = load.userData.followMarks = true;
+    chassis.userData.retain = true;
+    chassis.userData.onBreak = () => { lighting.visible = false; };
+    kit.shootable.push(chassis, load);
     carrier.position.set(ROAD, 0, 34);
     scene.add(carrier);
     const heard = new THREE.Vector3();
     let z = 34, heading = -1, go = -1, last = -1, beep = 0;
     kit.updates.push((now) => {
       const t = now / 1000;
+      if (chassis.userData.failed) return;
       if (last < 0) { last = t; go = t + 3; }
       const dt = Math.min(0.05, Math.max(0, t - last)), flash = Math.sin(t * 10.5) > 0.3 ? 1 : 0.06;
       last = t;

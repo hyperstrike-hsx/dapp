@@ -46,7 +46,7 @@ it("removes all pieces of a prop and preserves the moved instance's tint, UV shi
     expect(ray.intersectObject(mesh)[0].instanceId).toBe(1);
   }
 });
-it("transfers existing damage on swap, leaves the solid base alone, and retires fragments", () => {
+it("transfers existing damage on swap, leaves the solid base alone, and settles fragments", () => {
   const { kit, scene, tick } = effectsKit();
   const props = createBreakables(kit);
   const mesh = prop(),
@@ -65,7 +65,13 @@ it("transfers existing damage on swap, leaves the solid base alone, and retires 
   const chips = scene.getObjectByName("Broken boards")!;
   expect(chips.visible).toBe(true);
   for (let i = 1; i <= 120; i++) tick(16 + i * 50);
-  expect(chips.visible).toBe(false);
+  expect(chips.visible).toBe(true);
+  const buffer = (chips as THREE.Mesh).geometry;
+  const { position } = buffer.attributes;
+  expect(buffer.drawRange.count).toBe(2 * mesh.geometry.index!.count);
+  let min = Infinity;
+  for (let i = 0; i < buffer.drawRange.count; i++) min = Math.min(min, position.getY(i));
+  expect(min).toBeCloseTo(0, 2);
 });
 it("places the glass edge at the original pane and leaves a hole for subsequent shots", () => {
   const { kit, scene } = effectsKit();
@@ -104,8 +110,12 @@ it("only reacts to water contact, bounds automatic spray and settles after a bur
   const spray = scene.getObjectByName("Splash droplets") as THREE.InstancedMesh;
   expect(spray.count).toBeGreaterThan(0);
   expect(spray.count).toBeLessThanOrEqual(spray.instanceMatrix.count);
+  const crowns = scene.getObjectByName("Splash crowns") as THREE.InstancedMesh;
+  expect(crowns.count).toBeGreaterThan(0);
+  expect(crowns.count).toBeLessThanOrEqual(crowns.instanceMatrix.count);
   for (let i = 1; i < 32; i++) tick(i * 50);
   expect(spray.visible).toBe(false);
+  expect(crowns.visible).toBe(false);
   expect(water.hits.every((hit) => hit.z > 0.9)).toBe(true);
 });
 it("keeps a mark local to a rotating cabinet until its slot is reused", () => {

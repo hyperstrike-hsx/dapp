@@ -1,3 +1,5 @@
+import { readWalletQuote } from "@hyperstrike/sdk";
+import { SkinFees } from "./SkinFees";
 import { useState } from "react";
 import { parseUnits, formatUnits } from "ethers";
 import { question, type MarketDefinition } from "@hyperstrike/market-types";
@@ -44,7 +46,8 @@ export function NativeTicket({
     [error, setError] = useState("");
   const [quote, setQuote] = useState<{
     tokens: bigint;
-    fee: bigint;
+    trader: string;
+    pricing: Awaited<ReturnType<typeof readWalletQuote>> | null;
     minOut: bigint;
     deadline: number;
     decimals: number;
@@ -55,14 +58,16 @@ export function NativeTicket({
   const refresh = async () => {
     setBusy(true);
     setError("");
+    setQuote(null);
     try {
+      const trader = await (await signer()).getAddress();
       const state = await readNativeMarket(record.address, record.definition);
-      const s = await signer();
-      const owned = await state.market.balanceOf(await s.getAddress(), side);
+      const owned = await state.market.balanceOf(trader, side);
       if (state.state >= 4) {
         setQuote({
           tokens: 0n,
-          fee: 0n,
+          pricing: null,
+          trader,
           minOut: 0n,
           deadline: 0,
           ...state,
@@ -73,14 +78,17 @@ export function NativeTicket({
       if (state.state !== 0)
         throw Error("Trading is closed; this market is awaiting settlement");
       const input = parseUnits(amount, state.decimals);
-      const result = await state.market[
-        action === "BUY" ? "quoteBuy" : "quoteSell"
-      ](side, input);
-      const out = result[0] as bigint;
+      const buy = action === "BUY";
+      const pricing = await readWalletQuote(
+        buy, input,
+        () => state.market.quoteFor(trader, buy, side, input),
+        () => state.market[buy ? "quoteBuy" : "quoteSell"](side, input, { from: trader }),
+      );
       setQuote({
-        tokens: out,
-        fee: result[2],
-        minOut: (out * 99n) / 100n,
+        tokens: pricing.output,
+        pricing,
+        trader,
+        minOut: (pricing.output * 99n) / 100n,
         deadline: Math.floor(Date.now() / 1000) + 120,
         ...state,
         owned,
@@ -101,7 +109,7 @@ export function NativeTicket({
       await readNativeMarket(record.address, record.definition);
       const tx =
         quote.state >= 4
-          ? await redeemNative(record.address)
+          ? await redeemNative(record.address, quote.trader)
           : await tradeNative(
               record.address,
               side === 0 ? "YES" : "NO",
@@ -109,6 +117,7 @@ export function NativeTicket({
               amount,
               quote.minOut,
               quote.deadline,
+              quote.trader,
             );
       onNotice(`HyperEVM transaction confirmed: ${tx}`);
       setQuote(null);
@@ -121,7 +130,7 @@ export function NativeTicket({
   return (
     <div className="ticket-backdrop" onClick={onClose}>
       <aside
-        className="native-ticket"
+        className="native-ticket live-order"
         role="dialog"
         aria-modal="true"
         aria-label="Native market order"
@@ -147,6 +156,7 @@ export function NativeTicket({
           {(["BUY", "SELL"] as const).map((a) => (
             <button
               key={a}
+              disabled={busy}
               className={a === action ? "active" : ""}
               onClick={() => {
                 setAction(a);
@@ -161,6 +171,7 @@ export function NativeTicket({
           {([0, 1] as const).map((s) => (
             <button
               key={s}
+              disabled={busy}
               className={side === s ? `active ${s === 0 ? "yes" : "no"}` : ""}
               onClick={() => {
                 setSide(s);
@@ -177,6 +188,7 @@ export function NativeTicket({
           </span>
           <input
             type="number"
+            disabled={busy}
             value={amount}
             min="0"
             onChange={(e) => {
@@ -194,15 +206,29 @@ export function NativeTicket({
         </button>
         {quote && (
           <>
+            {quote.pricing && (quote.pricing.enabled
+              ? <SkinFees families={quote.pricing.families} />
+              : <p className="ticket-disclosure">This market charges a flat fee. Skin discounts are unavailable.</p>
+            )}
             <dl className="ticket-metrics">
-              <dt>Expected output</dt>
-              <dd>{formatUnits(quote.tokens, quote.decimals)}</dd>
-              <dt>Fee</dt>
-              <dd>
-                {formatUnits(quote.fee, quote.decimals)} {quote.symbol}
-              </dd>
-              <dt>Minimum received</dt>
-              <dd>{formatUnits(quote.minOut, quote.decimals)}</dd>
+              <dt>Quoted wallet</dt>
+              <dd title={quote.trader}>{quote.trader.slice(0, 6)}…{quote.trader.slice(-4)}</dd>
+              {quote.pricing && (
+                <>
+                  <dt>Expected output</dt>
+                  <dd>{formatUnits(quote.tokens, quote.decimals)}</dd>
+                  <dt>Fee · {String(quote.pricing.feeBps)} bps</dt>
+                  <dd>{formatUnits(quote.pricing.fee, quote.decimals)} {quote.symbol}</dd>
+                  {quote.pricing.families > 0 && (
+                    <>
+                      <dt>Saved on fees</dt>
+                      <dd className="fee-saved">{formatUnits(quote.pricing.feeSaved, quote.decimals)} {quote.symbol}</dd>
+                    </>
+                  )}
+                  <dt>Minimum received</dt>
+                  <dd>{formatUnits(quote.minOut, quote.decimals)}</dd>
+                </>
+              )}
               <dt>Owned on selected side</dt>
               <dd>{formatUnits(quote.owned, quote.decimals)}</dd>
               <dt>Status</dt>
@@ -235,7 +261,7 @@ export function NativeTicket({
         )}
         {error && <p className="form-error">{error}</p>}
         <p className="ticket-disclosure">
-          20 bps fee. 1% slippage tolerance. Two-minute deadline. No HSX
+          Fees depend on the market and your wallet. Trades have 1% slippage tolerance and a two-minute deadline. No HSX
           participation burn. Your wallet authorizes each transaction.
         </p>
       </aside>

@@ -1,10 +1,11 @@
+import { finishService } from "./finishes";
 import { createServer, type IncomingMessage } from "node:http";
 import {
   INDEXES,
   validateDefinition,
   type MarketDefinition,
 } from "@hyperstrike/market-types";
-import { quoteBuy, quoteSell } from "@hyperstrike/sdk";
+import { quoteBuy, quoteSell, marketQuoteAbi, readWalletQuote } from "@hyperstrike/sdk";
 import { openStore, stringify } from "./store";
 import { opportunities } from "./opportunities";
 import { getHsxChart } from "./hsx-chart";
@@ -91,6 +92,9 @@ function readDefinition(value: Record<string, unknown>): MarketDefinition {
     creationReferenceValueE8: BigInt(String(value.creationReferenceValueE8)),
   } as MarketDefinition;
 }
+const finishHandler = process.env.RANGE_FINISH_ADDRESS && process.env.RANGE_FINISH_SIGNER_KEY
+  ? finishService(db, process.env.RANGE_FINISH_ADDRESS, process.env.RANGE_FINISH_SIGNER_KEY)
+  : null;
 export const server = createServer(async (req, res) => {
   res.setHeader("Content-Type", "application/json");
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -99,7 +103,22 @@ export const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost"),
       parts = url.pathname.split("/").filter(Boolean);
     let result: unknown;
-    if (req.method === "GET" && url.pathname === "/metrics") {
+    if (req.method === "POST" && /^\/v1\/finishes\/(start|hit|award)$/.test(url.pathname)) {
+      if (!finishHandler) {
+        res.statusCode = 503;
+        result = { error: "Qualification service is offline" };
+      } else {
+        try {
+          result = await finishHandler(parts[2], await body(req));
+        } catch {
+          res.statusCode = 400;
+          result = { error: "Qualification rejected" };
+        }
+      }
+    } else if (process.env.RANGE_FINISH_ONLY === "true") {
+      res.statusCode = 404;
+      result = { error: "Not found" };
+    } else if (req.method === "GET" && url.pathname === "/metrics") {
       res.setHeader("Content-Type", "text/plain; version=0.0.4");
       const lines = INDEXES.flatMap((i) => {
         const o = latest(i.indexId);
@@ -290,7 +309,9 @@ export const server = createServer(async (req, res) => {
         };
     } else if (req.method === "POST" && url.pathname === "/v1/markets/quote") {
       const data = await body(req);
-      exactKeys(data, ["marketId", "side", "action", "amount"]);
+      exactKeys(data, ["marketId", "side", "action", "amount", "trader"]);
+      const { Contract, JsonRpcProvider, getAddress, ZeroAddress } = await import("ethers");
+      const trader = data.trader === undefined ? ZeroAddress : getAddress(data.trader);
       if (
         !["YES", "NO"].includes(data.side) ||
         !["BUY", "SELL"].includes(data.action)
@@ -306,29 +327,42 @@ export const server = createServer(async (req, res) => {
         res.statusCode = 503;
         result = { error: "Market chain state unavailable" };
       } else {
-        const { Contract, JsonRpcProvider } = await import("ethers");
         const provider = new JsonRpcProvider(process.env.HS_RPC_URL, 999);
-        const c = new Contract(
-          data.marketId,
-          [
+        try {
+          const c = new Contract(data.marketId, [
+            ...marketQuoteAbi,
             "function reserve(uint256) view returns(uint256)",
             "function state() view returns(uint8)",
-          ],
-          provider,
-        );
-        const [yes, no, state] = await Promise.all([
-          c.reserve(0),
-          c.reserve(1),
-          c.state(),
-        ]);
-        if (Number(state) !== 0) throw new Error("Market is locked");
-        result = {
-          ...(data.action === "BUY"
-            ? quoteBuy(yes, no, data.side, BigInt(data.amount))
-            : quoteSell(yes, no, data.side, BigInt(data.amount))),
-          deadline: now() + 120,
-        };
-        provider.destroy();
+          ], provider);
+          const amount = BigInt(data.amount);
+          const side = data.side === "YES" ? 0 : 1;
+          const buy = data.action === "BUY";
+          const blockTag = await provider.getBlockNumber();
+          const [yes, no, state, pricing] = await Promise.all([
+            c.reserve(0, { blockTag }),
+            c.reserve(1, { blockTag }),
+            c.state({ blockTag }),
+            readWalletQuote(buy, amount,
+              () => c.quoteFor(trader, buy, side, amount, { blockTag }),
+              () => c[buy ? "quoteBuy" : "quoteSell"](side, amount, { blockTag, from: trader }),
+            ),
+          ]);
+          if (Number(state) !== 0) throw new Error("Market is locked");
+          const q = (buy ? quoteBuy : quoteSell)(yes, no, data.side, amount, pricing.feeBps);
+          if (("tokens" in q ? q.tokens : q.collateral) !== pricing.output || q.fee !== pricing.fee)
+            throw Error("Quote differs from on-chain market");
+          result = {
+            ...q,
+            trader,
+            feeBps: Number(pricing.feeBps),
+            families: pricing.families,
+            skinDiscountsEnabled: pricing.enabled,
+            feeSaved: pricing.feeSaved,
+            deadline: now() + 120,
+          };
+        } finally {
+          provider.destroy();
+        }
       }
     } else if (req.method === "GET" && url.pathname === "/v1/strike/quote") {
       // Quotes are unavailable until the safe onchain oracle and minter exist.
@@ -412,5 +446,5 @@ if (process.env.NODE_ENV !== "test")
   server.listen(
     Number(process.env.PORT ?? 8787),
     process.env.HOST ?? "127.0.0.1",
-    () => console.log("HyperStrike API listening on :8787"),
+    () => console.log(`HyperStrike API listening on :${process.env.PORT ?? 8787}`),
   );

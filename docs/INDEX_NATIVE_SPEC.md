@@ -31,11 +31,31 @@ MOVE thresholds: daily 2.5/5%; weekly 5/7.5/10%; monthly 10/15/20%, with UP/DOWN
 
 ## Native market accounting
 
-The V1 prototype consolidates routing/accounting into immutable `NativeBinaryMarket` instances. Internal YES/NO balances are equivalent fully backed claims, **not transferable ERC-1155s**. The factory burns STRIKE and seeds both complete-set inventories atomically. External buys mint complete sets with net collateral then exchange pool inventory; sells perform the reverse and merge complete sets. Rounding favors backing. A 20 bps fee rounds up; the creator's 30% share rounds down. The remainder belongs to the treasury.
+The V1 prototype consolidates routing/accounting into immutable `NativeBinaryMarket` instances. Internal YES/NO balances are equivalent fully backed claims, **not transferable ERC-1155s**. The factory burns STRIKE and seeds both complete-set inventories atomically. External buys mint complete sets with net collateral then exchange pool inventory; sells perform the reverse and merge complete sets. Rounding favors backing. The trading fee rounds up to the nearest collateral unit. The creator receives 30% of the collected fee, rounded down. The remainder belongs to the treasury.
 
 Each trade checks deadline, minimum output, pause state, close time, cap, and a maximum 25-percentage-point marginal probability change. Pilot cap is immutable per deployment and is not a promise of safe liquidity. No creator liquidity withdrawal before final settlement. Creator pool redemption, trader redemption and fee claims are separate operations. INVALID pays floor((YES + NO)/2); only after all claims are extinguished may dust go to the treasury.
 
 The range's bullet count is an order-staging input, not a probability/oracle input. The paper ticket sizes collateral for staged contracts using the AMM. Hits do not change settlement or send blockchain transactions.
+
+### Skin ownership and trading fees
+
+Each distinct HyperStrike range finish minted to the trading wallet counts once. The same schedule applies to YES and NO trades on markets linked to the collection. Standard issue and the choice of equipped skin have no effect.
+
+| Minted families | Trading fee | Reduction from base |
+| --- | ---: | ---: |
+| 0 | 20 bps | 0% |
+| 1–2 | 19 bps | 5% |
+| 3–5 | 18 bps | 10% |
+| 6–9 | 16 bps | 20% |
+| 10–13 | 14 bps | 30% |
+| 14–17 | 12 bps | 40% |
+| 18 | 10 bps | 50% |
+
+For buys, the fee basis is gross collateral. For sells, it is the collateral released by merging complete sets before the fee. The fee is `ceil(basis × bps / 10,000)`. The displayed saving is the difference between the two individually rounded fees. Very small trades can have zero savings. This policy leaves minting, market creation, redemption and network fees unchanged.
+
+`ProtocolConfig.feeBps()` remains the base rate. `tradingFee(trader)` reports the effective rate, family count and whether discounts are enabled. Execution prices `msg.sender` using the immutable collection's count. The public `quoteFor(trader,isBuy,side,amount)` preview cannot confer another wallet's rate. Existing immutable markets keep their original fee.
+
+`POST /v1/markets/quote` accepts an optional `trader` address alongside `marketId`, `side`, `action` and `amount` in smallest units. Omit it for a base-rate preview. The response includes `trader`, `feeBps`, `families`, `skinDiscountsEnabled`, `fee` and `feeSaved`. The API checks the AMM calculation against the contract at one block. The paper sandbox previews the schedule using distinct local and connected-wallet families. Local progress never grants a live fee reduction.
 
 ## Mint curve and price safety
 

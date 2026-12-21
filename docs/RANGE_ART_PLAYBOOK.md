@@ -143,7 +143,7 @@ Open water uses its own mesh height and shader clock. [Water materials](../apps/
 
 [Foundry from spawn](art/range/workshop-foundry.jpg) · [Pump and task lamp](art/range/workshop-pump.jpg) · [Piazza record player](art/range/workshop-piazza.jpg)
 
-In the regular range, walk up to the bench on the left. Aim at the machine and press **E** or tap its prompt. Aim at the lamp separately. On the right, vent the air line or cycle the ceramic finishes. Check that the normal market prompt returns when you turn away and that using a prop keeps the pointer locked.
+In the regular range, walk up to the bench on the left. Aim at the machine and press **E** or tap its prompt. Aim at the lamp separately. On the right, vent the air line where fitted. In planted rooms, break one ceramic pot and check that its neighbours stay upright. Check that the normal market prompt returns when you turn away and that using a prop keeps the pointer locked.
 
 | Mechanism | Maps | What to check |
 | --- | --- | --- |
@@ -247,6 +247,25 @@ Run `pnpm test && pnpm build` from `apps/web`. Extend [rig and effects tests](..
 
 The lighting in `public/probes` is the two-bounce room capture with its original half-float values and roughness levels. Rebuild the affected maps after changing permanent architecture, lighting or surface finishes. Run Vite, install Playwright with Chrome in your tooling environment and point `NODE_PATH` at that environment’s node_modules directory if necessary. From the repository root run `RANGE_URL=http://127.0.0.1:5147 node apps/web/bake-probes.mjs foundry cinema`, substituting your dev server port. Omit the IDs to rebuild all 18. Compare to `?map=foundry&liveProbe=1`. The client falls back to live lighting when a capture is missing or unusable. Destruction updates local shadows, contact shading and floor reflections. The room capture stays static.
 
-- At the left workbench, use E on the lamp, mechanism, centre breaker and orange target button separately. Check the lights with L and the LIGHT control on touch. During eight-clay practice E stops the drill and missed shots must never stage a paper vote.
-- Fire through two adjacent props and check that submeshes disappear together. Aim through the opening, walk through it, and check the sun shadow and reflected silhouette. Check a wall with a large face as well as a multipart crate. The floor, boundaries, market interfaces and furnace retain their gameplay functions.
-- Benchmark cold and cached loads separately. Test the first turn and first shot as well as steady movement. Compare 16.7 ms and 8.3 ms frame budgets at identical pixel counts. Uncapped headless throughput can exceed the physical panel’s refresh rate.
+- Use **E** on the lamp, mechanism, centre breaker and orange target button separately. Check the flashlight with **L** and the LIGHT control on touch. Confirm the full range of motion clears the lamp.
+- Start the eight-target drill with the orange button. Move to the centre lane behind the orange line and face downrange. Check that all eight silhouettes rise once each in a shuffled sequence. Check the far gaps, left and right flanks, and high centre stand. The chevron should track the next target or point toward it at the edge of a narrow view. Each plate rises in 0.33 seconds and holds still for 2.28 to 3.4 seconds before folding back. The counter should advance once per target, even under automatic fire. At 8/8 the range finish should equip on all six weapons. Check the medal, collection progress, audio sting and weapon inspection. The reward stays open while the player reviews minting. Dismiss the review, return to the range and confirm the pointer and touch controls work. Press K and Shift+K to cycle in either direction, or tap SKINS on touch. Only owned families and Standard issue should appear. Check the finish selector in the briefing, switch back to Standard issue and reload. Unlocks and the selected finish persist in this browser.
+- Miss a target or exit with **E**. Neither should grant a finish. During the drill, stray shots must never stage a paper vote.
+
+### Authoring damage
+
+Choose the physical assembly first. A material determines the chip, mark and sound. The assembly determines what stays bolted down, what moves and what can fail. The [damage handler](../apps/web/src/range/fracture.ts) groups parts by a parent with `userData.fracture` or by `uniteParts` for batches with matching instance slots. Give each independent failure its own group. Keep shared cabinets and controls fixed.
+
+| Assembly | How to test |
+| --- | --- |
+| Walls, paving and permanent structure | Fire a magazine at one spot. Check for small impacts and intact collision. |
+| Loose crate or ceramic pot | Break one. Check every part, its shadow, reflection and collision. The adjacent prop, any overlapping prop and the last member swapped into the empty slot must stay solid. |
+| Powered mechanism | Set `hazard` to `electric`. Jam its own pivot in `onBreak`, stop its motor, light or sound, and leave the housing solid. Check for a single discharge, sparks and trailing smoke. Test the nearby drill button again. |
+| Compressed air | Use `pressure` and vent through the relief valve. Check for a hiss and no ignition. |
+| Liquid | Tag the vessel `liquid`. Use `retain` for a punctured container. Check jet direction and the delay before the spill appears. Fragile bottles should shatter and splash. |
+| Fuel and vehicles | Mark the fuel compartment with `fuel` or `vehicle`. Use [hazardBody](../apps/web/src/range/hazards.ts) for a compartment in a static batch. Check ignition, flames, fading smoke and no second explosion. On Nightline, check headlights and following traffic after a car stops. |
+
+### Reproducing frame timings
+
+With local Vite and Playwright set up as for probe baking, close other GPU workloads and run `RANGE_URL=http://127.0.0.1:5147 node apps/web/benchmark-range.mjs` from the repository root. Append IDs such as `foundry metro` for a subset. Set `PRESET=HIGH` or `PRESET=PERFORMANCE` to measure one preset. This needs the development camera hooks. The script blocks external requests and runs uncapped Chrome with full assets on both presets.
+
+Each JSON line covers one fresh page. Entry time runs from opening the range to the deploy button. Browser, OS and driver caches can remain warm. Before timing the sweep, the script tests sightlines to all eight silhouettes from three points behind the orange line. This also warms the shot query. The script then shoots the lamp and sweeps through the room, attempting up to 30 shots at 10 Hz. It checks the failed lamp, active effects, collision survey and WebGL status. Review the 95th percentile, worst frame and frames over 16.67 ms on High or 8.33 ms on Performance. Compare runs at the same drawing buffer size. Also test a cold browser launch, real controls, repeat loads and longer firefights at display refresh.

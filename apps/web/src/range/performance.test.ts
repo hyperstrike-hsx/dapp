@@ -7,7 +7,7 @@ import { RANGE_MAPS } from "./mapList";
 import { unpackProbe } from "./probes";
 import { usePointLightCulling } from "./pointLights";
 import { flashlight } from "./practical";
-import { breach, destruction, uniteParts } from "./fracture";
+import { destruction, uniteParts } from "./fracture";
 import type { RangeEnvironment } from "./kit";
 
 it.each(RANGE_MAPS)("ships a complete linear HDR reflection atlas for $id", ({ id }) => {
@@ -63,16 +63,23 @@ it("moves the beam with the eye without changing shader variants", () => {
   control.dispose();
   expect(eye.children.length).toBe(0);
 });
-it("cuts a real opening through two large triangles without corrupting UVs", () => {
-  const original = new T.PlaneGeometry(14, 12);
-  const geometry = breach(original, new T.Vector3(), 0.75)!;
-  const wall = new T.Mesh(geometry);
-  const ray = new T.Raycaster(new T.Vector3(0, 0, 1), new T.Vector3(0, 0, -1));
-  expect(ray.intersectObject(wall)).toHaveLength(0);
-  ray.ray.origin.x = 1.4;
-  expect(ray.intersectObject(wall)[0].uv!.x).toBeCloseTo(0.6);
-  expect(original.index!.count).toBe(6);
-  expect(geometry.attributes.normal.count).toBe(geometry.attributes.uv.count);
+it("keeps the slab and walls intact under sustained fire", () => {
+  const scene = new T.Scene();
+  const range = { furnace: new T.Group(), shootable: [], mirrorHidden: [] } as unknown as RangeEnvironment;
+  const walls = [new T.BoxGeometry(14, 12, 0.2), new T.BoxGeometry(2, 0.1, 2)].map(
+    (g) => new T.Mesh(g, new T.MeshStandardMaterial()),
+  );
+  scene.add(...walls);
+  const damage = destruction(scene, range, true);
+  for (const object of walls) {
+    const original = object.geometry;
+    for (let i = 0; i < 60; i++)
+      expect(damage.strike({ object, point: new T.Vector3(), distance: 2 }, 150, vi.fn())).toBe(false);
+    expect(object.geometry).toBe(original);
+    expect(object.visible).toBe(true);
+  }
+  expect(damage.changed()).toBe(false);
+  damage.dispose();
 });
 it("breaks all pieces of a prop together and keeps damage with the swapped neighbour", () => {
   const scene = new T.Scene(),
@@ -102,24 +109,31 @@ it("breaks all pieces of a prop together and keeps damage with the swapped neigh
   damage.dispose();
 });
 
-it.each(RANGE_MAPS)("runs a complete eight-clay drill in $id with no double hits", ({ id }) => {
+it.each(RANGE_MAPS)("runs a complete eight-target drill in $id with no double hits", ({ id }) => {
   const report = vi.fn();
-  const drill = practice(new T.Scene(), id, vi.fn(), report);
+  const earn = vi.fn(() => "UNLOCKED");
+  const drill = practice(new T.Scene(), id, vi.fn(), report, earn);
   drill.use();
+  const lanes = new Set<string>();
   let shots = 0;
   for (let i = 0; i < 1800 && drill.active(); i++) {
     drill.update(1 / 60);
-    if (drill.disk.visible) {
-      expect(drill.disk.position.z).toBeLessThan(0);
+    if (drill.target()) {
+      const plate = drill.target()!;
+      expect(plate.getWorldPosition(new T.Vector3()).z).toBeLessThan(0);
+      lanes.add(plate.name);
       expect(drill.hit()).toBe(true);
       expect(drill.hit()).toBe(false);
       shots++;
+      expect(report.mock.calls.at(-1)?.[0]).toContain(shots + "/8");
     }
   }
   expect(shots).toBe(8);
-  expect(report.mock.calls.at(-1)?.[0]).toContain("8 OF 8 HIT");
+  expect(lanes.size).toBe(8);
+  expect(report.mock.calls.at(-1)?.[0]).toContain("8/8");
+  expect(earn).toHaveBeenCalledExactlyOnceWith(id);
   expect(drill.active()).toBe(false);
   drill.use();
   drill.use();
-  expect(drill.disk.visible).toBe(false);
+  expect(drill.target()).toBeNull();
 });

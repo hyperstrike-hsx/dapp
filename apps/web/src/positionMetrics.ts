@@ -6,6 +6,7 @@ export function positionMetrics(
   position: Position,
   tape?: Tape,
   tradable = true,
+  feeBps?: bigint,
 ) {
   const contracts = Number(position.tokens) / 1e6;
   const cost = Number(position.spent) / 1e6;
@@ -19,6 +20,7 @@ export function positionMetrics(
             BigInt(tape.no),
             position.side,
             BigInt(position.tokens),
+            feeBps,
           ).collateral,
         ) / 1e6;
     } catch {

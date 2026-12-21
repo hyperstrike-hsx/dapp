@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.26;
 
+import {RangeFinishes} from "../src/RangeFinishes.sol";
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {IERC20Metadata} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Metadata.sol";
 import {ProtocolTypes as T} from "../src/native/ProtocolTypes.sol";
@@ -49,6 +50,7 @@ contract NativeProtocolTest {
     IndexRegistry registry;
     IndexOracle oracle;
     ProtocolConfig config;
+    RangeFinishes collection;
     STRIKEToken strike;
     PilotCollateral usd;
     FeeVault fees;
@@ -72,7 +74,8 @@ contract NativeProtocolTest {
         oracle = new IndexOracle(registry, address(this), CreReport.OWNER, CreReport.NAME);
         publish(uint64(block.timestamp), 1000e8, 9800);
         usd = new PilotCollateral();
-        config = new ProtocolConfig(IERC20Metadata(address(usd)), oracle, 100000e6);
+        collection = new RangeFinishes(vm.addr(123456), payable(treasury));
+        config = new ProtocolConfig(IERC20Metadata(address(usd)), oracle, 100000e6, address(collection));
         strike = new STRIKEToken(address(this));
         strike.setMinter(address(this));
         strike.mint(alice, 100e18);
@@ -119,6 +122,52 @@ contract NativeProtocolTest {
         settlement.propose(m);
         vm.warp(block.timestamp + 1 hours);
         settlement.finalize(m);
+    }
+
+    function mintFamily(uint256 id) private {
+        bytes32 domain = keccak256(abi.encode(
+            keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
+            keccak256("HyperStrike Range Finishes"), keccak256("1"), block.chainid, address(collection)
+        ));
+        bytes32 award = keccak256(abi.encode(
+            keccak256("Award(address player,uint256 family,bytes32 run,uint256 deadline)"),
+            alice, id, bytes32(id), block.timestamp
+        ));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(123456, keccak256(abi.encodePacked(hex"1901", domain, award)));
+        vm.prank(alice);
+        collection.mint{value: 1 ether}(id, bytes32(id), block.timestamp, abi.encodePacked(r, s, v));
+    }
+
+    function testWalletFeeTiersAndExecution() public {
+        NativeBinaryMarket m = createMarket();
+        vm.deal(alice, 18 ether);
+        uint8[19] memory rates = [20,19,19,18,18,18,16,16,16,16,14,14,14,14,12,12,12,12,10];
+        for (uint256 i; i <= 18; i++) {
+            if (i != 0) mintFamily(i);
+            (,, uint256 fee, uint256 bps, uint256 count, bool enabled) = m.quoteFor(alice, true, 1, 10001);
+            require(enabled && count == i && bps == rates[i] && fee == bps + 1, "tier/rounding");
+        }
+        (,, uint256 base) = m.quoteBuy(1, 100e6);
+        require(base == 200000, "preview cannot change caller rate");
+        (uint256 expected, uint256 net, uint256 buyFee,,,) = m.quoteFor(alice, true, 1, 100e6);
+        vm.startPrank(alice);
+        uint64 deadline = uint64(block.timestamp + 1);
+        uint256 bought = m.buy(1, 100e6, expected, deadline);
+        require(bought == expected && buyFee == 100000 && m.lockedCollateral() == 1000e6 + net);
+        (uint256 output, uint256 merged, uint256 sellFee) = m.quoteSell(1, bought);
+        require(sellFee == (merged + 999) / 1000 && output == merged - sellFee, "discounted sell");
+        require(m.sell(1, bought, output, deadline) == output);
+        vm.stopPrank();
+        require(m.lockedCollateral() == 1000e6 + net - merged);
+        require(usd.balanceOf(address(m)) == m.lockedCollateral());
+        require(fees.accrued(alice) == buyFee * 3 / 10 + sellFee * 3 / 10);
+        require(fees.accrued(treasury) == buyFee + sellFee - fees.accrued(alice));
+    }
+
+    function testFlatFeeDeployment() public {
+        ProtocolConfig flat = new ProtocolConfig(IERC20Metadata(address(usd)), oracle, 100000e6, address(0));
+        (uint256 rate, uint256 count, bool enabled) = flat.tradingFee(alice);
+        require(rate == 20 && count == 0 && !enabled);
     }
 
     function testExactCreationBurnAndUniqueness() public {

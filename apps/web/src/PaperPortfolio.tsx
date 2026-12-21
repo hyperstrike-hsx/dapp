@@ -6,6 +6,7 @@ import { positionMetrics } from "./positionMetrics";
 import type { IndexMarket } from "./types";
 
 export function PaperPortfolio({
+  feeBps,
   positions,
   reserves,
   balance,
@@ -14,6 +15,7 @@ export function PaperPortfolio({
   onExplore,
 }: {
   positions: Position[];
+  feeBps: bigint;
   reserves: Record<string, Tape>;
   balance: string;
   events: { at: number; label: string }[];
@@ -31,7 +33,7 @@ export function PaperPortfolio({
       position,
       market,
       tradable,
-      ...positionMetrics(position, reserves[position.marketId], tradable),
+      ...positionMetrics(position, reserves[position.marketId], tradable, feeBps),
     };
   });
   const cost = rows.reduce((sum, row) => sum + row.cost, 0);

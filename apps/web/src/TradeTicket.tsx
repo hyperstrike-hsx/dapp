@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { quoteBuy, quoteSell } from "@hyperstrike/sdk";
+import { formatUnits, parseUnits } from "ethers";
+import { SkinFees } from "./SkinFees";
+import { finishFee, quoteBuy, quoteSell, tradingFee } from "@hyperstrike/sdk";
 import type { IndexMarket, VoteCount, VoteSide } from "./types";
 import { IndexBadge } from "./IndexViews";
 import type { IndicativeIndex } from "@hyperstrike/market-types";
@@ -18,6 +20,7 @@ export const money = (v: bigint | string) => Number(v) / 1e6;
 export const human = (v: number) =>
   v.toLocaleString("en-US", { maximumFractionDigits: 2 });
 export function TradeTicket({
+  familyCount,
   market,
   index,
   votes,
@@ -30,6 +33,7 @@ export function TradeTicket({
   initialAction = "BUY",
 }: {
   market: IndexMarket;
+  familyCount: number;
   /** The published basket behind this market's index, when the feed has it. */
   index?: IndicativeIndex;
   votes: VoteCount;
@@ -91,24 +95,18 @@ export function TradeTicket({
     };
   }, [onClose]);
   const input = Number(amount);
+  const { bps } = finishFee(familyCount);
+  useEffect(() => setReviewAt(0), [bps]);
+  let units = 0n;
   let quote: { tokens?: bigint; collateral?: bigint; fee: bigint } | null =
     null;
   try {
-    if (Number.isFinite(input) && input > 0 && input <= 1e6)
-      quote =
-        action === "BUY"
-          ? quoteBuy(
-              BigInt(tape.yes),
-              BigInt(tape.no),
-              side,
-              BigInt(Math.floor(input * 1e6)),
-            )
-          : quoteSell(
-              BigInt(tape.yes),
-              BigInt(tape.no),
-              side,
-              BigInt(Math.floor(input * 1e6)),
-            );
+    if (Number.isFinite(input) && input > 0 && input <= 1e6) {
+      units = parseUnits(amount, 6);
+      quote = (action === "BUY" ? quoteBuy : quoteSell)(
+        BigInt(tape.yes), BigInt(tape.no), side, units, bps,
+      );
+    }
   } catch {
     /* Invalid amounts cannot be submitted. */
   }
@@ -117,6 +115,7 @@ export function TradeTicket({
       ? quote.tokens!
       : quote.collateral!
     : 0n;
+  const saved = quote ? tradingFee(action === "BUY" ? units : output + quote.fee) - quote.fee : 0n;
   const spot =
     Number(side === "YES" ? tape.no : tape.yes) /
     (Number(tape.yes) + Number(tape.no));
@@ -139,7 +138,7 @@ export function TradeTicket({
         setReviewAt(0);
         throw new Error("Quote expired. Review again.");
       }
-      onTrade(market, side, action, BigInt(Math.floor(input * 1e6)));
+      onTrade(market, side, action, units);
       setReviewAt(0);
       setError("");
     } catch (e) {
@@ -153,11 +152,11 @@ export function TradeTicket({
       hi = BigInt(staged) * 2_000_000n;
     while (lo < hi) {
       const mid = (lo + hi) / 2n;
-      const q = quoteBuy(BigInt(tape.yes), BigInt(tape.no), side, mid);
+      const q = quoteBuy(BigInt(tape.yes), BigInt(tape.no), side, mid, bps);
       if (q.tokens < BigInt(staged) * 1_000_000n) lo = mid + 1n;
       else hi = mid;
     }
-    setAmount((Number(lo) / 1e6).toFixed(6));
+    setAmount(formatUnits(lo, 6));
     setAction("BUY");
     setReviewAt(0);
   };
@@ -241,7 +240,7 @@ export function TradeTicket({
             type="number"
             min="0.000001"
             max="1000000"
-            step="0.01"
+            step="0.000001"
             value={amount}
             onChange={(e) => {
               setAmount(e.target.value);
@@ -251,7 +250,7 @@ export function TradeTicket({
           <small>
             {action === "SELL"
               ? `${human(held ? money(held.tokens) : 0)} ${side} available`
-              : "20 bps trading fee · No participation burn"}
+              : "No participation burn"}
           </small>
         </label>
         <div className="amount-chips" aria-label="Quick amounts">
@@ -259,9 +258,7 @@ export function TradeTicket({
             ? [10, 25, 100, 500].map((v) => [`$${v}`, String(v)])
             : [0.25, 0.5, 1].map((v) => [
                 v === 1 ? "MAX" : `${v * 100}%`,
-                String(
-                  Math.floor((held ? money(held.tokens) : 0) * v * 1e6) / 1e6,
-                ),
+                formatUnits((BigInt(held?.tokens ?? 0) * BigInt(v * 100)) / 100n, 6),
               ])
           ).map(([label, value]) => (
             <button
@@ -277,6 +274,7 @@ export function TradeTicket({
             </button>
           ))}
         </div>
+        <SkinFees families={familyCount} paper />
         {action === "BUY" && quote && (
           <div className={`ticket-payout ${side.toLowerCase()}`}>
             <span>IF {side} WINS</span>
@@ -302,8 +300,6 @@ export function TradeTicket({
           <dd>{human(avg * 100)}¢</dd>
           <dt>Price impact</dt>
           <dd>{human(Math.abs(avg - spot) * 100)} pp</dd>
-          <dt>Trading fee</dt>
-          <dd>${quote ? money(quote.fee).toFixed(4) : "—"}</dd>
           <dt>Minimum received / 1% tolerance</dt>
           <dd>{human(money((output * 99n) / 100n))}</dd>
           <dt>Quote validity</dt>
@@ -327,6 +323,12 @@ export function TradeTicket({
         </div>
         </div>
         <footer className="ticket-foot">
+          {quote && (
+            <div className="review-fee">
+              <span>Fee · {String(bps)} bps · ${formatUnits(quote.fee, 6)}</span>
+              {familyCount > 0 && <strong>Saved ${formatUnits(saved, 6)}</strong>}
+            </div>
+          )}
           {error && (
             <p className="form-error" role="alert">
               {error}

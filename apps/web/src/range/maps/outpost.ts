@@ -1,3 +1,4 @@
+import { hazardBody } from "../hazards";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
@@ -2435,10 +2436,12 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
 
   // ---- Vehicles ------------------------------------------------------------
   const carrierX = 4.9, carrierZ = -35.8;
+  hazardBody(kit, "vehicle", [carrierX, terrainHeight(carrierX, carrierZ) + 1.34, carrierZ], [2.77, 2.6, 6], .42);
   carrier(frame(carrierX, terrainHeight(carrierX, carrierZ) - 0.04, carrierZ, 0.42));
   drift(4.6, 1.6, 0.42, carrierX - 1.6, carrierZ - 0.6, PI / 2 + 0.42, 0.75);
   // The snowmobile stands in the gateway, nose to the yard.
   {
+    hazardBody(kit, "vehicle", [-11.35, .55, 5.15], [1.1, 1.04, 2.6], 1.85);
     const F = frame(-11.35, 0, 5.15, 1.85);
     snowmobile(mk(F), mk(F, { shadow: true, fine: false }), paintRed, true);
     halo(toWorld(F, 0, 0.56, 1.32), 1.0, 0xfff1d6, 0.4);
@@ -2520,6 +2523,8 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
   kit.updates.push((now) => { for (const spinner of spinners) spinner.mesh.rotation.y = now * 0.001 * spinner.rate * (0.8 + 0.2 * Math.sin(now * 0.0007)); });
 
   // ---- Generator hut and fuel dump outside the +x corner ---------------------
+  hazardBody(kit, "electric", [12.75, 1.3, 2.2], [2.72, 2.26, 2.28]);
+  hazardBody(kit, "fuel", [13.3, 1.3, 6.2], [1.74, 1.74, 3.92]);
   const tankX = 13.3, tankZ = 6.2;
   {
     const F = frame(12.75, 0, 2.2, -PI / 2), T = mk(F), TS = mk(F, { shadow: true, fine: false, hit: true });

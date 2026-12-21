@@ -80,18 +80,19 @@ export function buildCollider(root: THREE.Object3D, frame: THREE.Object3D, skip?
   };
   if (total) build(0, total);
   const tree = new Float32Array(nodes);
-  const stack: number[] = [];
+  // Median splits bound the stack by the depth of a balanced tree.
+  const stack = new Int32Array(34), o = new Float64Array(3), d = new Float64Array(3);
 
   return {
     segment(a, b) {
       if (!total) return Infinity;
       const ox = a.x, oy = a.y, oz = a.z, dx = b.x - ox, dy = b.y - oy, dz = b.z - oz;
-      const o = [ox, oy, oz], d = [dx, dy, dz];
+      o[0] = ox; o[1] = oy; o[2] = oz; d[0] = dx; d[1] = dy; d[2] = dz;
       let best = Infinity;
-      stack.length = 0;
-      stack.push(0);
-      while (stack.length) {
-        const node = stack.pop()!;
+      let depth = 1;
+      stack[0] = 0;
+      while (depth) {
+        const node = stack[--depth];
         let near = 0, far = Math.min(1, best), miss = false;
         for (let k = 0; k < 3 && !miss; k += 1) {
           if (Math.abs(d[k]) < 1e-12) { if (o[k] < tree[node + k] || o[k] > tree[node + k + 3]) miss = true; continue; }
@@ -103,7 +104,7 @@ export function buildCollider(root: THREE.Object3D, frame: THREE.Object3D, skip?
         }
         if (miss) continue;
         const count = -tree[node + 7];
-        if (count <= 0) { stack.push(tree[node + 6], tree[node + 7]); continue; }
+        if (count <= 0) { stack[depth++] = tree[node + 6]; stack[depth++] = tree[node + 7]; continue; }
         const first = tree[node + 6];
         for (let i = first; i < first + count; i += 1) {
           const t = order[i] * 9;
@@ -129,14 +130,14 @@ export function buildCollider(root: THREE.Object3D, frame: THREE.Object3D, skip?
       if (!total) return Infinity;
       const px = p.x, py = p.y, pz = p.z;
       let best = radius * radius, found = false, cx = 0, cy = 0, cz = 0;
-      stack.length = 0;
-      stack.push(0);
-      while (stack.length) {
-        const node = stack.pop()!;
+      let depth = 1;
+      stack[0] = 0;
+      while (depth) {
+        const node = stack[--depth];
         const bx = Math.max(tree[node] - px, 0, px - tree[node + 3]), by = Math.max(tree[node + 1] - py, 0, py - tree[node + 4]), bz = Math.max(tree[node + 2] - pz, 0, pz - tree[node + 5]);
         if (bx * bx + by * by + bz * bz >= best) continue;
         const count = -tree[node + 7];
-        if (count <= 0) { stack.push(tree[node + 6], tree[node + 7]); continue; }
+        if (count <= 0) { stack[depth++] = tree[node + 6]; stack[depth++] = tree[node + 7]; continue; }
         const first = tree[node + 6];
         for (let i = first; i < first + count; i += 1) {
           const t = order[i] * 9;
@@ -180,12 +181,12 @@ export function buildCollider(root: THREE.Object3D, frame: THREE.Object3D, skip?
     winding(a, b) {
       if (!total) return 0;
       const ox = a.x, oy = a.y, oz = a.z, dx = b.x - ox, dy = b.y - oy, dz = b.z - oz;
-      const o = [ox, oy, oz], d = [dx, dy, dz];
+      o[0] = ox; o[1] = oy; o[2] = oz; d[0] = dx; d[1] = dy; d[2] = dz;
       let sum = 0;
-      stack.length = 0;
-      stack.push(0);
-      while (stack.length) {
-        const node = stack.pop()!;
+      let depth = 1;
+      stack[0] = 0;
+      while (depth) {
+        const node = stack[--depth];
         let near = 0, far = 1, miss = false;
         for (let k = 0; k < 3 && !miss; k += 1) {
           if (Math.abs(d[k]) < 1e-12) { if (o[k] < tree[node + k] || o[k] > tree[node + k + 3]) miss = true; continue; }
@@ -197,7 +198,7 @@ export function buildCollider(root: THREE.Object3D, frame: THREE.Object3D, skip?
         }
         if (miss) continue;
         const count = -tree[node + 7];
-        if (count <= 0) { stack.push(tree[node + 6], tree[node + 7]); continue; }
+        if (count <= 0) { stack[depth++] = tree[node + 6]; stack[depth++] = tree[node + 7]; continue; }
         const first = tree[node + 6];
         for (let i = first; i < first + count; i += 1) {
           const t = order[i] * 9;
@@ -254,8 +255,13 @@ export function buildContact(root: THREE.Object3D, frame: THREE.Object3D, movers
   };
   const insideOf = (collider: Collider, p: THREE.Vector3) => {
     let votes = 0;
-    for (const axis of AXES) if (collider.winding(p, far.set(axis[0], axis[1], axis[2]).multiplyScalar(4).add(p)) > 0) votes += 1;
-    return votes >= 4;
+    for (let i = 0; i < AXES.length; i++) {
+      const axis = AXES[i];
+      if (collider.winding(p, far.set(axis[0], axis[1], axis[2]).multiplyScalar(4).add(p)) > 0) votes++;
+      if (votes >= 4) return true;
+      if (i + 1 - votes >= 3) return false;
+    }
+    return false;
   };
   const contact: Contact = {
     version: 0,
@@ -263,7 +269,8 @@ export function buildContact(root: THREE.Object3D, frame: THREE.Object3D, movers
       for (const part of parts) {
         const active = part.mover.object.visible;
         part.mover.object.updateMatrix();
-        if (active !== part.active || !part.last.equals(part.mover.object.matrix)) contact.version += 1;
+        if (active === part.active && (!active || part.last.equals(part.mover.object.matrix))) continue;
+        contact.version += 1;
         part.last.copy(part.mover.object.matrix);
         part.active = active;
         if (!part.active) continue;

@@ -105,7 +105,7 @@ contract ForkRehearsalTest {
             access, [VERSION, VERSION, VERSION, VERSION, VERSION], [ROOT, ROOT, ROOT, ROOT, ROOT], keccak256("HRP")
         );
         oracle = new IndexOracle(registry, address(this), CreReport.OWNER, CreReport.NAME);
-        config = new ProtocolConfig(USDC, oracle, 10000e6);
+        config = new ProtocolConfig(USDC, oracle, 10000e6, address(0));
         strike = new STRIKEToken(address(this));
         HsxV3Twap twap = new HsxV3Twap(IV3PoolOracle(POOL), address(HSX), WHYPE, 159, 1e4);
         ref = new HsxCreReference(access, address(this), CreReport.OWNER, CreReport.NAME);

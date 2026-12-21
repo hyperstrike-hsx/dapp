@@ -1336,7 +1336,7 @@ export function buildCinema(options: RangeOptions, kit = createKit(options)): Ra
     const add = sideFrame(side);
     const height = CEILING - 0.9 - STAGE_Y;
     const inner = (t: number) => -ARCH.half + 0.75 + (t < TIE ? 1.1 * (1 - smooth(t, 0, TIE)) * (1 - smooth(t, 0, TIE)) + 0.25 : 0.25 + 1.75 * smooth(t, TIE, 1) ** 1.6);
-    add(drape(height, () => -ARCH.half - 0.5, inner, 9, 0.11, 3), side < 0 ? stageCloth : drapery, 0, STAGE_Y, PROS_Z - 1.45);
+    add(drape(height, () => -ARCH.half - 0.5, inner, 9, 0.11, 3, 64, 32), stageCloth, 0, STAGE_Y, PROS_Z - 1.45);
     add(new THREE.TorusGeometry(0.42, 0.045, 6, 20).rotateY(Math.PI / 2).scale(1, 0.5, 1), gilt, -ARCH.half + 0.72, STAGE_Y + height * TIE, PROS_Z - 1.45, [0, 0, 0.3]);
   }
   {
@@ -1615,7 +1615,7 @@ export function buildCinema(options: RangeOptions, kit = createKit(options)): Ra
       add(box(0.2, 0.03, 0.03), brass, face + 0.1, POLE, DOOR.z + sz * 1.62);
       // Drawn facing +z with x running from the door's middle toward the screen, then turned to the wall.
       const inner = (t: number) => t < 0.4 ? lerp(1.2, 1.32, smooth(t, 0, 0.4)) : lerp(1.32, 0.5, smooth(t, 0.4, 1) ** 1.5);
-      add(drape(POLE - 0.06, sz < 0 ? inner : () => -1.72, sz < 0 ? () => 1.72 : (t) => -inner(t), 6, 0.05, 5 + sz).rotateY(Math.PI / 2), doorCloth, face + 0.2, 0.04, DOOR.z);
+      add(drape(POLE - 0.06, sz < 0 ? inner : () => -1.72, sz < 0 ? () => 1.72 : (t) => -inner(t), 6, 0.05, 5 + sz, 48, 24).rotateY(Math.PI / 2), doorCloth, face + 0.2, 0.04, DOOR.z);
       add(new THREE.TorusGeometry(0.21, 0.018, 6, 16).rotateX(Math.PI / 2).scale(0.55, 1, 1), gilt, face + 0.2, 0.04 + (POLE - 0.06) * 0.4, DOOR.z + sz * 1.52);
     }
     // Over the door, a panel with the house's cartouche in it.
@@ -1937,8 +1937,8 @@ export function buildCinema(options: RangeOptions, kit = createKit(options)): Ra
   // The only air that moves comes in under the exit doors and goes out through the roof.
   const wind = createWind({ heading: 0.4, strength: 0.16, gustiness: 0.85 });
   const life = createLife(kit, options, { wind, seed: 1927 });
-  life.cloth(doorCloth, { pin: { height: POLE - 0.04, reach: 2.6 }, amplitude: 0.035, frequency: 1.4, lean: 0.2, flutter: 0.5 });
-  life.cloth(stageCloth, { pin: { height: CEILING - 0.9, reach: 7 }, amplitude: 0.06, frequency: 0.6, lean: 0.15, flutter: 0.3 });
+  life.cloth(doorCloth, { pin: { height: POLE - 0.02, reach: POLE - 0.06 }, tieHeight: .04 + (POLE - .06) * .4, amplitude: 0.068, frequency: 1.4, lean: 0.2, flutter: 0.5 });
+  life.cloth(stageCloth, { pin: { height: CEILING - 0.9, reach: CEILING - .9 - STAGE_Y }, tieHeight: STAGE_Y + (CEILING - .9 - STAGE_Y) * TIE, amplitude: .115, frequency: 0.6, lean: 0.15, flutter: 0.3 });
   const swing = life.sway(chandelier, { amplitude: 0.012, period: 4.2, axis: "both", damping: 0.03 });
   const amber = amberGlass.color.clone();
   life.flicker((level) => { failGlass.color.copy(amber).multiplyScalar(0.06 + 0.94 * level); sconceLive.value[FAILING_SCONCE] = level; }, "tube", { at: [-WALL_X + 0.34, 3.3, PILASTERS[FAILING_SCONCE]] });

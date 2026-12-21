@@ -1,6 +1,11 @@
+import { portraitFocal } from "./finishProjection";
+import { compositions } from "./finishComposition";
+import { finishStencil } from "./finishStencil";
+import type { RangeMapId } from "./mapList";
+import { families, finishArtUrl, getCollection, issue, subscribeFinishes } from "./families";
 import * as THREE from "three";
 import { polymer, steel, type PbrSet } from "./pbr";
-import { AK_SKINS, NOISE_GLSL, RIFLE_SKINS, SKIN_COATS, SKIN_PARS, SKIN_VERTEX, SKIN_VERTEX_PARS, skinApply, type Skin } from "./skins";
+import { AK_SKINS, NOISE_GLSL, RIFLE_SKINS, SKIN_COATS, SKIN_PARS, SKIN_RELIEF, SKIN_VERTEX, SKIN_VERTEX_PARS, skinApply, type Skin } from "./skins";
 
 // Weapon surfacing.
 //
@@ -37,25 +42,133 @@ export type WeaponSurfacing = {
 
 const WEAR_KEY = "hyperstrike-weapon-wear-v2";
 
-function skinUniforms(skin: Skin, frame: THREE.Matrix4) {
-  const coats = Array.from({ length: SKIN_COATS }, (_, index) => skin.coats[index] ?? skin.coats[0]);
+type FinishArt = { image: THREE.Texture; mask: THREE.Texture };
+function disposeArt({ image, mask }: FinishArt) {
+  image.dispose();
+  mask.dispose();
+}
+
+const paintSlots = new WeakMap<THREE.Material, { key: string; paint: ReturnType<typeof makePaint> }>();
+function makePaint(frame: THREE.Matrix4) {
   return {
     skinFrame: { value: frame },
-    skinColor: { value: coats.map((coat) => new THREE.Color(coat.color)) },
-    skinFinish: { value: coats.map((coat) => new THREE.Vector2(coat.roughness, coat.metalness)) },
+    skinArt: { value: null as THREE.Texture | null },
+    skinArtReady: { value: false },
+    skinStencil: { value: null as THREE.Texture | null },
+    skinFocal: { value: new THREE.Vector4() },
+    skinMotif: { value: new THREE.Vector4() },
+    skinColor: { value: Array.from({length: SKIN_COATS}, () => new THREE.Color()) },
+    skinFinish: { value: Array.from({length: SKIN_COATS}, () => new THREE.Vector2()) },
+  };
+}
+
+function tint(key: string, paint: ReturnType<typeof makePaint>, art: FinishArt | null = null) {
+  const { equipped } = getCollection();
+  const [, base, inlay, trim, sheen] = equipped ? families[equipped] : issue;
+  paint.skinArt.value = art?.image ?? null;
+  paint.skinStencil.value = art?.mask ?? null;
+  paint.skinArtReady.value = !!art;
+  if (equipped) {
+    const { motif: [mx,my,span] } = compositions[equipped];
+    paint.skinFocal.value.set(...portraitFocal(key, equipped));
+    paint.skinMotif.value.set(mx/600, 1-my/200, span/600, span/200);
+  }
+  paint.skinColor.value[0].setHex(base);
+  paint.skinColor.value[1].setHex(inlay);
+  paint.skinColor.value[2].setHex(trim);
+  paint.skinFinish.value[0].set(sheen, 0.18);
+  paint.skinFinish.value[1].set(sheen * 0.84, 0.69);
+  paint.skinFinish.value[2].set(0.28, 0.42);
+}
+
+function bindPaint(material: THREE.Material, frame: THREE.Matrix4, key: string) {
+  const paint = makePaint(frame);
+  paintSlots.set(material, { key, paint });
+  tint(key, paint);
+  return paint;
+}
+
+// The same uniforms survive recompilation, holstering and dropped weapon clones.
+function equipPaint(root: THREE.Object3D, art: FinishArt | null) {
+  root.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return;
+    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+      const slot = paintSlots.get(material);
+      if (slot) tint(slot.key, slot.paint, art);
+    }
+  });
+}
+
+// All six weapons share the selected panorama. Keep only the last few swaps in
+// GPU memory and fall back to the family lacquer while an image is in flight.
+export function loadFinishArt(root: THREE.Object3D, anisotropy: number, reward: RangeMapId) {
+  const loader = new THREE.TextureLoader();
+  const cache = new Map<RangeMapId, FinishArt>();
+  const pending = new Set<RangeMapId>();
+  let disposed = false;
+
+  function request(id: RangeMapId) {
+    if (pending.has(id) || cache.has(id)) return;
+    pending.add(id);
+    loader.load(finishArtUrl(id), texture => {
+      pending.delete(id);
+      const current = getCollection().equipped;
+      if (disposed || (current !== id && id !== reward)) {
+        texture.dispose();
+        return;
+      }
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = Math.min(anisotropy, 8);
+      const art = { image: texture, mask: finishStencil(id, texture.anisotropy) };
+      cache.set(id, art);
+      if (cache.size > 3) {
+        const oldest = cache.keys().next().value!;
+        disposeArt(cache.get(oldest)!);
+        cache.delete(oldest);
+      }
+      if (current === id) equipPaint(root, art);
+    }, undefined, () => pending.delete(id));
+  }
+
+  function refresh() {
+    const { equipped } = getCollection();
+    const art = equipped && cache.get(equipped);
+    if (equipped && art) {
+      cache.delete(equipped);
+      cache.set(equipped, art);
+    } else if (equipped) request(equipped);
+    equipPaint(root, art ?? null);
+  }
+
+  refresh();
+  const unsubscribe = subscribeFinishes(refresh);
+  return {
+    // The bolt action is mounted asynchronously, after the other five rigs.
+    ready() {
+      refresh();
+      request(reward);
+    },
+    dispose() {
+      disposed = true;
+      unsubscribe();
+      cache.forEach(disposeArt);
+      cache.clear();
+    },
   };
 }
 
 /** Paints a skin over a material that keeps its own baked maps. Its meshes need an `aRifle` attribute. */
 function skinMaterial(material: THREE.MeshStandardMaterial, skin: Skin, frame: THREE.Matrix4) {
+  const paint = bindPaint(material, frame, skin.key);
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, skinUniforms(skin, frame));
+    Object.assign(shader.uniforms, paint);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\nattribute vec3 aRifle;\n${SKIN_VERTEX_PARS}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>\n${SKIN_VERTEX}`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\n${NOISE_GLSL}${SKIN_PARS}`)
-      .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>\n${skinApply(skin.paint)}`);
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${SKIN_RELIEF}`)
+      .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>\n${skinApply(skin)}`);
   };
   material.customProgramCacheKey = () => `hyperstrike-skin:${skin.key}`;
   material.needsUpdate = true;
@@ -72,11 +185,12 @@ function wearMaterial(finish: Finish, wearWidth: number, noiseScale: number, fra
     metalness: 1,
     ...finish.options,
   });
+  const paint = skin && bindPaint(material, frame, skin.key);
   material.onBeforeCompile = (shader) => {
     shader.uniforms.wearColor = { value: finish.wearColor };
     shader.uniforms.wearSurface = { value: new THREE.Vector4(finish.wearRoughness, finish.wearMetalness, finish.wearAmount, wearWidth) };
     shader.uniforms.wearNoiseScale = { value: noiseScale };
-    if (skin) Object.assign(shader.uniforms, skinUniforms(skin, frame));
+    if (paint) Object.assign(shader.uniforms, paint);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", /* glsl */`#include <common>
         attribute vec3 aBary;
@@ -102,8 +216,9 @@ function wearMaterial(finish: Finish, wearWidth: number, noiseScale: number, fra
         ${NOISE_GLSL}
         ${skin ? SKIN_PARS : ""}
       `)
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${skin ? SKIN_RELIEF : ""}`)
       .replace("#include <metalnessmap_fragment>", /* glsl */`#include <metalnessmap_fragment>
-        ${skin ? skinApply(skin.paint) : ""}
+        ${skin ? skinApply(skin) : ""}
         {
           vec3 distanceToEdge = vBary * vEdgeHeight;
           // Small parts get proportionally thinner wear so they are never worn all over.
@@ -113,6 +228,7 @@ function wearMaterial(finish: Finish, wearWidth: number, noiseScale: number, fra
           float breakup = wearFbm(vRifle * wearNoiseScale);
           float scuff = smoothstep(0.7, 0.86, wearFbm(vRifle * wearNoiseScale * 0.45 + 21.0)) * 0.55;
           float wear = clamp(max(smoothstep(0.34, 0.72, edge * (0.35 + breakup * 1.25)), scuff * breakup) * wearSurface.z, 0.0, 1.0);
+          ${skin ? "skinHeight *= 1. - wear;" : ""}
           diffuseColor.rgb = mix(diffuseColor.rgb, wearColor, wear);
           roughnessFactor = mix(roughnessFactor, wearSurface.x, wear);
           metalnessFactor = mix(metalnessFactor, wearSurface.y, wear);
@@ -134,66 +250,68 @@ function surfaceGeometry(mesh: THREE.Mesh, toRifle: THREE.Matrix4, uvScale: numb
   const count = position.count, triangles = count / 3;
   const rifle = new Float32Array(count * 3), uv = new Float32Array(count * 2);
   const bary = new Float32Array(count * 3), edge = new Float32Array(count * 3), edgeHeight = new Float32Array(count * 3);
-  const points: THREE.Vector3[] = [];
-  const v = new THREE.Vector3();
-  for (let i = 0; i < count; i += 1) {
-    v.fromBufferAttribute(position, i).applyMatrix4(toRifle);
-    points.push(v.clone());
-    rifle.set([v.x, v.y, v.z], i * 3);
-  }
+  // Weld only for edge tests. Integer IDs avoid creating strings and a
+  // separate JS object per triangle corner during every cold weapon build.
   const quantum = 1 / (uvScale * 400);
-  const key = (p: THREE.Vector3) => `${Math.round(p.x / quantum)},${Math.round(p.y / quantum)},${Math.round(p.z / quantum)}`;
-  const keys = points.map(key);
-  const normals: THREE.Vector3[] = [];
-  const edges = new Map<string, Array<{ triangle: number; opposite: number }>>();
-  const ab = new THREE.Vector3(), ac = new THREE.Vector3();
-  for (let t = 0; t < triangles; t += 1) {
-    const a = t * 3, b = a + 1, c = a + 2;
-    const normal = ab.subVectors(points[b], points[a]).cross(ac.subVectors(points[c], points[a])).clone();
-    const area = normal.length();
-    normal.normalize();
-    normals.push(normal);
-    // Box projection per triangle keeps every face free of stretching.
+  const keys = new Uint32Array(count);
+  const ids = new Map<number | string, number>();
+  const points = new Float64Array(count * 3);
+  const normals = new Float64Array(count * 3);
+  const edges = new Map<number, number>();
+  const next = new Int32Array(count);
+  const v = new THREE.Vector3(), ab = new THREE.Vector3(), ac = new THREE.Vector3();
+  for (let i = 0; i < count; i++) {
+    v.fromBufferAttribute(position, i).applyMatrix4(toRifle);
+    v.toArray(rifle, i * 3);
+    v.toArray(points, i * 3);
+    const x = Math.round(v.x / quantum), y = Math.round(v.y / quantum), z = Math.round(v.z / quantum);
+    const key = Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) < 65536
+      ? (x * 131072 + y) * 131072 + z
+      : `${x},${y},${z}`;
+    const id = ids.get(key) ?? i;
+    if (id === i) ids.set(key, i);
+    keys[i] = id;
+  }
+  for (let t = 0; t < triangles; t++) {
+    const a = t * 3;
+    v.fromArray(points, a * 3);
+    ab.fromArray(points, a * 3 + 3).sub(v);
+    ac.fromArray(points, a * 3 + 6).sub(v);
+    const normal = ab.cross(ac), area = normal.length();
+    normal.normalize().toArray(normals, a);
     const ax = Math.abs(normal.x), ay = Math.abs(normal.y), az = Math.abs(normal.z);
-    for (const i of [a, b, c]) {
-      const p = points[i];
-      if (ax >= ay && ax >= az) uv.set([p.z * uvScale, p.y * uvScale], i * 2);
-      else if (ay >= az) uv.set([p.x * uvScale, p.z * uvScale], i * 2);
-      else uv.set([p.x * uvScale, p.y * uvScale], i * 2);
-    }
-    bary.set([1, 0, 0, 0, 1, 0, 0, 0, 1], a * 3);
-    for (let corner = 0; corner < 3; corner += 1) {
+    for (let corner = 0; corner < 3; corner++) {
+      const i = a + corner;
+      v.fromArray(points, i * 3);
+      uv[i * 2] = (ax >= ay && ax >= az ? v.z : v.x) * uvScale;
+      uv[i * 2 + 1] = (ay > ax && ay >= az ? v.z : v.y) * uvScale;
+      bary[i * 3 + corner] = 1;
       const p = a + (corner + 1) % 3, q = a + (corner + 2) % 3;
-      const length = points[p].distanceTo(points[q]);
+      const length = v.fromArray(points, p * 3).distanceTo(ac.fromArray(points, q * 3));
       const height = length > 0 ? area / length : 0;
-      for (const i of [a, b, c]) edgeHeight[i * 3 + corner] = height;
-      const id = keys[p] < keys[q] ? `${keys[p]}|${keys[q]}` : `${keys[q]}|${keys[p]}`;
-      const list = edges.get(id);
-      if (list) list.push({ triangle: t, opposite: a + corner });
-      else edges.set(id, [{ triangle: t, opposite: a + corner }]);
+      for (let j = a; j < a + 3; j++) edgeHeight[j * 3 + corner] = height;
+      const key = Math.min(keys[p], keys[q]) * count + Math.max(keys[p], keys[q]);
+      next[i] = edges.get(key) ?? -1;
+      edges.set(key, i);
     }
   }
-  const offset = new THREE.Vector3();
-  edges.forEach((faces) => {
-    if (faces.length < 2) return;
-    for (const face of faces) {
+  for (const head of edges.values()) {
+    if (next[head] < 0) continue;
+    for (let i = head; i >= 0; i = next[i]) {
+      const corner = i % 3, a = i - corner;
+      ab.fromArray(normals, a);
+      ac.fromArray(points, (a + (corner + 1) % 3) * 3);
       let sharp = 0;
-      for (const other of faces) {
-        if (other === face) continue;
-        const alignment = normals[face.triangle].dot(normals[other.triangle]);
-        if (alignment > 0.78) continue;
-        // Convex when the neighbouring triangle falls away behind this face.
-        const anchor = points[face.triangle * 3 + ((face.opposite - face.triangle * 3 + 1) % 3)];
-        if (offset.subVectors(points[other.opposite], anchor).dot(normals[face.triangle]) < -quantum * 0.25) {
-          sharp = Math.max(sharp, THREE.MathUtils.clamp((0.78 - alignment) / 0.5 + 0.55, 0, 1));
-        }
+      for (let j = head; j >= 0; j = next[j]) {
+        if (j === i) continue;
+        const alignment = ab.dot(v.fromArray(normals, j - j % 3));
+        if (alignment > .78) continue;
+        if (v.fromArray(points, j * 3).sub(ac).dot(ab) < -quantum * .25)
+          sharp = Math.max(sharp, THREE.MathUtils.clamp((.78 - alignment) / .5 + .55, 0, 1));
       }
-      if (sharp > 0) {
-        const corner = face.opposite - face.triangle * 3;
-        for (let i = 0; i < 3; i += 1) edge[(face.triangle * 3 + i) * 3 + corner] = sharp;
-      }
+      if (sharp > 0) for (let j = a; j < a + 3; j++) edge[j * 3 + corner] = sharp;
     }
-  });
+  }
   source.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   source.setAttribute("aRifle", new THREE.BufferAttribute(rifle, 3));
   source.setAttribute("aBary", new THREE.BufferAttribute(bary, 3));

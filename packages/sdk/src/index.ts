@@ -37,17 +37,75 @@ export function mintQuote(supply: bigint, quantity: bigint, hsxUsdE8: bigint) {
     usdE18,
   };
 }
+export const finishFeeTiers = [
+  { minimum: 0, bps: 20n },
+  { minimum: 1, bps: 19n },
+  { minimum: 3, bps: 18n },
+  { minimum: 6, bps: 16n },
+  { minimum: 10, bps: 14n },
+  { minimum: 14, bps: 12n },
+  { minimum: 18, bps: 10n },
+] as const;
+export const baseFeeBps = finishFeeTiers[0].bps;
+
+export function finishFee(families: number) {
+  if (!Number.isInteger(families) || families < 0 || families > 18)
+    throw Error("Invalid finish count");
+  const index = finishFeeTiers.findIndex((tier) => tier.minimum > families);
+  const { bps } = finishFeeTiers[(index < 0 ? finishFeeTiers.length : index) - 1];
+  return {
+    bps,
+    discount: Number(((baseFeeBps - bps) * 100n) / baseFeeBps),
+    next: index < 0 ? null : finishFeeTiers[index],
+  };
+}
+
+export const tradingFee = (basis: bigint, bps: bigint = baseFeeBps) =>
+  ceil(basis * bps, 10_000n);
+
+export const marketQuoteAbi = [
+  "function quoteFor(address,bool,uint8,uint256) view returns(uint256,uint256,uint256,uint256,uint256,bool)",
+  "function quoteBuy(uint8,uint256) view returns(uint256,uint256,uint256)",
+  "function quoteSell(uint8,uint256) view returns(uint256,uint256,uint256)",
+];
+
+// A missing selector on an older immutable market can use the original ABI.
+// Never treat a network error or a failed ownership check as a successful quote.
+export async function readWalletQuote(
+  isBuy: boolean,
+  amount: bigint,
+  read: () => Promise<[bigint, bigint, bigint, bigint, bigint, boolean]>,
+  legacy: () => Promise<[bigint, bigint, bigint]>,
+) {
+  const [output, backing, fee, feeBps, count, enabled] = await read().catch(
+    async (error) => {
+      if (error?.code !== "CALL_EXCEPTION" || error.data !== "0x") throw error;
+      const [out, base, paid] = await legacy();
+      return [out, base, paid, baseFeeBps, 0n, false] as const;
+    },
+  );
+  const families = Number(count);
+  const basis = isBuy ? amount : backing;
+  if (
+    (!enabled && count !== 0n) ||
+    feeBps !== finishFee(families).bps ||
+    fee !== tradingFee(basis, feeBps) ||
+    (isBuy ? backing : output) + fee !== basis
+  ) throw Error("Market fee does not match the reviewed schedule");
+  return { output, backing, fee, feeBps, families, enabled, feeSaved: tradingFee(basis) - fee };
+}
+
 // Complete-set collateral enters BOTH reserves before the selected side is paid out.
 export function quoteBuy(
   yes: bigint,
   no: bigint,
   side: "YES" | "NO",
   gross: bigint,
-  feeBps = 20n,
+  feeBps: bigint = baseFeeBps,
 ) {
   if (yes <= 0n || no <= 0n || gross <= 0n)
     throw new Error("Insufficient liquidity");
-  const fee = ceil(gross * feeBps, 10_000n),
+  const fee = tradingFee(gross, feeBps),
     net = gross - fee;
   const own = side === "YES" ? yes : no,
     other = side === "YES" ? no : yes;
@@ -67,7 +125,7 @@ export function quoteSell(
   no: bigint,
   side: "YES" | "NO",
   tokens: bigint,
-  feeBps = 20n,
+  feeBps: bigint = baseFeeBps,
 ) {
   if (yes <= 0n || no <= 0n || tokens <= 0n)
     throw new Error("Insufficient liquidity");
@@ -81,7 +139,7 @@ export function quoteSell(
     if ((own + tokens - m) * (other - m) >= k) lo = m;
     else hi = m - 1n;
   }
-  const fee = ceil(lo * feeBps, 10_000n),
+  const fee = tradingFee(lo, feeBps),
     collateral = lo - fee;
   if (collateral <= 0n) throw new Error("Zero output");
   return {

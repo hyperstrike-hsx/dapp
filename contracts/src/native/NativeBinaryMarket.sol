@@ -88,13 +88,25 @@ contract NativeBinaryMarket is ReentrancyGuard {
     }
 
     function quoteBuy(uint8 side, uint256 gross) public view returns (uint256 tokens, uint256 net, uint256 fee) {
-        require(side < 2, "side");
-        return NativeMarketAMM.buy(reserve[side], reserve[1 - side], gross);
+        (tokens, net, fee,,,) = quoteFor(msg.sender, true, side, gross);
     }
 
     function quoteSell(uint8 side, uint256 tokens) public view returns (uint256 output, uint256 merged, uint256 fee) {
+        (output, merged, fee,,,) = quoteFor(msg.sender, false, side, tokens);
+    }
+
+    /// Read-only wallet preview. Execution always prices the actual caller via quoteBuy/quoteSell.
+    function quoteFor(address trader, bool isBuy, uint8 side, uint256 amount)
+        public
+        view
+        returns (uint256 output, uint256 backing, uint256 fee, uint256 bps, uint256 families, bool enabled)
+    {
         require(side < 2, "side");
-        return NativeMarketAMM.sell(reserve[side], reserve[1 - side], tokens);
+        (bps, families, enabled) = config.tradingFee(trader);
+        uint256 own = reserve[side];
+        uint256 other = reserve[1 - side];
+        if (isBuy) (output, backing, fee) = NativeMarketAMM.buy(own, other, amount, bps);
+        else (output, backing, fee) = NativeMarketAMM.sell(own, other, amount, bps);
     }
 
     function checkTrade(uint64 deadline) private view {

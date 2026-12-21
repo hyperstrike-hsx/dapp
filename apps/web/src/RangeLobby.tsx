@@ -1,7 +1,13 @@
+import { finishAddress } from "./range/qualification";
+import { FinishMint, finishPattern } from "./FinishMint";
+import type { useFinishWallet } from "./finishWallet";
+import { families, getCollection, issue, selectFinish, subscribeFinishes } from "./range/families";
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 import { RANGE_MAPS, type RangeMapId } from "./range/mapList";
 
 type Props = {
+  account: ReturnType<typeof useFinishWallet>;
+  connect: () => Promise<boolean>;
   /** The range that is loaded behind this screen. */
   current: RangeMapId;
   /** True once the visitor has been in the range: this is then a pause screen. */
@@ -29,6 +35,7 @@ const CONTROLS: Array<[string, string]> = [
   ["E", "use props"],
   ["G", "drop"],
   ["F", "inspect"],
+  ["K", "swap skin"],
   ["L", "flashlight"],
   ["Q", "last weapon"],
   ["1–0", "weapons"],
@@ -40,6 +47,7 @@ const TOUCH_CONTROLS: Array<[string, string]> = [
   ["DRAG", "aim"],
   ["FIRE", "hold"],
   ["TAP PROMPT", "use"],
+  ["SKINS", "swap skin"],
 ];
 
 // On a narrow screen the briefing is one long column, so its one action is docked to the bottom edge.
@@ -58,7 +66,7 @@ const isNarrow = () => window.matchMedia(NARROW).matches;
  * into play (on the loaded one, straight back in). Pointing at a card, or reaching it with the
  * keyboard, is enough to read about it first.
  */
-export function RangeLobby({ current, entered, touch, onDeploy, onLoad, onFoundry, onChart, tools }: Props) {
+export function RangeLobby({ account, connect, current, entered, touch, onDeploy, onLoad, onFoundry, onChart, tools }: Props) {
   const docked = useSyncExternalStore(watchNarrow, isNarrow, () => false);
   /** The range being read about without being loaded: under the mouse, or reached with the keyboard. */
   const [peek, setPeek] = useState<RangeMapId | null>(null);
@@ -111,26 +119,83 @@ export function RangeLobby({ current, entered, touch, onDeploy, onLoad, onFoundr
   ));
   // Every range's text sits in the same cell, so the panel is as tall as the longest and nothing
   // below it moves while the mouse travels over the cards. One long column has no mouse to follow.
+  const finishes = useSyncExternalStore(subscribeFinishes, getCollection, getCollection);
+  const feature =
+    finishes.equipped ?? finishes.owned.find((id) => !account.owned.includes(id)) ?? finishes.owned[0] ?? current;
+  const unlocked = finishes.owned.includes(feature);
   const sheets = docked ? [info] : RANGE_MAPS;
 
   return (
     <section className={`range-lobby ${entered ? "paused" : ""} ${docked ? "docked" : ""}`} aria-label="Range briefing">
       <div className="lobby-shell">
-        <header className="lobby-top">
-          <strong>{entered ? "PAUSED" : "RANGE BRIEFING"}</strong>
-          <div className="range-utilities">
-            <button onClick={onFoundry}>STRIKE FOUNDRY ↗</button>
-            <button onClick={onChart}>$HSX CANDLE CHART ↗</button>
-            <a href="/models/zombies/credits.html" target="_blank" rel="noopener noreferrer" style={{color:"inherit",fontSize:11,alignSelf:"center"}}>Credits ↗</a>
-          </div>
-          {tools}
-        </header>
+        <div className="lobby-head-group">
+          <header className="lobby-top">
+            <strong>{entered ? "PAUSED" : "RANGE BRIEFING"}</strong>
+            <div className="range-utilities">
+              <button onClick={onFoundry}>STRIKE FOUNDRY ↗</button>
+              <button onClick={onChart}>$HSX CANDLE CHART ↗</button>
+              <a
+                href="/models/zombies/credits.html"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="brief-credits"
+              >
+                CREDITS ↗
+              </a>
+            </div>
+            {tools}
+          </header>
+          <section className="brief-skins" aria-label="Weapon skins">
+            <div className="brief-swatch" style={{ background: finishPattern(feature) }} aria-hidden="true" />
+            <div className="brief-family">
+              <span>SKIN COLLECTION &nbsp; / &nbsp; {finishes.owned.length} OF 18</span>
+              <strong>{families[feature][0]}</strong>
+            </div>
+            <p>
+              {account.owned.includes(feature)
+                ? "Wallet owned · All six weapons"
+                : unlocked
+                  ? finishAddress
+                    ? "Mint to keep this family across devices"
+                    : "Free local unlock · Mint preview"
+                  : "Hit 8/8 here to unlock this family for free"}
+            </p>
+            <label>
+              <span>EQUIPPED</span>
+              <select
+                className="weapon-finish"
+                aria-label="Weapon finish for all weapons"
+                title="Hit all 8 targets at a range to unlock its finish"
+                value={finishes.equipped ?? ""}
+                onChange={(event) => selectFinish((event.target.value || null) as RangeMapId | null)}
+              >
+                <option value="">
+                  {issue[0]} · {finishes.owned.length}/18
+                </option>
+                {RANGE_MAPS.map(({ id, name }) => (
+                  <option key={id} value={id} disabled={!finishes.owned.includes(id)}>
+                    {families[id][0]} · {name}
+                    {account.owned.includes(id) ? " (wallet)" : finishes.owned.includes(id) ? "" : " (8/8 required)"}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <FinishMint id={feature} account={account} connect={connect} />
+          </section>
+        </div>
         <div className="lobby-brief">
           <figure className="lobby-shot">
             {missing[info.id] ? (
-              <div className="lobby-shot-blank" aria-hidden="true">{info.code}</div>
+              <div className="lobby-shot-blank" aria-hidden="true">
+                {info.code}
+              </div>
             ) : (
-              <img key={info.id} src={picture(info.id)} alt={`View of ${info.name}`} onError={() => noPicture(info.id)} />
+              <img
+                key={info.id}
+                src={picture(info.id)}
+                alt={`View of ${info.name}`}
+                onError={() => noPicture(info.id)}
+              />
             )}
             <figcaption>
               <span>RANGE {info.code}</span>
@@ -141,15 +206,32 @@ export function RangeLobby({ current, entered, touch, onDeploy, onLoad, onFoundr
             <span className="lobby-eyebrow">{entered ? "OPERATION PAUSED" : "THE ECONOMY IS YOUR TARGET."}</span>
             <div className="lobby-sheets">
               {sheets.map((entry) => (
-                <div key={entry.id} className="lobby-sheet" aria-hidden={entry.id !== shown} data-shown={entry.id === shown || undefined}>
+                <div
+                  key={entry.id}
+                  className="lobby-sheet"
+                  aria-hidden={entry.id !== shown}
+                  data-shown={entry.id === shown || undefined}
+                >
                   <h2>{entry.name}</h2>
                   <p className="lobby-line">{entry.line}</p>
                   <p className="lobby-text">{entry.brief}</p>
                   <dl className="lobby-facts">
-                    <div><dt>SETTING</dt><dd>{entry.setting}</dd></div>
-                    <div><dt>LIGHT</dt><dd>{entry.light}</dd></div>
-                    <div><dt>AIR</dt><dd>{entry.air}</dd></div>
-                    <div><dt>SOUND</dt><dd>{entry.sound}</dd></div>
+                    <div>
+                      <dt>SETTING</dt>
+                      <dd>{entry.setting}</dd>
+                    </div>
+                    <div>
+                      <dt>LIGHT</dt>
+                      <dd>{entry.light}</dd>
+                    </div>
+                    <div>
+                      <dt>AIR</dt>
+                      <dd>{entry.air}</dd>
+                    </div>
+                    <div>
+                      <dt>SOUND</dt>
+                      <dd>{entry.sound}</dd>
+                    </div>
                   </dl>
                 </div>
               ))}
@@ -158,7 +240,9 @@ export function RangeLobby({ current, entered, touch, onDeploy, onLoad, onFoundr
               <div className="lobby-action" data-peek={!loaded || undefined}>
                 {action}
                 <p className="lobby-pick" aria-hidden={loaded}>
-                  <strong>{touch ? "TAP" : "CLICK"} TO DEPLOY HERE{" "}↗</strong>
+                  <strong>
+                    {touch ? "TAP" : "CLICK"} TO DEPLOY HERE{" "}↗
+                  </strong>
                   <span>
                     {entered
                       ? "This ends the session in progress. Your staged orders are kept."
@@ -181,20 +265,30 @@ export function RangeLobby({ current, entered, touch, onDeploy, onLoad, onFoundr
           role="group"
           aria-label="Ranges"
           onKeyDown={onKeys}
-          onPointerLeave={(event) => { if (event.pointerType === "mouse") setPeek(null); }}
-          onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setPeek(null); }}
+          onPointerLeave={(event) => {
+            if (event.pointerType === "mouse") setPeek(null);
+          }}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setPeek(null);
+          }}
         >
           {RANGE_MAPS.map((entry, index) => (
             <button
               key={entry.id}
-              ref={(node) => { cards.current[index] = node; }}
+              ref={(node) => {
+                cards.current[index] = node;
+              }}
               aria-current={entry.id === current || undefined}
               aria-label={`${entry.name}, range ${entry.code}: ${entry.id === current ? (entered ? "loaded, resume" : "loaded, deploy") : "load and deploy"}`}
               tabIndex={entry.id === shown ? 0 : -1}
               className={`${entry.id === shown ? "shown" : ""} ${entry.id === current ? "loaded" : ""}`}
               onClick={() => pick(entry.id)}
-              onPointerEnter={(event) => { if (event.pointerType === "mouse") setPeek(entry.id); }}
-              onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) setPeek(entry.id); }}
+              onPointerEnter={(event) => {
+                if (event.pointerType === "mouse") setPeek(entry.id);
+              }}
+              onFocus={(event) => {
+                if (event.currentTarget.matches(":focus-visible")) setPeek(entry.id);
+              }}
             >
               <span className="lobby-thumb">
                 {missing[entry.id] ? (
@@ -203,7 +297,10 @@ export function RangeLobby({ current, entered, touch, onDeploy, onLoad, onFoundr
                   <img src={picture(entry.id)} alt="" loading="lazy" onError={() => noPicture(entry.id)} />
                 )}
                 {entry.id === current && <b>LOADED</b>}
-                <u aria-hidden="true">{entry.id === current && entered ? "RESUME" : "DEPLOY"}{" "}↗</u>
+                <u aria-hidden="true">
+                  {entry.id === current && entered ? "RESUME" : "DEPLOY"}
+                  {" "}↗
+                </u>
               </span>
               <span className="lobby-card-text">
                 <small>RANGE {entry.code}</small>

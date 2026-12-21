@@ -1,4 +1,7 @@
-import { beforeAll, afterAll, describe, it, expect } from "vitest";
+import { beforeAll, afterAll, describe, it, expect, vi } from "vitest";
+import { Interface, ZeroAddress } from "ethers";
+import { createServer } from "node:http";
+import { marketQuoteAbi, quoteBuy } from "@hyperstrike/sdk";
 import type { AddressInfo } from "node:net";
 process.env.HS_DATABASE_PATH = ":memory:";
 process.env.NODE_ENV = "test";
@@ -13,6 +16,22 @@ afterAll(async () => {
   db.close();
 });
 describe("public API fails closed", () => {
+  it("limits the skin release API to the three qualification POSTs", async () => {
+    vi.stubEnv("RANGE_FINISH_ONLY", "true");
+    try {
+      for (const [path, method] of [
+        ["/v1/markets", "GET"], ["/v1/markets/quote", "POST"], ["/v1/strike/quote", "GET"],
+        ["/v1/finishes/start", "GET"], ["/v1/finishes/other", "POST"],
+      ]) {
+        expect((await fetch(base + path, { method })).status).toBe(404);
+      }
+      for (const action of ["start", "hit", "award"]) {
+        expect((await fetch(base + "/v1/finishes/" + action, { method: "POST" })).status).toBe(503);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it("exposes five canonical indexes, never invented observations", async () => {
     const r = await fetch(`${base}/v1/indexes`);
     const rows = await r.json();
@@ -42,6 +61,76 @@ describe("public API fails closed", () => {
     expect(r.status).toBe(400);
     expect((await r.json()).error).toContain("Unsupported field");
   });
+  it.each([{ trader: "invalid" }, { feeBps: 10 }, { families: 18 }])(
+    "rejects invalid wallets and client-supplied fee terms %j", async (extra) => {
+      const r = await fetch(`${base}/v1/markets/quote`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ marketId: "missing", side: "YES", action: "BUY", amount: "25", ...extra }),
+      });
+      expect(r.status).toBe(400);
+    },
+  );
+  it("quotes the supplied trading wallet at one block and defaults to the base rate", async () => {
+    const marketId = "0x" + "11".repeat(20);
+    const wallet = "0x" + "22".repeat(20);
+    const abi = new Interface([
+      ...marketQuoteAbi, "function reserve(uint256) view returns(uint256)", "function state() view returns(uint8)",
+    ]);
+    const reserves = 5_000_000_000n;
+    const blocks: string[] = [];
+    function reply(method: string, params: unknown[]) {
+      if (method === "eth_chainId") return "0x3e7";
+      if (method === "eth_blockNumber") return "0x42";
+      if (method !== "eth_call" || !Array.isArray(params)) throw Error("Unexpected RPC call");
+      blocks.push(String(params[1]));
+      const call = abi.parseTransaction(params[0] as { data: string })!;
+      if (call.name === "state") return abi.encodeFunctionResult(call.name, [0]);
+      if (call.name === "reserve") return abi.encodeFunctionResult(call.name, [reserves]);
+      const [trader, buy, side, input] = call.args;
+      if (!buy || side !== 1n || ![wallet, ZeroAddress].includes(trader)) throw Error("Unexpected quote");
+      const bps = trader === wallet ? 16n : 20n;
+      const q = quoteBuy(reserves, reserves, "NO", input, bps);
+      return abi.encodeFunctionResult(call.name, [q.tokens, q.net, q.fee, bps, trader === wallet ? 6 : 0, true]);
+    }
+    const rpc = createServer(async (req, res) => {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      const calls = JSON.parse(body);
+      function respond({ id, method, params }: { id: number; method: string; params: unknown[] }) {
+        try {
+          return { id, jsonrpc: "2.0", result: reply(method, params) };
+        } catch {
+          return { id, jsonrpc: "2.0", error: { code: -32602, message: "Invalid RPC request" } };
+        }
+      }
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify(Array.isArray(calls) ? calls.map(respond) : respond(calls)));
+    });
+    await new Promise<void>((resolve) => rpc.listen(0, "127.0.0.1", resolve));
+    vi.stubEnv("HS_RPC_URL", `http://127.0.0.1:${(rpc.address() as AddressInfo).port}`);
+    db.exec("SAVEPOINT quoteTest");
+    try {
+      db.prepare("INSERT INTO markets VALUES(?,?,?,?)").run(marketId, "sample", "HS-CS50", "{}");
+      for (const trader of [wallet, undefined]) {
+        const r = await fetch(`${base}/v1/markets/quote`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ marketId, trader, side: "NO", action: "BUY", amount: "25000000" }),
+        });
+        expect(await r.json()).toMatchObject({
+          trader: trader ?? ZeroAddress, feeBps: trader ? 16 : 20, families: trader ? 6 : 0,
+          fee: trader ? "40000" : "50000", feeSaved: trader ? "10000" : "0", skinDiscountsEnabled: true,
+        });
+      }
+      expect(blocks).toEqual(Array(8).fill("0x42"));
+    } finally {
+      db.exec("ROLLBACK TO quoteTest; RELEASE quoteTest");
+      rpc.close();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("never fabricates executable liquidity", async () => {
     const r = await fetch(`${base}/v1/markets/quote`, {
       method: "POST",

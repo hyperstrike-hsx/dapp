@@ -23,5 +23,5 @@ const chart = JSON.parse(
 );
 assert.equal(chart.pool, "0xa92ab5ed3041025b844233b109216c6c3c0bc63c");
 console.log(
-  "Static release verified: five indicative indexes, HSX snapshot, no runtime /v1 references.",
+  "Static market data verified. Five indicative indexes, HSX snapshot, no runtime market API references.",
 );

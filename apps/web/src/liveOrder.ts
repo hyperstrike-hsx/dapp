@@ -1,5 +1,6 @@
 import { ExchangeClient, HttpTransport } from "@nktkas/hyperliquid";
 import { BrowserProvider, Contract, ZeroAddress, parseUnits } from "ethers";
+import { API_ENABLED } from "./dataMode";
 import { HSX_ADDRESS } from "./hsx";
 import { outcomeAssetId, outcomeCoin } from "./hip4";
 import type { VoteSide } from "./types";
@@ -12,7 +13,7 @@ declare global {
   }
 }
 
-const GATE_ADDRESS = import.meta.env.VITE_HSX_BURN_GATE_ADDRESS as string | undefined;
+const GATE_ADDRESS = API_ENABLED ? import.meta.env.VITE_HSX_BURN_GATE_ADDRESS as string | undefined : undefined;
 const HYPEREVM_CHAIN_ID = "0x3e7";
 const GATE_ABI = [
   "function burnToParticipate(uint64 outcomeId, bytes32 orderId, uint256 orderValueE18)",

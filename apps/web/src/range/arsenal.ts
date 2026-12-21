@@ -369,16 +369,16 @@ function buildDeagle(kit: FinishKit): Built {
   const shouldered = (foot: number, top: number, rib: number): Array<[number, number]> => [[-0.0153, foot], [0.0153, foot], [0.0153, B + 0.003], [rib, top - 0.0035], [rib, top], [-rib, top], [-rib, top - 0.0035], [-0.0153, B + 0.003]];
 
   // Barrel, fixed: rib slotted for a scope mount, ramp foresight, crowned muzzle with the gas plug under it.
-  b.solid(prism(shouldered(0.026, B + 0.0222, 0.0078), -0.226, -0.0702), "anodized");
-  for (let i = 0; i < 9; i += 1) b.box(0.0156, 0.0016, 0.0046, [0, B + 0.0226, -0.094 - i * 0.0115], "anodized", undefined, 0.0005);
-  b.profile([[-0.2195, 0.0648], [-0.2045, 0.0648], [-0.2065, 0.0718], [-0.2125, 0.0718]], 0.0034, "blued", 0, 0.0008);
-  b.tube(0.0086, 0.0064, 0.004, [0, B, -0.2268], "blued", 20);
-  b.cyl(0.0064, 0.002, [0, B, -0.2262], "rubber", "z", 0.0064, 16);
-  b.cyl(0.0032, 0.003, [0, B - 0.0118, -0.2262], "blued", "z", 0.0032, 10);
+  b.solid(prism(shouldered(0.026, B + 0.0222, 0.0078), -0.276, -0.0702), "anodized");
+  for (let i = 0; i < 13; i += 1) b.box(0.0156, 0.0016, 0.0046, [0, B + 0.0226, -0.094 - i * 0.0115], "anodized", undefined, 0.0005);
+  b.profile([[-0.2695, 0.0648], [-0.2545, 0.0648], [-0.2565, 0.0718], [-0.2625, 0.0718]], 0.0034, "blued", 0, 0.0008);
+  b.tube(0.0086, 0.0064, 0.004, [0, B, -0.2768], "blued", 20);
+  b.cyl(0.0064, 0.002, [0, B, -0.2762], "rubber", "z", 0.0064, 16);
+  b.cyl(0.0032, 0.003, [0, B - 0.0118, -0.2762], "blued", "z", 0.0032, 10);
 
   // Frame: one bar from the nose to the tang over the web of the hand, with the works under the barrel and slide.
-  b.profile([[-0.208, 0.0145], [0.035, 0.0145], [0.0445, 0.0075], [0.037, -0.002], [-0.2, -0.002], [-0.208, 0.004]], 0.0296, "parkerized", 0, 0.0022);
-  b.box(0.018, 0.012, 0.124, [0, 0.0205, -0.133], "rubber", undefined, 0.001);
+  b.profile([[-0.258, 0.0145], [0.035, 0.0145], [0.0445, 0.0075], [0.037, -0.002], [-0.25, -0.002], [-0.258, 0.004]], 0.0296, "parkerized", 0, 0.0022);
+  b.box(0.018, 0.012, 0.174, [0, 0.0205, -0.158], "rubber", undefined, 0.001);
   b.box(0.02, 0.021, 0.1, [0, 0.0255, -0.02], "rubber", undefined, 0.001);
   // The next round, waiting under the slide: it shows when the slide is back.
   b.cyl(0.0064, 0.03, [0, 0.0395, -0.052], "brass", "z", 0.0064, 12);
@@ -403,8 +403,8 @@ function buildDeagle(kit: FinishKit): Built {
   // Slide: the block behind the barrel, its two arms forward under the barrel joined at the nose, and what rides on it.
   b.part("bolt", [0, B, -0.07]);
   b.solid(prism(shouldered(0.0145, 0.0605, 0.0086), -0.0715, 0.044, 0.0018), "anodized");
-  for (const x of [-0.0124, 0.0124]) b.box(0.0058, 0.0125, 0.132, [x, 0.0205, -0.137], "anodized", undefined, 0.0012);
-  b.box(0.0306, 0.0125, 0.008, [0, 0.0205, -0.2], "anodized", undefined, 0.0012);
+  for (const x of [-0.0124, 0.0124]) b.box(0.0058, 0.0125, 0.182, [x, 0.0205, -0.162], "anodized", undefined, 0.0012);
+  b.box(0.0306, 0.0125, 0.008, [0, 0.0205, -0.25], "anodized", undefined, 0.0012);
   // Slanted grasping grooves, the safety with its lever on both sides, the rear sight.
   for (let i = 0; i < 6; i += 1) b.box(0.0318, 0.026, 0.0022, [0, 0.0315, -0.004 + i * 0.0048], "anodized", [0.3, 0, 0], 0.0006);
   b.cyl(0.0044, 0.0336, [0, 0.0405, 0.0368], "blued", "x", 0.0044, 12);
@@ -424,7 +424,7 @@ function buildDeagle(kit: FinishKit): Built {
   b.box(0.0285, 0.0065, 0.058, [0, FOOT - 0.0035, 0.0205], "blued", undefined, 0.0018);
 
   const surface = b.finish(kit, DEAGLE_SKINS);
-  return { root: b.root, parts: builtParts(b), muzzle: [0, B, -0.229], port: [0.016, 0.056, -0.05], dispose: surface.dispose };
+  return { root: b.root, parts: builtParts(b), muzzle: [0, B, -0.279], port: [0.016, 0.056, -0.05], dispose: surface.dispose };
 }
 
 // ---- Authored models --------------------------------------------------------

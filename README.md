@@ -21,6 +21,14 @@ This starts only Vite on `localhost:1337`. It serves
 the same checked-in snapshots as production. Open the printed URL in Chrome or
 Firefox for mouse capture. Paper trading and the sports demo require no wallet.
 
+## Optional wallet finishes
+
+The local 8/8 qualification unlocks a free finish for all six weapons. To offer a permanent wallet-bound mint for 1 HYPE plus gas, follow the [range finish deployment guide](infra/runbooks/range-finishes.md). The default build makes no qualification requests. Enabling minting requires a deployed collection and the qualification API. Holding and restoring a minted family only requires the collection address and the connected wallet.
+
+### Paper predictions with live skin minting
+
+Follow the [skin launch plan](infra/runbooks/skin-launch.md) for a static market build with real 1 HYPE skin purchases. It covers the separate qualification API, collection deployment, `pnpm skins:check`, restricted rollout and recovery mode. The full native market launch is a separate release.
+
 ## Deploy the static release
 
 Build with `pnpm install --frozen-lockfile && pnpm build` from the repository root.
@@ -70,7 +78,7 @@ Default SQLite storage is `<repo>/var/hyperstrike.sqlite`, regardless of the ser
 - **LEVEL** asks whether the index reaches a canonical level. **MOVE** asks whether it moves a canonical percentage from its creation reference.
 - **HSX → STRIKE:** minting capacity burns actual HSX supply and pays an integrated HYPE mint cost. The existing HSX address is `0xab5dbc5a6070d066697d8e55471877ea4343ece3`; its reviewed deployment behavior must still pass launch preflight.
 - **Create:** burning exactly one STRIKE, seeding stablecoin liquidity, and registering a unique market happen atomically.
-- **Trade:** native complete-set AMM, 20 bps fee, 30% of that fee accrued to the creator. No participation burn.
+- **Trade:** native complete-set AMM with a 20 bps base fee. [Minted skin families](docs/INDEX_NATIVE_SPEC.md#skin-ownership-and-trading-fees) reduce it to as little as 10 bps on eligible markets. Creators receive 30% of the fee collected. No participation burn.
 - **Resolve:** signed index observations, deterministic settlement windows, one bonded challenge with a three-day adjudication timeout, then claim redemption. Fees are segregated from outcome backing.
 - **Range:** one target hit stages one contract. It does not send an order. Review and explicit confirmation are required; current range targets use paper markets only.
 

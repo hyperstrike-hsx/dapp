@@ -15,6 +15,7 @@
     "@hyperstrike/market-types": "workspace:*",
     "@nktkas/hyperliquid": "^0.33.3",
     "@vitejs/plugin-react": "latest",
+    "cannon-es": "0.20.0",
     "ethers": "^6.17.0",
     "react": "latest",
     "react-dom": "latest",

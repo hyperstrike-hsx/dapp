@@ -313,10 +313,27 @@ export function createArms(anisotropy: number, manager: THREE.LoadingManager, is
   ];
   const SKIN_RADIUS = SKIN * 0.01 * TUNING.scale, UNDER = 0.02, push2 = new THREE.Vector3();
   /** Moves the hand out of the weapon. Returns false when the hand is nowhere near it. */
+  // Cycling the slide invalidates finger contacts, but the palm only probes
+  // the fixed receiver. Reuse its exact solution until the authored pose moves.
+  const palms = new WeakMap<Side, { body: Contact["body"]; start: THREE.Vector3; rotation: THREE.Quaternion; cup: number; end: THREE.Vector3 }>();
   const depenetrate = (s: Side, whole: Contact) => {
     // Only the fixed body pushes a hand away: parts it works or carries are there to be held.
     const contact = whole.body;
     if (whole.closest(s.target.position, 0.22) === Infinity) return false;
+    const pose = s.target;
+    let palm = palms.get(s);
+    if (palm && palm.body === contact && palm.cup === s.cup && palm.start.equals(pose.position) && palm.rotation.equals(pose.quaternion)) {
+      pose.position.copy(palm.end);
+      return true;
+    }
+    if (!palm) {
+      palm = { body: contact, start: new THREE.Vector3(), rotation: new THREE.Quaternion(), cup: s.cup, end: new THREE.Vector3() };
+      palms.set(s, palm);
+    }
+    palm.body = contact;
+    palm.start.copy(pose.position);
+    palm.rotation.copy(pose.quaternion);
+    palm.cup = s.cup;
     let moved = 0;
     for (let pass = 0; pass < 10 && moved < TUNING.give; pass += 1) {
       let worst = 0;
@@ -351,6 +368,7 @@ export function createArms(anisotropy: number, manager: THREE.LoadingManager, is
       s.target.position.addScaledVector(push, step);
       moved += step;
     }
+    palm.end.copy(pose.position);
     return true;
   };
   /** Fingers are tested at full thickness first, then thinner: one lying along a surface is touching it, not blocked by it. */

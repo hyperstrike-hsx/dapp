@@ -78,6 +78,7 @@ export function RangeHud({ weapon, horde, strike }: { weapon: WeaponHud | null; 
               </li>
             ))}
           </ol>
+          <div className="skin-key"><kbd>K</kbd>SWAP SKIN</div>
           <div className="weapon-hud-name">
             <strong>{weapon.name}</strong>
             <span>{weapon.calibre}</span>

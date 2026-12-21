@@ -1,9 +1,24 @@
 import { readFileSync } from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
+import { ARSENAL } from "./arsenalSpec";
 import { RANGE_MAPS } from "./mapList";
 import { fieldRecording, hordeRecordings } from "./recordings";
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("ships a compact, sourced report for each weapon", () => {
+  const credits = readFileSync(new URL("../../public/audio/range/SOURCES.md", import.meta.url), "utf8");
+  const reports = new Set<string>();
+  for (const { id } of ARSENAL) {
+    const path = "shots/" + id + ".mp3";
+    const file = readFileSync(new URL("../../public/audio/range/" + path, import.meta.url));
+    expect(file.length).toBeGreaterThan(3000);
+    expect(file.length).toBeLessThan(40000);
+    expect(credits).toContain(path);
+    reports.add(file.toString("base64"));
+  }
+  expect(reports.size).toBe(ARSENAL.length);
+});
 
 function audio() {
   const sources: AudioBufferSourceNode[] = [];

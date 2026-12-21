@@ -1,3 +1,4 @@
+import { hazardBody } from "../hazards";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { brushedMetal, paintedSteel, pbrMaterial, tile } from "../pbr";
@@ -1637,6 +1638,8 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
     }
     return meshes;
   };
+  for (const z of [CAR_Z, CAR_Z + HL * 2 + .6])
+    hazardBody(kit, "vehicle", [TRACK_X, 1.22, z], [HW * 2 + .08, 2.6, HL * 2]);
   roll(shell.build(withUnit(bothCars), true, true), 2);
   for (const mesh of roll(panes.build(withUnit(bothCars), true, false), 2)) mesh.renderOrder = 4;
   const bodywork = roll(ext.build(withUnit(car1), false, false), 1);

@@ -507,12 +507,18 @@ export function buildFixtures(
     for (const g of new Set([...parts, ...list])) g.dispose();
   }
   uniteParts(frames);
+  if (["coolant manifold","air handler","ticket gate","switch signal","sluice control","quote terminal"].includes(type))
+    for (const mesh of frames) {
+      mesh.userData.hazard = "electric";
+      // Reserve per-site tint before compilation for scorched housings.
+      for (let i=0;i<mesh.count;i++) mesh.setColorAt(i, new THREE.Color(1,1,1));
+    }
   // A collapsing frame also breaks any stock still attached to that site.
   // Removable pieces may already have swapped indices, so match by location.
   const transform = new THREE.Matrix4(),
     origin = new THREE.Vector3(),
     point = new THREE.Vector3();
-  frames[0].userData.collapse = (slot: number) => {
+  frames[0].userData.collapse = (slot: number, spill?: (kind: "liquid", at: THREE.Vector3, scale: number, normal?: THREE.Vector3, drink?: "water" | "beer" | "wine") => void) => {
     frames[0].getMatrixAt(slot, transform);
     origin.setFromMatrixPosition(transform);
     for (const mesh of contents)
@@ -525,6 +531,7 @@ export function buildFixtures(
         range.struck?.(mesh, point, hit);
         // A wooden case takes two hits.
         if (mesh.count === before) range.struck?.(mesh, point, hit);
+        if (mesh.count < before && mesh.userData.hazard === "liquid") spill?.("liquid", point, 0.54, undefined, mesh.userData.contents);
       }
   };
   let emitter: THREE.InstancedMesh | undefined;
@@ -539,6 +546,11 @@ export function buildFixtures(
       ),
     );
     const mesh = kit.instances(geometry, material, transforms, true, false);
+    if (material === bottle || type === "amphora cart") {
+      mesh.userData.hazard = "liquid";
+      mesh.userData.contents = type === "amphora cart" ? "wine" : "beer";
+    }
+    if (kind === "bulb" || type === "quote terminal") mesh.userData.hazard = "electric";
     contents.push(mesh);
     mesh.name = type + " / " + kind;
     if (kind === "timber" || kind === "ceramic") {

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   AbiCoder,
+  ZeroAddress,
   concat,
   ContractFactory,
   Wallet,
@@ -152,6 +153,7 @@ async function deployAll({ provider, signer, addresses, cre, collateralDecimals,
     addresses.HS_COLLATERAL_ADDRESS,
     oracle,
     parseUnits(process.env.HS_PILOT_CAP ?? "10000", collateralDecimals),
+    addresses.RANGE_FINISH_ADDRESS ?? ZeroAddress,
   ]);
   const strike = await deploy("STRIKEToken", [signer.address]);
   const twap = await deploy("HsxV3Twap", [HSX_POOL, HSX, WHYPE, HYPE_PERP_INDEX, 10000]);
@@ -178,6 +180,10 @@ async function deployAll({ provider, signer, addresses, cre, collateralDecimals,
         holder,
       });
   manifest.env = {
+    ...(addresses.RANGE_FINISH_ADDRESS ? {
+      RANGE_FINISH_ADDRESS: addresses.RANGE_FINISH_ADDRESS,
+      VITE_RANGE_FINISH_ADDRESS: addresses.RANGE_FINISH_ADDRESS,
+    } : {}),
     HS_FACTORY_ADDRESS: factory,
     HS_INDEX_ORACLE_ADDRESS: oracle,
     HS_INDEX_REGISTRY_ADDRESS: registry,

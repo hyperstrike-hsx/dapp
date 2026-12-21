@@ -1,3 +1,4 @@
+import { hazardBody } from "./hazards";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -1233,7 +1234,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
     stand("crateAmmo",x-.17,deck+crate,z,yawed(yaw-.04),deal(OLIVE));
     stand("crateAmmo",x-.16,deck+crate+ammo,z,yawed(yaw+.09),deal(OLIVE));
   }
-  // Empty bottles on cover make distinct, breakable plinking targets.
+  // Beer bottles on cover are breakable plinking targets.
   const bottles: PropItem[] = [];
   for (const [x,z,yaw] of barriers) {
     for(const along of [-.88,-.65,.71]) {
@@ -1268,6 +1269,9 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   // ---- Forklift parked along the tape wall in the +x corner, forks grounded -----
   // It stands wholly behind z = 8.3, where the walkway ends, so nobody can walk into it.
   const tyre = (r: number, w: number) => lathe([[r * 0.5, -w / 2], [r - 0.035, -w / 2], [r, -w / 2 + 0.035], [r, w / 2 - 0.035], [r - 0.035, w / 2], [r * 0.5, w / 2]], 20).rotateZ(PI / 2);
+  hazardBody(kit, "vehicle", [8.04, .79, 8.9], [1.22, 1.37, 2.32], PI / 2 + .03);
+  hazardBody(kit, "electric", [9.4, 1.5, 9.1], [.28, .63, .47]);
+  for (const z of [1.42, 1.69, 1.96, 2.23]) hazardBody(kit, "fuel", [9.18, .74, z], [.24, 1.44, .24]);
   at(7.72, 0, 8.9, PI / 2 + 0.03, () => {
     // Wheels.
     for (const x of [-0.5, 0.5]) {

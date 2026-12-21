@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { fieldsOfView, onRangeFov, rangeFov, setRangeFov } from "./range/fov";
 import { cycleRangeVolume, onRangeVolume, rangeVolume } from "./range/volume";
 
 export function RangePerformance({
@@ -9,6 +10,7 @@ export function RangePerformance({
   onQuality: (q: "HIGH" | "PERFORMANCE") => void;
 }) {
   const [fps, setFps] = useState("—");
+  const fov = useSyncExternalStore(onRangeFov, rangeFov);
   const volume = useSyncExternalStore(onRangeVolume, rangeVolume);
   useEffect(() => {
     const timer = setInterval(
@@ -37,6 +39,20 @@ export function RangePerformance({
       >
         {volume > 0 ? `SOUND ${Math.round(volume * 100)}` : "MUTED"}
       </button>
+      <label className="range-fov" title="Vertical field of view. Default 76°">
+        FOV
+        <select
+          aria-label="Vertical field of view"
+          value={fov}
+          onChange={(event) => setRangeFov(Number(event.target.value))}
+        >
+          {fieldsOfView.map((value) => (
+            <option value={value} key={value}>
+              {value}°
+            </option>
+          ))}
+        </select>
+      </label>
     </div>
   );
 }

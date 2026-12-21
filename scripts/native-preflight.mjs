@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { isAbsolute, resolve } from "node:path";
 import {
   Contract,
+  ZeroAddress,
   JsonRpcProvider,
   getAddress,
   hexlify,
@@ -118,6 +119,7 @@ export async function preflight({ rehearse = false, provider: supplied } = {}) {
         "HS_ADMIN_MULTISIG",
         "HS_TREASURY",
         "HS_COLLATERAL_ADDRESS",
+        ...(process.env.RANGE_FINISH_ADDRESS ? ["RANGE_FINISH_ADDRESS"] : []),
         ...(process.env.HS_CONFIG_TIMELOCK ? ["HS_CONFIG_TIMELOCK"] : []),
       ].map((k) => [k, getAddress(process.env[k])]),
     );
@@ -129,6 +131,18 @@ export async function preflight({ rehearse = false, provider: supplied } = {}) {
     })) {
       if ((await provider.getCode(address)) === "0x")
         throw Error(`${name}: no deployed code`);
+    }
+    const collection = addresses.RANGE_FINISH_ADDRESS;
+    if (process.env.VITE_RANGE_FINISH_ADDRESS &&
+        getAddress(process.env.VITE_RANGE_FINISH_ADDRESS) !== collection)
+      throw Error("Web finish collection differs from native fee configuration");
+    if (collection) {
+      const finishes = new Contract(collection, [
+        "function FAMILIES() view returns(uint256)",
+        "function familyCount(address) view returns(uint256)",
+      ], provider);
+      if ((await finishes.FAMILIES()) !== 18n || (await finishes.familyCount(ZeroAddress)) !== 0n)
+        throw Error("Invalid range finish collection");
     }
     // Unset timelock: the deployment creates ConfigTimelock (48h, multisig proposer/executor, no admin).
     if (addresses.HS_CONFIG_TIMELOCK) {
@@ -208,6 +222,11 @@ export async function preflight({ rehearse = false, provider: supplied } = {}) {
         !review.collateral?.noTransferHooks
       )
         throw Error("Collateral transfer-semantics review required");
+      if (collection || review.finishes) {
+        if (!collection || review.finishes?.address?.toLowerCase() !== collection.toLowerCase() ||
+            review.finishes?.codeHash !== keccak256(await provider.getCode(collection)))
+          throw Error("Range finish collection review mismatch");
+      }
       for (const gate of [
         "initialBasketsApproved",
         "twoVenuesPerConstituent",

@@ -1687,7 +1687,6 @@ export function buildCanal(options: RangeOptions, kit = createKit(options)): Ran
   // The far bank, the bridge and the piles as the canal mirrors them. The low sun is behind that bank, so the
   // fronts it shows the water stand in shade, lit by the sky.
   const mirror = track(waterMirror({ level: WATER_Y, toSun: TO_SUN, light: new THREE.Color(0xffcf9a).multiplyScalar(1.6), shade: new THREE.Color(0.62, 0.66, 0.7), bend: 0.8, gain: 1.8 }));
-  kit.frames.push((camera) => mirror.render(kit.renderer, camera));
   const surface = track(waterMaterial({
     time: clock, key: "canal", lean: !high, field: SCUM_GLSL + CANAL_SUN + CANAL_FIELD, rings, mirror,
     uniforms: { canalSkiff: { type: "vec4", value: afloat[0] }, canalBarge: { type: "vec4", value: afloat[1] } },
@@ -1740,6 +1739,18 @@ export function buildCanal(options: RangeOptions, kit = createKit(options)): Ran
   water.receiveShadow = true;
   scene.add(water);
   kit.mirrorHidden.push(water);
+  // A bounding sphere spans most of the district for this long, narrow strip.
+  // Test its actual world bounds before drawing the entire reflected quay.
+  const banks = new THREE.Box3().setFromObject(water).expandByScalar(0.25);
+  const lens = new THREE.Matrix4(), frustum = new THREE.Frustum();
+  let mirrorReady = false;
+  kit.frames.push((camera) => {
+    frustum.setFromProjectionMatrix(lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    if (!mirrorReady || frustum.intersectsBox(banks)) {
+      mirror.render(kit.renderer, camera);
+      mirrorReady = true;
+    }
+  });
 
   // Light the water throws back up onto what stands over it: a moving net under the arch of the bridge, on both
   // quay walls, the side of the water stairs and the piles. One mesh, laid a hair proud of the stone. Each

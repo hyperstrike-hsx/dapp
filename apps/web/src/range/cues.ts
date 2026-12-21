@@ -27,7 +27,7 @@ export const CUE_NAMES = [
   "swiftScream", "metalCreak", "copperTap", "cupClatter", "paTone",
   // Appended with the second set of ranges: thunder beyond the hills, a desk telephone ringing out, an escapement
   "stoneChip", "timberSnap", "glassBreak",
-  "thunderFar", "phoneRing", "clockTick",
+  "thunderFar", "phoneRing", "clockTick", "fuelBlast",
 ] as const;
 
 export type CueName = (typeof CUE_NAMES)[number];

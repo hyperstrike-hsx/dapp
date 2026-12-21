@@ -9,6 +9,7 @@ import {
   type MarketDefinition,
   type Expiry,
 } from "@hyperstrike/market-types";
+import { marketQuoteAbi } from "@hyperstrike/sdk";
 import { API_ENABLED } from "./dataMode";
 const env: Partial<ImportMetaEnv> = API_ENABLED ? import.meta.env : {};
 export const nativeConfig = {
@@ -84,6 +85,12 @@ export async function createNativeMarket(
   await tx.wait();
   return tx.hash as string;
 }
+async function reviewedSigner(trader: string) {
+  const s = await signer();
+  if ((await s.getAddress()) !== trader)
+    throw Error("Wallet changed. Refresh the quote before confirming.");
+  return s;
+}
 export async function tradeNative(
   address: string,
   side: "YES" | "NO",
@@ -91,17 +98,20 @@ export async function tradeNative(
   amount: string,
   minOut: bigint,
   deadline: number,
+  trader: string,
 ) {
   if (!nativeConfig.collateral) throw new Error("Collateral is not configured");
-  const s = await signer();
+  const s = await reviewedSigner(trader);
   const token = new Contract(
     nativeConfig.collateral,
     ["function decimals() view returns(uint8)"],
     s,
   );
   const value = parseUnits(amount, Number(await token.decimals()));
-  if (action === "BUY")
+  if (action === "BUY") {
     await approve(nativeConfig.collateral, address, value, s);
+    await reviewedSigner(trader);
+  }
   const c = new Contract(
     address,
     [
@@ -184,8 +194,7 @@ export async function readNativeMarket(
       "function creator() view returns(address)",
       "function collateral() view returns(address)",
       "function balanceOf(address,uint8) view returns(uint256)",
-      "function quoteBuy(uint8,uint256) view returns(uint256 tokens,uint256 net,uint256 fee)",
-      "function quoteSell(uint8,uint256) view returns(uint256 output,uint256 merged,uint256 fee)",
+      ...marketQuoteAbi,
       "function lockedCollateral() view returns(uint256)",
     ],
     provider,
@@ -209,8 +218,8 @@ export async function readNativeMarket(
     collateral,
   };
 }
-export async function redeemNative(address: string) {
-  const s = await signer();
+export async function redeemNative(address: string, trader: string) {
+  const s = await reviewedSigner(trader);
   const c = new Contract(address, ["function redeem() returns(uint256)"], s);
   const tx = await c.redeem();
   await tx.wait();

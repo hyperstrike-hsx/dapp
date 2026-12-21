@@ -1,3 +1,4 @@
+import { hazardBody } from "../hazards";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -1888,6 +1889,7 @@ export function buildHangar(options: RangeOptions, kit = createKit(options)): Ra
   }));
 
   // Tow tractor hitched to the nose gear.
+  hazardBody(kit, "vehicle", [PLANE.x, .63, 7.55], [1.65, 1.16, 2.86]);
   within(PLANE.x, 0, 7.55, 0, () => {
     yellowB.rbox(1.5, 0.52, 2.7, 0.07, 0, 0.62, 0).rbox(1.3, 0.3, 1.1, 0.06, 0, 1.02, -0.72);
     darkB.rbox(1.56, 0.2, 2.8, 0.04, 0, 0.32, 0);
@@ -2353,6 +2355,7 @@ export function buildHangar(options: RangeOptions, kit = createKit(options)): Ra
   within(-140, 0, -128, 2.2, () => within(0, 0, 0, 0, () => farAircraft(0x2f6f7a, 0xe7e8e4), 0.78));
 
   // Fuel farm behind the service road: three bunded tanks with stair, rail and manifold.
+  for (const x of [-19.5, -6, 7.5]) hazardBody(kit, "fuel", [x, 5, -196], [9, 10, 11]);
   within(-6, 0, -196, 0, () => {
     [-13.5, 0, 13.5].forEach((x, index) => {
       FARWHITE.cyl(5.4, 5.4, 10, x, 5, 0, undefined, 24);
@@ -2455,6 +2458,7 @@ export function buildHangar(options: RangeOptions, kit = createKit(options)): Ra
   });
 
   // Fuel bowser waiting on the apron.
+  hazardBody(kit, "vehicle", [-2, 1.94, -58], [9.6, 2.96, 2.45], .5);
   within(-2, 0, -58, 0.5, () => {
     const tank = new THREE.CapsuleGeometry(1.15, 5.2, 8, 24);
     whiteB.add(tank, -0.9, 2.05, 0, [0, 0, Math.PI / 2]);
@@ -2544,6 +2548,7 @@ export function buildHangar(options: RangeOptions, kit = createKit(options)): Ra
   };
   streamSock(0);
   // Aircraft tractor parked off the lead-out line, its tow bar laid out behind.
+  hazardBody(kit, "vehicle", [-11.6, .95, -39.4], [4.4, 1.82, 2.32], .32);
   within(-11.6, 0, -39.4, 0.32, () => {
     // Ballast chassis between four big wheels, tread-plate deck, bumpers proud at both ends.
     yellowB.rbox(4.3, 0.52, 1.44, 0.06, 0, 0.68, 0).rbox(1.5, 0.52, 2.16, 0.06, 0, 0.68, 0);
@@ -2594,6 +2599,7 @@ export function buildHangar(options: RangeOptions, kit = createKit(options)): Ra
   });
   // Water-filled barriers closing the lane beside the open leaves, and a wheeled extinguisher at the door post.
   for (let k = 0; k < 4; k += 1) within(13.2 + k * 2.08, 0, -36.2 - k * 0.12, 0.05 * (k % 2 ? 1 : -1), () => {
+    hazardBody(kit, "liquid", [13.2 + k * 2.08, .43, -36.2 - k * .12], [2, .86, .42], .05 * (k % 2 ? 1 : -1));
     const shape = new THREE.Shape();
     shape.moveTo(-0.3, 0); shape.lineTo(0.3, 0); shape.lineTo(0.3, 0.16); shape.lineTo(0.13, 0.42); shape.lineTo(0.1, 0.84); shape.lineTo(-0.1, 0.84); shape.lineTo(-0.13, 0.42); shape.lineTo(-0.3, 0.16); shape.closePath();
     const body = new THREE.ExtrudeGeometry(shape, { depth: 1.96, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2 });

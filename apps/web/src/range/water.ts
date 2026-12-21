@@ -105,12 +105,19 @@ export const WATER_GLSL = /* glsl */`
     return (a.yz + b.yz * 0.6) * seen;
   }
   /** A ring spreading from a drop: xy where it fell, z when, w how hard. */
-  vec2 wRing(vec2 p, vec4 ring, float t) {
-    float age = t - ring.z;
-    if (age <= 0.0 || age >= 8.0) return vec2(0.0);
-    vec2 d = p - ring.xy;
-    float r = length(d) + 0.001, front = age * 0.55, band = (r - front) / 0.4;
-    return (d / r) * cos((r - front) * 15.0) * exp(-band * band) * ring.w * (1.0 - age / 8.0) / (1.0 + front * 1.4);
+  vec2 wRing(vec2 p, vec4 ring, float t, float pixel, inout float froth) {
+    float age=t-ring.z;
+    if(age<=0. || age>=8.)return vec2(0.);
+    vec2 d=p-ring.xy;
+    float r=length(d)+.001,front=.64*age;
+    if(r>front+1.) return vec2(0.);
+    // The longer waves outrun the capillaries. Only the breaking front
+    // aerates the water, leaving a short-lived patch of bubbles behind.
+    float u=r-front, trail=r-.41*age;
+    float primary=cos(u*20.)*exp(-u*u*12.)*(1.-smoothstep(.07,.22,pixel));
+    float fine=sin(trail*51.)*exp(-trail*trail*26.-age*.78)*(1.-smoothstep(.024,.085,pixel));
+    froth+=ring.w*exp(-age*2.7)*(exp(-u*u*160.)+1.6*exp(-r*r*22.));
+    return (d/r)*(primary+.64*fine)*ring.w*(1.-age/8.)/(1.+front*1.35);
   }
   /** Rings that never stop, round where a jet or a fall lands: xy where, z how hard, w how far they carry (metres). */
   vec2 wSource(vec2 p, vec4 source, float t) {
@@ -189,7 +196,13 @@ export const WATER_GLSL = /* glsl */`
       vec2 b = wCells(q.yx * 2.1 - bend * 0.5 + 4.1, t * 1.5 + 2.0);
       float fine = 1.0 - smoothstep(0.0, wide * 1.2, b.y - b.x);
       fine *= sqrt(fine) * (0.45 + 0.9 * b.x);
-      net = net * 0.85 + fine * 0.4 + net * fine * 0.8;
+      // Interference concentrates light into narrow folds and bright
+      // cusps within the broad, softer moving net.
+      vec2 lens=q*3.1+bend*1.65;
+      float focus=sin(lens.x+t*.74+cos(lens.y*1.36-t*.52))
+                 +sin(lens.y-t*.65+cos(lens.x*.84+t*.63));
+      float fold=1.-smoothstep(.012,.19,abs(focus));
+      net=net*.69+fine*.33+net*fine*.98+fold*(.5+net+fine);
     #endif
     return net;
   }
@@ -407,7 +420,8 @@ export function waterMaterial(options: WaterOptions) {
       lost += (1.0 - seen) * hard * hard * 0.4;
       height += (mix(nb.x, na.x, phase.z) - 0.75) * hard * 0.3;
     }
-    ${rings.value.length ? `for (int i = 0; i < ${rings.value.length}; i++) slope += wRing(p, waterRings[i], t);` : ""}
+    float impactFoam=0.;
+    ${rings.value.length ? `for (int i = 0; i < ${rings.value.length}; i++) slope += wRing(p, waterRings[i], t, footprint, impactFoam);` : ""}
     ${sources.length ? `for (int i = 0; i < ${sources.length}; i++) slope += wSource(p, waterSources[i], t);` : ""}
     // Wavelets a bank throws back: they leave it square on and die within a few metres.
     vec2 off = wGradient(min(shore, 8.0), p);
@@ -418,32 +432,61 @@ export function waterMaterial(options: WaterOptions) {
         slope += (off / ln) * cos(shore * 8.5 - t * 2.6 + wNoise(p * 0.8) * 5.0) * exp(-shore * 1.25) * waterSkin.z * seen;
       }
     }
+    // Cross-wind capillaries. Transfer unresolved energy to roughness
+    // instead of letting subpixel crests flash as the camera moves.
+    #ifndef W_LEAN
+      float capillary = min(.038,waterSkin.x*.28+.009*speed+.008*churn);
+      float resolve = 1.-smoothstep(.012,.065,footprint);
+      // Two finite advection intervals prevent shearing at current boundaries.
+      vec2 microAt = p*16. + waterWind*t*1.8 + slope*1.7;
+      vec2 micro = wNoiseD(microAt-flow*2.56*phase.x).yz;
+      if(speed>.02) micro=mix(wNoiseD(microAt-flow*2.56*phase.y+7.).yz,micro,phase.z);
+      slope += micro * (capillary * resolve);
+      lost += capillary*capillary*(1.-resolve)*.42;
+    #endif
     vec3 wNormal = normalize(vec3(-slope.x, 1.0, -slope.y));
     normal = normalize((viewMatrix * vec4(wNormal, 0.0)).xyz);
 
     // ---- The body: the bed seen through the water, and the water's own colour where it is deep --------
     vec3 toEye = normalize(cameraPosition - vWaterWorld);
     vec3 into = refract(-toEye, wNormal, 0.75);
-    float run = depth / max(-into.y, 0.25);
+    // Displace the apparent bed with the wave and keep the optical
+    // depth positive over shallow edges.
+    float run = max(.001,depth+height) / max(-into.y, 0.25);
     vec2 bedAt = p + into.xz * run;
     float grain = wNoise(bedAt / waterBody.w) * 0.55 + wNoise(bedAt * 3.1 / waterBody.w + 8.0) * 0.3 + wNoise(bedAt * 0.23 / waterBody.w) * 0.15;
     vec3 bed = waterBed * (0.5 + grain);
     #ifndef W_LEAN
       if (waterBody.y > 0.0) bed *= 1.0 + wCaustic(bedAt / waterBody.z, t) * waterBody.y * exp(-depth * 0.5 / waterBody.x);
     #endif
-    vec3 body = mix(waterDeep, bed, wThrough(run + depth, waterBody.x));
+    vec3 transmission = wThrough(max(.001,run+depth+height), waterBody.x);
+    vec3 body = mix(waterDeep, bed, transmission);
+    // The thin sunlit lip of a moving wave transmits more blue-green light.
+    float crest = smoothstep(.018,.12,height+.042*churn);
+    float forward = pow(max(0.,dot(-toEye,waterSun)),4.);
+    body += waterSunColour * vec3(.022,.14,.12) * crest * (.24+forward)
+          * (1.-wFresnel(dot(wNormal,toEye)));
 
     // ---- Foam: against the banks, where the water is torn, and old foam drifting ----------------------
     float lapping = 0.6 + 0.4 * sin(t * 1.1 + wNoise(p * 0.35) * 6.2832);
-    float amount = churn + waterFoaming.y * exp(-shore / max(waterFoaming.x, 0.01) * (1.6 - 0.8 * lapping)) * lapping;
+    float breaking = crest*smoothstep(.15,.43,length(slope))*.46;
+    float amount = impactFoam + churn + breaking + waterFoaming.y * exp(-shore / max(waterFoaming.x, 0.01) * (1.6 - 0.8 * lapping)) * lapping;
     amount += waterFoaming.z * smoothstep(0.52, 0.8, wNoise((p - flow * phase.x) * 0.16 + 2.0) * phase.z + wNoise((p - flow * phase.y) * 0.16 + 9.0) * (1.0 - phase.z));
     vec2 drift = speed > 0.02 ? flow : waterWind * 0.06;
     float foamSeen = 1.0 - smoothstep(0.6 * waterFoaming.w, 2.4 * waterFoaming.w, footprint);
     vec2 froth = wFoam(p, drift, t, waterFoaming.w, clamp(amount, 0.0, 1.0));
-    float foam = mix(clamp(amount * 0.75, 0.0, 1.0), froth.x, foamSeen);
+    // A curling seam of small bubbles at the moving contact line.
+    float waterline = 1.-smoothstep(.0,.075+footprint,abs(shore-.072*lapping-height));
+    amount += waterline*waterFoaming.y*.25;
+    float foam = mix(clamp(amount * 0.75, 0.0, 1.0), min(1.,froth.x+waterline*waterFoaming.y*.22), foamSeen);
     // Thick foam is whiter than thin: it keeps its grain even in full sun.
     diffuseColor.rgb = mix(body, waterFoam * mix(0.86, 0.5 + 0.95 * froth.y, foamSeen), foam);
     roughnessFactor = clamp(mix(waterSkin.w + sqrt(lost) * 1.5, 0.9, foam), 0.0, 1.0);
+
+    // Subsurface light fades with depth and gathers in the crests.
+    float rimScatter = pow(1.-clamp(dot(wNormal,toEye),0.,1.),2.)*smoothstep(.02,.24,length(slope));
+    totalEmissiveRadiance += (1.-foam)*rimScatter*mix(waterDeep,vec3(.055,.185,.16),.5)
+                            *(.16+.48*forward+.5*crest);
 
     // Sun coming through the backs of the waves toward the eye.
     float glow = pow(clamp(dot(toEye, -normalize(waterSun + wNormal * 0.45)), 0.0, 1.0), 3.0) * clamp(0.35 + height * 9.0 + length(slope) * 2.5, 0.0, 1.0);

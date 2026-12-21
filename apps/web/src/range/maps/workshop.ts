@@ -100,6 +100,7 @@ class Assembly {
     for (const [f, list] of this.batches) {
       const mesh = new T.Mesh(mergeGeometries(list), materials[f]);
       mesh.name = this.root.name + " · " + f;
+      mesh.userData.followMarks = true;
       if (f === "leaf") mesh.userData.walkThrough = true;
       mesh.castShadow = f !== "lamp";
       mesh.receiveShadow = true;
@@ -172,8 +173,8 @@ export function workshop(
   }
   const stand = make(title, scene, [-3.29, 0, 3.05]);
   stand.root.rotation.y = 0.48;
-  const machine = make(kind, stand.root, [0.21, 0.93, 0]);
-  const arm = make("Task light", stand.root, [-0.62, 0.93, -0.19]);
+  const machine = make(kind, stand.root, [0.265, 0.93, 0]);
+  const arm = make("Task light", stand.root, [-0.67, 0.93, -0.19]);
   const trim = classic ? brass : chrome;
   const white = 0xffffff;
   // Cabinet, hardwood butcher block, inset pulls, runners and a loaded shelf.
@@ -244,7 +245,7 @@ export function workshop(
   const joints: Point[] = [
     [0, 0.16, 0],
     [-0.17, 0.71, 0],
-    [0.25, 1.04, 0],
+    [0.012, 1.18, 0],
   ];
   for (let i = 0; i < 3; i++) {
     const [x, y] = joints[i];
@@ -271,8 +272,8 @@ export function workshop(
   arm.hose(
     ebony,
     [
-      [0.25, 1.05, 0],
-      [0.06, 1.04, -0.05],
+      [0.012, 1.19, 0],
+      [-0.14, 1.11, -0.05],
       [-0.22, 0.72, -0.06],
       [-0.12, 0.06, -0.07],
       [-0.08, -0.03, -0.25],
@@ -280,7 +281,7 @@ export function workshop(
     ],
     0.009,
   );
-  const shade = make("Reflector", arm.root, [0.25, 1.04, 0]);
+  const shade = make("Reflector", arm.root, [0.012, 1.18, 0]);
   shade.root.rotation.z = 0.42;
   shade.rod("metal", iron, [0, -0.074, 0], [0, 0.027, 0], 0.058, 20);
   const profile = [
@@ -308,7 +309,7 @@ export function workshop(
   const spot = reflector(lightColor, 6.8, 4.6, 0.98, high);
   spot.name = "Bench reflector";
   spot.position.set(0, -0.265, 0);
-  spot.target.position.set(0.13, -1.03, 0.22);
+  spot.target.position.set(0.29, -1.15, 0.22);
   shade.root.add(spot, spot.target);
   const motor = buildMechanism(kind, machine, make, high);
   // Rimmed stoneware, hand tools and loose fasteners give a familiar scale.
@@ -348,7 +349,7 @@ export function workshop(
   breaker.box("lamp", 0xffffe8, [0, 0.043, 0.027], [0.062, 0.013, 0.004]);
   breaker.root.rotation.x = 0.33;
   if (drill) {
-    // Orange clay symbol and a recessed pushbutton on the right drawer.
+    // Orange target symbol and a recessed pushbutton on the right drawer.
     stand.box("matte", ebony, [0.43, 0.699, 0.459], [0.319, 0.198, 0.039], 0.011);
     stand.rod("metal", trim, [0.43, 0.7, 0.473], [0.43, 0.7, 0.49], 0.078, 24);
     stand.rod("matte", 0xff5d13, [0.43, 0.7, 0.488], [0.43, 0.7, 0.521], 0.064, 24);
@@ -388,7 +389,7 @@ export function workshop(
       },
     },
     {
-      box: new T.Box3(new T.Vector3(-0.92, 0.93, -0.41), new T.Vector3(-0.105, 2.13, 0.29)),
+      box: new T.Box3(new T.Vector3(-0.92, 0.93, -0.41), new T.Vector3(-0.29, 2.21, 0.16)),
       action: {
         label: () => (on ? "SWITCH LAMP OFF" : "SWITCH LAMP ON"),
         use: () => {
@@ -398,7 +399,7 @@ export function workshop(
       },
     },
     {
-      box: new T.Box3(new T.Vector3(-0.12, 0.93, -0.36), new T.Vector3(0.79, motor.top, 0.36)),
+      box: new T.Box3(new T.Vector3(-0.275, 0.93, -0.36), new T.Vector3(0.79, motor.top, 0.36)),
       action: {
         label: () => motor.labels[moving ? 1 : 0],
         use: () => {
@@ -424,14 +425,36 @@ export function workshop(
       action: drill,
     });
   for (const root of [stand.root, machine.root, arm.root]) root.userData.fracture = true;
-  stand.root.userData.onBreak = () => {
-    night = moving = on = false;
-  };
+  // The cabinet supports both mechanisms and the challenge switch. Hits on
+  // its drawers cannot remove the whole worktop or lock the player out.
+  stand.root.userData.fixed = true;
+  arm.root.userData.hazard = machine.root.userData.hazard = "electric";
+  arm.root.userData.strength = 38;
   arm.root.userData.onBreak = () => {
     on = false;
+    shade.root.rotation.z = -0.22;
+    refreshSun = true;
   };
   machine.root.userData.onBreak = () => {
     moving = false;
+    velocity = 0;
+    motor.output?.(0);
+    playback?.stop();
+    playback = undefined;
+    refreshSun = true;
+    // Leave the pedestal bolted down. The moving assembly jams on its
+    // own pivot rather than taking the cabinet or neighbouring lamp with it.
+    const jam: Record<Machine, [string, "x" | "y" | "z", number]> = {
+      flywheel: ["Flywheel", "y", .14],
+      fan: ["Wire guard", "x", .31],
+      radar: ["Parabolic dish", "x", .67],
+      turntable: ["Tone arm", "y", -.58],
+      orrery: ["Ecliptic", "z", -.44],
+      projector: ["Film reel", "y", .21],
+    };
+    const [part, axis, amount] = jam[kind];
+    const damaged = machine.root.getObjectByName(part);
+    if (damaged) damaged.rotation[axis] += amount;
   };
   const inverse = stand.root.matrixWorld.clone().invert(),
     local = new T.Ray();
@@ -486,11 +509,11 @@ export function workshop(
     focus(ray) {
       local.copy(ray.ray).applyMatrix4(inverse);
       const action = stand.root.userData.broken ? null : pickControl(local, controls);
-      if (action === controls[1].action && arm.root.userData.broken) return null;
-      if (action === controls[2].action && machine.root.userData.broken) return null;
+      if (action === controls[1].action && arm.root.userData.failed) return null;
+      if (action === controls[2].action && machine.root.userData.failed) return null;
       if (action) return action;
       local.copy(ray.ray).applyMatrix4(sideInverse);
-      return side.root.userData.broken ? null : pickControl(local, across);
+      return side.root.userData.failed ? null : pickControl(local, across);
     },
   };
 }
@@ -973,6 +996,7 @@ function buildSide(id: RangeMapId, make: Make, options: RangeOptions, range: Ran
   a.root.rotation.y = -0.51;
   a.root.updateMatrixWorld(true);
   a.root.userData.fracture = !planted;
+  if (!planted) a.root.userData.hazard = "pressure";
   const inverse = a.root.matrixWorld.clone().invert();
   const position = a.root.localToWorld(new T.Vector3(0, 1.3, 0));
   const white = 0xffffff;
@@ -1184,6 +1208,7 @@ function buildSide(id: RangeMapId, make: Make, options: RangeOptions, range: Ran
     );
   a.box("metal", chrome, [0, 1.04, 0.227], [0.073, 0.164, 0.155], 0.014);
   const vent = reliefJet(a.root, range);
+  a.root.userData.onBreak = () => vent.start();
   return {
     root: a.root,
     inverse,
@@ -1233,6 +1258,7 @@ function reliefJet(parent: T.Group, range: RangeEnvironment) {
     }),
   );
   mist.visible = false;
+  mist.userData.prime = true;
   mist.frustumCulled = false;
   parent.add(mist);
   range.mirrorHidden.push(mist);

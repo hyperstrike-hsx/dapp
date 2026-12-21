@@ -1,13 +1,9 @@
 import type * as THREE from "three";
 
-// Weapon skins.
-//
-// The AK carries the HS-BLUE20 serpent. Each other rig has its own palette,
-// pattern scale and finish response in the same weapon-space projection.
-//
-// A skin is painted in the shader, not into a texture: every weapon is modelled in the same
-// space (metres, bore along -Z, +Y up), so a few lines of code can say "a band here, a stripe
-// down the stock, a serpent along the receiver" and stay sharp at any distance at no texture cost.
+import { illustration } from "./finishProjection";
+
+// Standard issue uses procedural paint. Unlocks project a panoramic illustration
+// in the same rest space, under the same edge wear on every moving part.
 
 /** One coat of a skin: what the surface becomes where the paint code says so. */
 export type Coat = { color: THREE.ColorRepresentation; roughness: number; metalness: number };
@@ -45,6 +41,12 @@ export const SKIN_VERTEX_PARS = /* glsl */`
 export const SKIN_VERTEX = "vSkin = (skinFrame * vec4(aRifle, 1.0)).xyz;";
 
 export const SKIN_PARS = /* glsl */`
+  uniform sampler2D skinArt;
+  uniform sampler2D skinStencil;
+  uniform vec4 skinFocal;
+  uniform vec4 skinMotif;
+  float skinHeight = 0.;
+  uniform bool skinArtReady;
   uniform vec3 skinColor[${SKIN_COATS}];
   uniform vec2 skinFinish[${SKIN_COATS}];
   varying vec3 vSkin;
@@ -69,27 +71,42 @@ export const SKIN_PARS = /* glsl */`
   }
 `;
 
+// A shallow emboss on the foil and an incised pattern between the bands.
+// Derive the surface gradient in view space after Three applies the base map.
+export const SKIN_RELIEF = /* glsl */`
+  if (skinArtReady) {
+    vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
+    vec3 u = cross(dy,normal), v = cross(normal,dx);
+    float det = dot(dx,u);
+    vec3 grad = (dFdx(skinHeight)*u + dFdy(skinHeight)*v) * sign(det);
+    grad *= .000105 / max(abs(det),1e-10);
+    normal = normalize(normal - grad / max(1.,length(grad)*3.));
+  }
+`;
+
 /** The block that runs a skin's paint code and lays its coats on, placed before the edge wear. */
-export const skinApply = (paint: string) => /* glsl */`
+export const skinApply = (skin: Skin) => /* glsl */`
   {
     vec3 p = vSkin;
     float facing = abs(dot(normalize(vNormal), normalize(vViewPosition)));
     float a = 0.0, b = 0.0, c = 0.0;
     vec3 coatA = skinColor[0], coatB = skinColor[1], coatC = skinColor[2];
     float texel = roughnessFactor;
-    ${paint}
-    a = clamp(a, 0.0, 1.0); b = clamp(b, 0.0, 1.0); c = clamp(c, 0.0, 1.0);
-    // The base's own roughness texture still shows through a coat, so paint is not a flat sticker.
-    float grain = mix(0.82, 1.18, texel);
-    diffuseColor.rgb = mix(diffuseColor.rgb, coatA, a);
-    roughnessFactor = mix(roughnessFactor, skinFinish[0].x * grain, a);
-    metalnessFactor = mix(metalnessFactor, skinFinish[0].y, a);
-    diffuseColor.rgb = mix(diffuseColor.rgb, coatB, b);
-    roughnessFactor = mix(roughnessFactor, skinFinish[1].x * grain, b);
-    metalnessFactor = mix(metalnessFactor, skinFinish[1].y, b);
-    diffuseColor.rgb = mix(diffuseColor.rgb, coatC, c);
-    roughnessFactor = mix(roughnessFactor, skinFinish[2].x * grain, c);
-    metalnessFactor = mix(metalnessFactor, skinFinish[2].y, c);
+    ${illustration(skin.key)} {
+      { ${skin.paint} }
+      a = clamp(a, 0.0, 1.0); b = clamp(b, 0.0, 1.0); c = clamp(c, 0.0, 1.0);
+      // The base's own roughness texture still shows through a coat, so paint is not a flat sticker.
+      float grain = mix(0.82, 1.18, texel);
+      diffuseColor.rgb = mix(diffuseColor.rgb, coatA, a);
+      roughnessFactor = mix(roughnessFactor, skinFinish[0].x * grain, a);
+      metalnessFactor = mix(metalnessFactor, skinFinish[0].y, a);
+      diffuseColor.rgb = mix(diffuseColor.rgb, coatB, b);
+      roughnessFactor = mix(roughnessFactor, skinFinish[1].x * grain, b);
+      metalnessFactor = mix(metalnessFactor, skinFinish[1].y, b);
+      diffuseColor.rgb = mix(diffuseColor.rgb, coatC, c);
+      roughnessFactor = mix(roughnessFactor, skinFinish[2].x * grain, c);
+      metalnessFactor = mix(metalnessFactor, skinFinish[2].y, c);
+    }
   }
 `;
 
@@ -231,7 +248,7 @@ export const DEAGLE_SKINS: Record<string,Skin>={
    b=max(.68*skinLines(fold,6.,.074),max(skinIn(p.z,-.078,-.073),skinIn(p.z,.035,.038)));
  `),
  parkerized:damask("deagle-frame",`
-   a=.4;b=skinIn(p.z,-.205,-.199);
+   a=.4;b=skinIn(p.z,-.255,-.249);
  `),
  polymer:damask("deagle-inlay",`
    b=max(skinIn(p.y,-.014,-.011),skinIn(p.y,-.083,-.08));

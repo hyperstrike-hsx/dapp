@@ -92,6 +92,8 @@ export type ClothOptions = {
    * mesh's local x and the fly end should point downwind (`rotation.y = heading + Math.PI / 2` for "left").
    */
   pin?: ClothPin;
+  /** A tieback or belt holding the curtain at this world height. */
+  tieHeight?: number;
   /** How far the free part is pushed downwind, relative (default 0.5; 0 for stretched cloth). */
   lean?: number;
   /** Fine flutter at the free edge, relative (default 1). */
@@ -673,7 +675,8 @@ const FLAKE_FRAGMENT = /* glsl */ `
 
 const CLOTH_PARS = /* glsl */ `
 uniform vec4 clothShape;   // amplitude, frequency, lean, flutter
-uniform vec4 clothPin;     // mode, height, reach, unused
+uniform vec4 clothPin;     // mode, height, reach, optional tieback
+uniform vec4 clothPulse;   // impact position and wind clock
 float clothHold(vec2 st, float worldY) {
   float m = clothPin.x;
   if (m < 0.5) return 1.0 - st.y;
@@ -698,18 +701,44 @@ vec3 clothShift(vec3 p, vec3 n, vec2 st, out vec3 bent) {
   mat3 r = mat3(m);
   float scale = max(length(r[0]), 0.0001);
   float hold = clamp(clothHold(st, w.y), 0.0, 1.0);
+  hold *= smoothstep(.015,.39,abs(w.y-clothPin.w));
   float steady = length(windVector);
   vec2 d = steady > 0.0001 ? windVector / steady : vec2(0.0, -1.0), c = vec2(-d.y, d.x);
-  float gust = windAt(w.xz), k = clothShape.y;
+  float k = clothShape.y;
+  // A gust reaches the hem after the attachment. Convect a long fold
+  // through the shorter ripples so neighbouring panels respond in sequence.
+  float gust = min(1.35,windAt(w.xz - d*hold*.65));
+  float billow = dot(w.xz,d)*1.6 + w.y*1.35 - windTime*2.35 + hold*1.9;
+  float roll = sin(billow);
+  float crease = dot(w.xz,c)*10.2*k + w.y*1.25 + .7*roll;
   // Three trains of ripples: down the wind, across it and a fine flutter, so cloth of any facing moves.
   vec3 g1 = vec3(d.x, 0.55, d.y) * (5.2 * k), g2 = vec3(c.x + d.x * 0.5, -0.8, c.y + d.y * 0.5) * (8.7 * k), g3 = vec3(d.x + c.x, 1.3, d.y + c.y) * (19.0 * k);
   float p1 = dot(w, g1) - windTime * 4.4, p2 = dot(w, g2) - windTime * 6.1 + 1.7, p3 = dot(w, g3) - windTime * 13.0;
-  float fine = clothShape.w * 0.22 * gust * hold;
+  p1 += .7*roll;
+  p3 += sin(p2)*.86 + hold*3.;
+  float fine = clothShape.w * .26 * gust * hold * hold;
   float wave = 0.6 * sin(p1) + 0.3 * sin(p2) + fine * sin(p3);
   vec3 slope = (0.6 * cos(p1)) * g1 + (0.3 * cos(p2)) * g2 + (fine * cos(p3)) * g3;
+  wave += .38*roll + .24*sin(crease);
+  slope += .38*cos(billow)*vec3(d.x*1.6,1.35,d.y*1.6)
+         + .24*cos(crease)*vec3(c.x*10.2*k,1.25,c.y*10.2*k);
   float flag = step(1.5, clothPin.x) * step(clothPin.x, 3.5);
   float amount = clothShape.x * (mix(0.25, 0.5, flag) + 1.3 * gust) * hold;
+  // A local, damped impulse propagates from an impact across nearby fabric.
+  float distanceToHit = length(w-clothPulse.xyz);
+  float age = windTime-clothPulse.w-distanceToHit*.085;
+  if(age>0. && age<.87 && distanceToHit<2.8) {
+    float pulse = exp(-age*5.2)*(1.-smoothstep(.15,2.8,distanceToHit));
+    float phase = age*25.;
+    wave += 2.4*sin(phase)*pulse;
+    slope -= 5.1*cos(phase)*pulse*(w-clothPulse.xyz)/max(.01,distanceToHit);
+  }
   vec3 shift = n * (amount * wave / scale);
+  // Gravity on spans, modest in-plane shortening as hanging folds deepen.
+  float span = step(3.5,clothPin.x)*step(clothPin.x,7.5);
+  float sag = span*hold*(1.15-.45*gust);
+  float lift = (1.-span)*(1.-flag)*hold*hold*.31*gust*wave*wave;
+  shift += vec3(0.,clothShape.x*(lift-sag),0.)*r/(scale*scale);
   shift += (vec3(d.x, -0.15, d.y) * (clothShape.z * clothShape.x * hold * hold * gust * 3.0)) * r / (scale * scale);
   // A flag held by one edge also flaps in its own plane: the fly end rides up and down, and hangs in a lull.
   float limp = 1.0 - smoothstep(0.12, 0.55, gust);
@@ -1689,11 +1718,12 @@ export function createLife(kit: Kit, options: RangeOptions, config: { seed?: num
   // ---- Cloth -----------------------------------------------------------------------------------
   type Snap = { x: number; y: number; z: number; was: number; next: number };
   const snaps: Snap[] = [];
+  const clothPulse = { value: new THREE.Vector4(0,0,0,-1e4) };
   let snapSeed = 0;
   const cloth: Life["cloth"] = (material, o = {}) => {
     const pin = o.pin ?? "top", byHeight = typeof pin === "object";
     const shape = new THREE.Vector4(o.amplitude ?? 0.06, o.frequency ?? 1, o.lean ?? 0.5, o.flutter ?? 1);
-    const hold = new THREE.Vector4(byHeight ? 8 : CLOTH_PINS[pin], byHeight ? pin.height : 0, byHeight ? Math.max(0.01, pin.reach) : 1, 0);
+    const hold = new THREE.Vector4(byHeight ? 8 : CLOTH_PINS[pin], byHeight ? pin.height : 0, byHeight ? Math.max(0.01, pin.reach) : 1, o.tieHeight ?? -1e4);
     for (const item of Array.isArray(material) ? material : [material]) {
       const before = item.onBeforeCompile, ownKey = Object.prototype.hasOwnProperty.call(item, "customProgramCacheKey") ? item.customProgramCacheKey.bind(item) : null, source = before.toString();
       item.onBeforeCompile = (shader, renderer) => {
@@ -1702,10 +1732,11 @@ export function createLife(kit: Kit, options: RangeOptions, config: { seed?: num
         if (shader.vertexShader.includes("float windAt(")) Object.assign(shader.uniforms, windUniforms); else applyWind(shader, wind);
         shader.uniforms.clothShape = { value: shape };
         shader.uniforms.clothPin = { value: hold };
+        shader.uniforms.clothPulse = clothPulse;
         shader.vertexShader = shader.vertexShader
-          .replace("void main() {", `${CLOTH_PARS}\nvoid main() {`)
-          .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n{ vec3 clothBent; clothShift(position, objectNormal, uv, clothBent); objectNormal = clothBent; }")
-          .replace("#include <begin_vertex>", "#include <begin_vertex>\n{ vec3 clothBent; transformed += clothShift(position, normal, uv, clothBent); }");
+          .replace("void main() {", `${CLOTH_PARS}\nvoid main() {\nvec3 clothBent; vec3 clothOffset = clothShift(position, normal, uv, clothBent);`)
+          .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nobjectNormal = clothBent;")
+          .replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed += clothOffset;");
       };
       item.customProgramCacheKey = () => `${ownKey ? ownKey() : source}|life-cloth`;
       item.needsUpdate = true;
@@ -2706,6 +2737,7 @@ export function createLife(kit: Kit, options: RangeOptions, config: { seed?: num
     for (let i = 0; i < startles.length; i += 1) startles[i](at.x, at.y, at.z, loudness, time);
   };
   const struck: Life["struck"] = (object, point) => {
+    clothPulse.value.set(point.x,point.y,point.z,wind.uniforms.windTime.value);
     for (let i = 0; i < strikes.length; i += 1) if (strikes[i](object, point, time)) return true;
     return false;
   };

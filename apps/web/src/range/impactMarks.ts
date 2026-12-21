@@ -113,6 +113,11 @@ export function impactMarks(group: THREE.Group, capacity: number, material: THRE
   marks.renderOrder = 3;
   group.add(marks);
   const moving = new Map<number, { owner: THREE.Object3D; offset: THREE.Matrix4 }>();
+  // Store the scar in the individual item's space. Only update the decal
+  // buffer when the instanced batch actually moves.
+  const cargo = new Map<number, {
+    mesh: THREE.InstancedMesh; slot: number; version: number; offset: THREE.Matrix4;
+  }>();
   const dummy = new THREE.Object3D(),
     up = new THREE.Vector3(0, 0, 1),
     matrix = new THREE.Matrix4();
@@ -120,11 +125,15 @@ export function impactMarks(group: THREE.Group, capacity: number, material: THRE
   let cursor = 0;
   return {
     add(hit: THREE.Intersection, normal: THREE.Vector3, kind: keyof typeof tiles) {
+      // A compartment or a moving traffic slot has no matching stationary
+      // surface for the mark to live on.
+      if (hit.object.userData.disable || hit.object.userData.proxy) return;
       const index = cursor++ % capacity;
       owners[index] = { object: hit.object, slot: hit.instanceId };
       moving.delete(index);
+      cargo.delete(index);
       const size = detailed
-        ? (kind === "steel" ? 0.082 : kind === "wood" ? 0.115 : 0.158) * (0.8 + Math.random() * 0.4)
+        ? (kind === "steel" ? 0.052 : kind === "wood" ? 0.076 : 0.085) * (0.8 + Math.random() * 0.4)
         : 0.07 + Math.random() * 0.035;
       dummy.position.copy(hit.point).addScaledVector(normal, detailed ? 0.001 : 0.004);
       dummy.quaternion.setFromUnitVectors(up, normal);
@@ -134,11 +143,19 @@ export function impactMarks(group: THREE.Group, capacity: number, material: THRE
       if (detailed) {
         tile.setXY(index, tiles[kind], Math.floor(Math.random() * 4));
         tile.needsUpdate = true;
-        if (hit.object.userData.marketIndex !== undefined)
+        if (hit.object.userData.marketIndex !== undefined || hit.object.userData.followMarks)
           moving.set(index, {
             owner: hit.object,
             offset: hit.object.matrixWorld.clone().invert().multiply(dummy.matrix),
           });
+      }
+      if (hit.object instanceof THREE.InstancedMesh && hit.object.userData.cargo && hit.instanceId !== undefined) {
+        const mesh = hit.object;
+        mesh.getMatrixAt(hit.instanceId, matrix);
+        cargo.set(index, {
+          mesh, slot: hit.instanceId, version: mesh.instanceMatrix.version,
+          offset: matrix.premultiply(mesh.matrixWorld).invert().multiply(dummy.matrix).clone(),
+        });
       }
       marks.setMatrixAt(index, dummy.matrix);
       marks.count = Math.min(capacity, marks.count + 1);
@@ -153,6 +170,7 @@ export function impactMarks(group: THREE.Group, capacity: number, material: THRE
           if (dummy.position.setFromMatrixPosition(matrix).distanceToSquared(at) > 0.87) continue;
         }
         moving.delete(i);
+        cargo.delete(i);
         owners[i] = undefined;
         marks.setMatrixAt(i, matrix.makeScale(0, 0, 0));
         marks.instanceMatrix.needsUpdate = true;
@@ -163,7 +181,16 @@ export function impactMarks(group: THREE.Group, capacity: number, material: THRE
         owner.updateWorldMatrix(true, false);
         marks.setMatrixAt(index, matrix.multiplyMatrices(owner.matrixWorld, offset));
       }
-      if (moving.size) marks.instanceMatrix.needsUpdate = true;
+      let changed = moving.size > 0;
+      for (const [index, scar] of cargo) {
+        const { mesh, slot } = scar;
+        if (scar.version === mesh.instanceMatrix.version) continue;
+        scar.version = mesh.instanceMatrix.version;
+        mesh.getMatrixAt(slot, matrix);
+        marks.setMatrixAt(index, matrix.premultiply(mesh.matrixWorld).multiply(scar.offset));
+        changed = true;
+      }
+      if (changed) marks.instanceMatrix.needsUpdate = true;
     },
     dispose() {
       marks.dispose();

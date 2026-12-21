@@ -1,3 +1,4 @@
+import { hazardBody } from "../hazards";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { paintedSteel, pbrMaterial } from "../pbr";
@@ -1129,6 +1130,7 @@ export function buildYard(options: RangeOptions, kit = createKit(options)): Rang
   // The diesel on the hump road, nose and headlight toward the range, ticking over.
   const locoY = RAIL + HUMP, noseZ = LOCO.z + 8.5;
   {
+    hazardBody(kit, "vehicle", [LOCO.x, locoY + 2.03, LOCO.z], [3.1, 3.66, 17.3]);
     put(paint, locoGeometry().translate(LOCO.x, locoY, LOCO.z), null);
     const cab = LOCO.z + 4.5, glassY = locoY + 1.62 + 1.95;
     for (const x of [-0.7, 0.7]) put(glazing, quad(0.95, 0.62, LOCO.x + x, glassY, cab + 1.262, "z+"), 0xffffff);

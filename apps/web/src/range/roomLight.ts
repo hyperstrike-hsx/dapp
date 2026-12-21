@@ -1,11 +1,13 @@
 import * as THREE from "three";
 
+const shadeMaterials = new WeakMap<THREE.WebGLRenderTarget, THREE.ShaderMaterial>();
+
 // Photograph the undersides of static props once, looking up from the slab.
 // A table top admits skylight beneath it, its feet almost none. The mip chain
 // gives us progressively wider penumbras in world units, even off screen.
-export function bakeFloorShade(renderer: THREE.WebGLRenderer, scene: THREE.Scene, high: boolean) {
+export function bakeFloorShade(renderer: THREE.WebGLRenderer, scene: THREE.Scene, high: boolean, existing?: THREE.WebGLRenderTarget) {
   const size = high ? 1024 : 512;
-  const target = new THREE.WebGLRenderTarget(size, size * 2, {
+  const target = existing ?? new THREE.WebGLRenderTarget(size, size * 2, {
     format: THREE.RedFormat,
     minFilter: THREE.LinearMipmapLinearFilter,
     generateMipmaps: true,
@@ -29,7 +31,7 @@ export function bakeFloorShade(renderer: THREE.WebGLRenderer, scene: THREE.Scene
     mesh.layers.enable(8);
     items.push(mesh);
   });
-  const shade = new THREE.ShaderMaterial({
+  const shade = shadeMaterials.get(target) ?? new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
     vertexShader: `
       varying float clearance;
@@ -48,6 +50,11 @@ export function bakeFloorShade(renderer: THREE.WebGLRenderer, scene: THREE.Scene
         gl_FragColor=vec4(vec3(exp(-1.65*max(clearance-.055,0.))),1.);
       }`,
   });
+  if (!existing) {
+    // Keep the linked shader alive for later rebakes after destruction.
+    shadeMaterials.set(target, shade);
+    target.addEventListener("dispose", () => shade.dispose());
+  }
   const before = renderer.getRenderTarget(),
     background = scene.background,
     override = scene.overrideMaterial;
@@ -72,7 +79,6 @@ export function bakeFloorShade(renderer: THREE.WebGLRenderer, scene: THREE.Scene
     scene.background = background;
     scene.overrideMaterial = override;
     items.forEach((item) => item.layers.disable(8));
-    shade.dispose();
   }
   return target;
 }
