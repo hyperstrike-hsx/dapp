@@ -74,7 +74,7 @@ contract NativeProtocolTest {
         oracle = new IndexOracle(registry, address(this), CreReport.OWNER, CreReport.NAME);
         publish(uint64(block.timestamp), 1000e8, 9800);
         usd = new PilotCollateral();
-        collection = new RangeFinishes(vm.addr(123456), payable(treasury));
+        collection = new RangeFinishes(payable(treasury));
         config = new ProtocolConfig(IERC20Metadata(address(usd)), oracle, 100000e6, address(collection));
         strike = new STRIKEToken(address(this));
         strike.setMinter(address(this));
@@ -125,17 +125,8 @@ contract NativeProtocolTest {
     }
 
     function mintFamily(uint256 id) private {
-        bytes32 domain = keccak256(abi.encode(
-            keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
-            keccak256("HyperStrike Range Finishes"), keccak256("1"), block.chainid, address(collection)
-        ));
-        bytes32 award = keccak256(abi.encode(
-            keccak256("Award(address player,uint256 family,bytes32 run,uint256 deadline)"),
-            alice, id, bytes32(id), block.timestamp
-        ));
-        (uint8 v, bytes32 r, bytes32 s) = vm.sign(123456, keccak256(abi.encodePacked(hex"1901", domain, award)));
         vm.prank(alice);
-        collection.mint{value: 1 ether}(id, bytes32(id), block.timestamp, abi.encodePacked(r, s, v));
+        collection.mint{value: 1 ether}(id);
     }
 
     function testWalletFeeTiersAndExecution() public {

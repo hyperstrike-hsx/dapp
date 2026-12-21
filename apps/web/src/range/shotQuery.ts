@@ -175,3 +175,26 @@ export function shotQuery(objects: T.Object3D[]) {
   };
   return query;
 }
+
+// Each removal swaps instance slots. Requery from the muzzle so a shot can
+// never reuse the old slot or skip a solid object between panes.
+export function throughGlass(
+  ray: T.Raycaster,
+  direct: T.Intersection[],
+  trace: (r: T.Raycaster, h: T.Intersection[]) => T.Intersection[],
+  strike: (hit: T.Intersection, damage: number) => boolean,
+  damage: number,
+) {
+  const hits = trace(ray, direct.slice());
+  for (let layer = 0; layer < 4 && damage >= 5; layer++) {
+    const front = hits.find((h) => !h.object.userData.broken);
+    if (!front?.object.userData.penetrable) break;
+    if (!strike(Object.assign(front, { direction: ray.ray.direction }), damage))
+      break;
+    damage *= front.object.userData.breakKind === "pane" ? 0.82 : 0.68;
+    hits.length = 0;
+    hits.push(...direct);
+    trace(ray, hits);
+  }
+  return { hits, damage };
+}

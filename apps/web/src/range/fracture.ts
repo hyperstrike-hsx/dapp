@@ -1,3 +1,4 @@
+import { fireScars } from "./fireScars";
 import { geometryDebris } from "./geometryDebris";
 import { releaseFootprint } from "./solids";
 import { hazards, type Hazard } from "./hazards";
@@ -28,36 +29,95 @@ function rootOf(mesh: T.Object3D) {
   return mesh;
 }
 
-// Only darken the failed prop, even when its PBR material is shared with
-// a neighbouring machine. Workshop mesh vertex colours are local to a part.
-function scorch(
-  root: T.Object3D,
-  batch: T.InstancedMesh[] | undefined,
-  slot: number,
-) {
-  if (batch) {
-    const tint = new T.Color();
-    for (const mesh of batch) {
-      if (!mesh.instanceColor) continue;
-      mesh.getColorAt(slot, tint);
-      mesh.setColorAt(slot, tint.multiplyScalar(0.19));
-      mesh.instanceColor.needsUpdate = true;
-    }
-  } else {
-    root.traverse((object) => {
-      if (!(object instanceof T.Mesh)) return;
-      const tint = object.geometry.attributes.color;
-      if (!tint) return;
-      for (let i = 0; i < tint.count; i++)
-        tint.setXYZ(
-          i,
-          tint.getX(i) * 0.31,
-          tint.getY(i) * 0.28,
-          tint.getZ(i) * 0.26,
-        );
-      tint.needsUpdate = true;
-    });
+// Keep damage local even when a neighbour uses the same source material.
+function damageTint() {
+  const local = new Set<T.Material>();
+  const tint = new T.Color();
+  function darken(root: T.Object3D, slot: number, amount: number) {
+    const members =
+      root instanceof T.InstancedMesh
+        ? (batches.get(root) ?? [root])
+        : undefined;
+    if (members) {
+      for (const mesh of members) {
+        if (!mesh.instanceColor) continue;
+        mesh.getColorAt(slot, tint);
+        mesh.setColorAt(slot, tint.multiplyScalar(amount));
+        mesh.instanceColor.needsUpdate = true;
+      }
+    } else
+      root.traverse((obj) => {
+        if (!(obj instanceof T.Mesh) || obj.userData.proxy) return;
+        const paint = (source: T.Material) => {
+          const mat = local.has(source) ? source : source.clone();
+          if (mat !== source) {
+            mat.onBeforeCompile = source.onBeforeCompile;
+            mat.customProgramCacheKey = () => source.customProgramCacheKey();
+            local.add(mat);
+          }
+          if ("color" in mat && mat.color instanceof T.Color)
+            mat.color.multiplyScalar(amount);
+          if (mat instanceof T.MeshStandardMaterial) {
+            mat.emissive.multiplyScalar(amount);
+            mat.roughness += (1 - mat.roughness) * (1 - amount);
+            mat.metalness *= amount;
+          }
+          return mat;
+        };
+        obj.material = Array.isArray(obj.material)
+          ? obj.material.map(paint)
+          : paint(obj.material);
+      });
   }
+  return {
+    darken,
+    dispose() {
+      for (const mat of local) mat.dispose();
+    },
+  };
+}
+
+function looseDetail(mesh: T.Mesh) {
+  if (
+    mesh.userData.fixed ||
+    mesh.userData.proxy ||
+    mesh.userData.disable ||
+    mesh.children.length ||
+    mesh.geometry.attributes.treeVary ||
+    (mesh.geometry.attributes.position as T.BufferAttribute).usage ===
+      T.DynamicDrawUsage ||
+    mesh.raycast !==
+      (mesh instanceof T.InstancedMesh
+        ? T.InstancedMesh.prototype.raycast
+        : T.Mesh.prototype.raycast)
+  )
+    return false;
+  if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+  const box = mesh.geometry.boundingBox!;
+  const scale = new T.Vector3().setFromMatrixScale(mesh.matrixWorld);
+  const size = box.getSize(new T.Vector3()).multiply(scale);
+  if (mesh instanceof T.InstancedMesh) {
+    if (!mesh.count || mesh.instanceMatrix.usage === T.DynamicDrawUsage)
+      return false;
+    const matrix = new T.Matrix4();
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, matrix);
+      const world = size.clone().multiply(scale.setFromMatrixScale(matrix));
+      if (
+        Math.min(world.x, world.y, world.z) <= 0.008 ||
+        world.length() < 0.035 ||
+        world.length() > 1.12
+      )
+        return false;
+    }
+    return true;
+  }
+  // Flat signs, decals, architectural spans and merged scenery stay intact.
+  return (
+    Math.min(size.x, size.y, size.z) > 0.008 &&
+    size.length() >= 0.035 &&
+    size.length() <= 1.12
+  );
 }
 
 // Take the inventory before gameplay signs, market screens or the viewmodel
@@ -71,6 +131,8 @@ export function destruction(
   const eligible = new Set<T.Mesh>(),
     existing = new Set(range.shootable);
   const stacks = propPhysics(high);
+  const tint = damageTint();
+  scene.updateMatrixWorld(true);
   range.furnace.userData.infrastructure = true;
   scene.traverseVisible((mesh) => {
     if (
@@ -82,11 +144,16 @@ export function destruction(
     for (let n: T.Object3D | null = mesh; n; n = n.parent)
       if (n.userData.infrastructure || n.userData.animal) return;
     if (mesh instanceof T.InstancedMesh) {
-      const parts = batches.get(mesh);
+      let parts = batches.get(mesh);
+      if (parts?.some((p) => !p.parent)) {
+        parts = parts.filter((p) => p.parent);
+        uniteParts(parts);
+      }
       if (
         parts &&
         parts[0] === mesh &&
         !mesh.userData.fixed &&
+        !mesh.geometry.attributes.treeVary &&
         (mesh.userData.looseCargo ||
           (!mesh.userData.collapse &&
             !mesh.userData.hazard &&
@@ -122,6 +189,7 @@ export function destruction(
         return;
       if (
         mesh.userData.walkThrough &&
+        !looseDetail(mesh) &&
         !mesh.geometry.hasAttribute("propShift") &&
         !(mesh instanceof T.InstancedMesh && batches.has(mesh))
       )
@@ -135,7 +203,7 @@ export function destruction(
     const grouped = mesh instanceof T.InstancedMesh && batches.has(mesh);
     const hazard = root.userData.hazard ?? mesh.userData.hazard;
     mesh.userData.removable =
-      (grouped || root !== mesh) &&
+      (grouped || root !== mesh || looseDetail(mesh)) &&
       !root.userData.fixed &&
       !root.userData.retain &&
       hazard !== "electric" &&
@@ -143,11 +211,62 @@ export function destruction(
       !mesh.userData.disable;
     eligible.add(mesh);
   });
+  const combustible = new Set<T.Mesh>();
+  const white = new T.Color();
+  for (const mesh of range.shootable) {
+    if (!(mesh instanceof T.Mesh)) continue;
+    const key =
+      mesh instanceof T.InstancedMesh ? (batches.get(mesh)?.[0] ?? mesh) : mesh;
+    const data = key.userData;
+    const wood =
+      data.impact === "wood" ||
+      (!Array.isArray(key.material) && key.material.userData.impact === "wood");
+    if (
+      mesh instanceof T.InstancedMesh &&
+      !mesh.instanceColor &&
+      mesh.count &&
+      (mesh.userData.removable ||
+        mesh.userData.hazard ||
+        mesh.userData.breakKind === "timber")
+    ) {
+      mesh.setColorAt(0, white);
+    }
+    if (
+      !data.fixed &&
+      (data.hazard === "fuel" ||
+        data.hazard === "vehicle" ||
+        data.breakKind === "timber" ||
+        (!data.hazard && (data.flammable || wood) && data.removable))
+    )
+      combustible.add(key);
+  }
   const chips = geometryDebris(scene, "solid", "Range debris", high);
   range.mirrorHidden.push(chips.mesh);
+  range.shootable.push(chips.mesh);
   // Weld and partition shared prop meshes once, before the first shot.
-  for (const mesh of eligible) if (mesh.userData.removable) chips.prepare(mesh);
+  let largest = 0;
+  for (const mesh of eligible)
+    if (mesh.userData.removable) {
+      chips.prepare(mesh);
+      const group =
+        mesh instanceof T.InstancedMesh ? batches.get(mesh) : undefined;
+      if (group && group[0] !== mesh) continue;
+      const count = (group ?? [mesh]).reduce(
+        (n, m) =>
+          n + (m.geometry.index?.count ?? m.geometry.attributes.position.count),
+        0,
+      );
+      largest = Math.max(largest, count);
+    }
+  // Allocate before priming so a first canopy hit cannot invalidate and
+  // reallocate every live GPU attribute while the shot is being handled.
+  chips.reserve(largest);
   const hits = new WeakMap<T.Object3D, Map<number, number>>();
+  const scars = range.shootable.some(
+    (o) => o.userData.proxy && o.userData.hazard,
+  )
+    ? fireScars(scene, eligible)
+    : null;
   const fx = hazards(scene, cue, range.reflection, high);
   if (!high) range.mirrorHidden.push(fx.mesh);
   const matrix = new T.Matrix4(),
@@ -161,7 +280,110 @@ export function destruction(
   );
   const lip = new T.Vector3();
   let dirty = false;
-  return {
+  type Erase = (object: T.Object3D, slot?: number, at?: T.Vector3) => void;
+  type Trace = (ray: T.Raycaster, hits: T.Intersection[]) => T.Intersection[];
+  type Heat = {
+    source: T.Object3D;
+    point: T.Vector3;
+    delay: number;
+    depth: number;
+    erase: Erase;
+    trace?: Trace;
+    remaining: number;
+  };
+  const heat: Heat[] = [];
+  const charred = new WeakMap<T.Object3D, Set<number>>();
+  // Both the fragile and solid removal paths compact the same instance arrays.
+  for (const mesh of combustible) {
+    if (!(mesh instanceof T.InstancedMesh)) continue;
+    const previous = beforeRemoval.get(mesh);
+    beforeRemoval.set(mesh, (slot) => {
+      previous?.(slot);
+      const burned = charred.get(mesh),
+        last = mesh.count - 1;
+      burned?.delete(slot);
+      if (burned?.delete(last) && slot !== last) burned.add(slot);
+    });
+  }
+  function ignite(
+    source: T.Object3D,
+    point: T.Vector3,
+    depth: number,
+    erase: Erase,
+    trace?: Trace,
+  ) {
+    if (depth >= 4 || heat.length >= 12) return;
+    heat.push({
+      source,
+      point: point.clone(),
+      delay: 0.55,
+      depth,
+      erase,
+      trace,
+      remaining: 2,
+    });
+  }
+  const box = new T.Box3(),
+    nearest = new T.Vector3(),
+    probe = new T.Raycaster();
+  function spread(fire: Heat) {
+    let target: T.Intersection | undefined;
+    let distance = fire.source.userData.hazard === "vehicle" ? 2.4 : 1.55;
+    for (const object of combustible) {
+      if (object.userData.broken || object.userData.failed || !object.parent)
+        continue;
+      if (!object.geometry.boundingBox) object.geometry.computeBoundingBox();
+      const batch = object instanceof T.InstancedMesh ? object : null;
+      for (let slot = 0; slot < (batch?.count ?? 1); slot++) {
+        if (
+          hits.get(object)?.get(slot) === Infinity ||
+          charred.get(object)?.has(slot)
+        )
+          continue;
+        if (batch) {
+          batch.getMatrixAt(slot, matrix);
+          matrix.premultiply(batch.matrixWorld);
+        } else matrix.copy(object.matrixWorld);
+        box.copy(object.geometry.boundingBox!).applyMatrix4(matrix);
+        box.clampPoint(fire.point, nearest);
+        const d = nearest.distanceTo(fire.point);
+        if (d >= distance) continue;
+        if (fire.trace && d > 0.08) {
+          probe.ray.origin.copy(fire.point);
+          probe.ray.direction.subVectors(nearest, fire.point).normalize();
+          probe.near = 0.025;
+          probe.far = d - 0.025;
+          const blocker = fire.trace(probe, [])[0]?.object;
+          if (
+            blocker &&
+            blocker !== object &&
+            blocker !== fire.source &&
+            !blocker.userData.penetrable
+          )
+            continue;
+        }
+        distance = d;
+        target = { object, instanceId: slot, distance, point: nearest.clone() };
+      }
+    }
+    if (!target) return;
+    const { object, point, instanceId } = target;
+    if (object.userData.hazard) {
+      api.strike(target, 1e6, fire.erase, fire.trace, fire.depth + 1);
+    } else {
+      const slot = instanceId!;
+      if (!charred.has(object)) charred.set(object, new Set());
+      charred.get(object)!.add(slot);
+      tint.darken(object, slot, 0.18);
+      fx.start("fuel", point, 0.62, undefined, undefined, undefined, true);
+      ignite(object, point, fire.depth + 1, fire.erase, fire.trace);
+    }
+    if (--fire.remaining > 0 && heat.length < 12) {
+      fire.delay = 0.7;
+      heat.push(fire);
+    }
+  }
+  const api = {
     toss: stacks.toss,
     transient: [chips.mesh, fx.mesh],
     changed() {
@@ -171,16 +393,22 @@ export function destruction(
     },
     update(dt: number, light?: T.PointLight) {
       if (stacks.update(dt)) dirty = true;
+      // Resolve one delayed ignition per tick. No recursive blast traversal.
+      for (const fire of heat) fire.delay -= dt;
+      const due = heat.findIndex((fire) => fire.delay <= 0);
+      if (due >= 0) spread(heat.splice(due, 1)[0]);
       chips.update(dt);
       fx.update(dt, light);
     },
     strike(
       hit: T.Intersection,
       damage: number,
-      erase: (object: T.Object3D, slot?: number, at?: T.Vector3) => void,
-      trace?: (ray: T.Raycaster, hits: T.Intersection[]) => T.Intersection[],
-    ) {
+      erase: Erase,
+      trace?: Trace,
+      depth = 0,
+    ): boolean {
       const mesh = hit.object;
+      if (mesh.userData.splitFragment) return mesh.userData.splitFragment(hit);
       // Resolve the normal before a shatter swaps the last instance into this slot.
       if (mesh.userData.hazard) {
         if (mesh instanceof T.InstancedMesh) {
@@ -264,9 +492,10 @@ export function destruction(
       const extent = Math.max(size.x, size.y, size.z);
       const hazard: Hazard | undefined =
         root.userData.hazard ?? key.userData.hazard;
-      // Never delete arbitrary pieces from merged scenery. The scene
-      // builder explicitly groups loose props and fracture assemblies.
-      if (!hazard && root === mesh && !part) return false;
+      // Structural batches remain intact. Only isolated details, grouped
+      // cargo and authored assemblies can come apart.
+      if (!hazard && !mesh.userData.removable && root === mesh && !part)
+        return false;
       if (!hits.has(key)) hits.set(key, new Map());
       const hp = hits.get(key)!;
       const strength =
@@ -279,12 +508,24 @@ export function destruction(
                 14,
                 Math.min(140, extent * (steel ? 64 : wood ? 37 : 49)),
               ));
-      const total = (hp.get(slot) ?? 0) + damage;
+      const total =
+        (hp.get(slot) ?? 0) + damage * (charred.get(key)?.has(slot) ? 3 : 1);
       if (total < strength) {
+        tint.darken(key, slot, Math.pow(0.58, damage / strength));
         hp.set(slot, total);
         return false;
       }
       hp.delete(slot);
+      if (
+        key.userData.proxy &&
+        (hazard === "fuel" || hazard === "vehicle" || hazard === "electric")
+      )
+        scars?.mark(
+          hit.point,
+          hazard === "vehicle" ? 1.95 : hazard === "electric" ? 0.45 : 0.74,
+        );
+      if (hazard === "fuel" || hazard === "vehicle")
+        ignite(key, hit.point, depth, erase, trace);
       if (hazard) {
         const flow = hit.face?.normal.clone().transformDirection(matrix);
         fx.start(
@@ -309,11 +550,7 @@ export function destruction(
         hp.set(slot, Infinity);
         if (!(key instanceof T.InstancedMesh)) key.userData.failed = true;
         if (hazard === "electric" || hazard === "fuel" || hazard === "vehicle")
-          scorch(
-            key,
-            part ?? (key instanceof T.InstancedMesh ? [key] : undefined),
-            slot,
-          );
+          tint.darken(key, slot, 0.14);
         if (hazard === "electric") key.userData.collapse?.(slot);
         key.userData.onBreak?.();
         // Keep the puncture decal and normal material response.
@@ -376,8 +613,12 @@ export function destruction(
       return true;
     },
     dispose() {
+      scars?.dispose();
+      heat.length = 0;
+      tint.dispose();
       chips.dispose();
       fx.dispose();
     },
   };
+  return api;
 }

@@ -120,8 +120,7 @@ export function RangeLobby({ account, connect, current, entered, touch, onDeploy
   // Every range's text sits in the same cell, so the panel is as tall as the longest and nothing
   // below it moves while the mouse travels over the cards. One long column has no mouse to follow.
   const finishes = useSyncExternalStore(subscribeFinishes, getCollection, getCollection);
-  const feature =
-    finishes.equipped ?? finishes.owned.find((id) => !account.owned.includes(id)) ?? finishes.owned[0] ?? current;
+  const feature = current;
   const unlocked = finishes.owned.includes(feature);
   const sheets = docked ? [info] : RANGE_MAPS;
 
@@ -165,7 +164,7 @@ export function RangeLobby({ account, connect, current, entered, touch, onDeploy
               <select
                 className="weapon-finish"
                 aria-label="Weapon finish for all weapons"
-                title="Hit all 8 targets at a range to unlock its finish"
+                title="Unlock a finish by scoring 8/8 or minting it"
                 value={finishes.equipped ?? ""}
                 onChange={(event) => selectFinish((event.target.value || null) as RangeMapId | null)}
               >
@@ -175,7 +174,7 @@ export function RangeLobby({ account, connect, current, entered, touch, onDeploy
                 {RANGE_MAPS.map(({ id, name }) => (
                   <option key={id} value={id} disabled={!finishes.owned.includes(id)}>
                     {families[id][0]} · {name}
-                    {account.owned.includes(id) ? " (wallet)" : finishes.owned.includes(id) ? "" : " (8/8 required)"}
+                    {account.owned.includes(id) ? " (wallet)" : finishes.owned.includes(id) ? "" : " (mint or 8/8)"}
                   </option>
                 ))}
               </select>

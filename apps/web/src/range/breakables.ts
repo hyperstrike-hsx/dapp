@@ -25,10 +25,10 @@ function fracturedEdges(kit: Kit, source: THREE.InstancedMesh) {
     const [x, y] = corners[edge],
       [ex, ey] = corners[(edge + 1) % 4];
     for (let i = 0; i < 8; i++) {
-      const a = i / 8,
-        b = (i + 1) / 8;
-      const t = a + 0.0625 + 0.06 * Math.sin((edge * 8 + i) * 25.9);
-      const depth = i === 0 || i === 7 ? 0.65 : 0.91 + 0.08 * Math.sin(i * 31.7 + edge * 2);
+      const cut = (n: number) => n === 0 || n === 8 ? n / 8 : (n + .38 * Math.sin(n * 7.92 + edge)) / 8;
+      const a = cut(i), b = cut(i+1);
+      const t = THREE.MathUtils.lerp(a, b, .5 + .43 * Math.sin((edge * 8 + i) * 25.9));
+      const depth = 1 - (.03 + .21 * Math.pow(Math.min(1, Math.abs(t - .5) * 2), 3)) * (.6 + .5 * Math.sin(i * 31.7 + edge * 2));
       points.push(
         x + (ex - x) * a,
         y + (ey - y) * a,
@@ -97,6 +97,7 @@ export function createBreakables(kit: Kit, cue?: Cue) {
   function fragments(kind: "wood" | "glass" | "clay") {
     const name = kind === "wood" ? "Broken boards" : kind === "glass" ? "Glass shards" : "Ceramic chips";
     const debris = kit.track(geometryDebris(kit.scene, kind, name, kit.high));
+    kit.shootable?.push(debris.mesh);
     kit.mirrorHidden.push(debris.mesh);
     kit.probeHidden.push(debris.mesh);
     return debris;
@@ -117,7 +118,7 @@ export function createBreakables(kit: Kit, cue?: Cue) {
     add(parts: THREE.InstancedMesh[], kind: Kind) {
       if (!parts.length) return;
       if (kind === "ceramic") clay ??= fragments("clay");
-      if (!kit.shootable?.includes(parts[0])) kit.shootable?.push(parts[0]);
+
       const batch = {
         parts,
         kind,
@@ -125,6 +126,9 @@ export function createBreakables(kit: Kit, cue?: Cue) {
         remnants: kind === "pane" ? fracturedEdges(kit, parts[0]) : undefined,
       };
       for (const mesh of parts) {
+        if (!kit.shootable?.includes(mesh)) kit.shootable?.push(mesh);
+        mesh.userData.breakKind = kind;
+        mesh.userData.penetrable = kind === "glass" || kind === "pane" || kind === "bulb";
         kit.track(mesh);
         (kind === "timber" ? boards : kind === "ceramic" ? clay! : glass).prepare(mesh);
         mesh.userData.walkThrough = true;
@@ -134,7 +138,7 @@ export function createBreakables(kit: Kit, cue?: Cue) {
         batches.set(mesh, batch);
       }
     },
-    strike(hit: THREE.Intersection) {
+    strike(hit: THREE.Intersection & {direction?: THREE.Vector3}) {
       const batch = batches.get(hit.object),
         index = hit.instanceId;
       if (!batch || index === undefined || index >= batch.health.length) return false;
@@ -172,6 +176,7 @@ export function createBreakables(kit: Kit, cue?: Cue) {
           shells.length ? shells : parts,
           index,
           hit.point,
+          hit.object.userData.penetrable ? hit.direction : undefined,
         );
         removeInstance(parts, index);
       } else {

@@ -1,4 +1,3 @@
-import { finishService } from "./finishes";
 import { createServer, type IncomingMessage } from "node:http";
 import {
   INDEXES,
@@ -92,9 +91,6 @@ function readDefinition(value: Record<string, unknown>): MarketDefinition {
     creationReferenceValueE8: BigInt(String(value.creationReferenceValueE8)),
   } as MarketDefinition;
 }
-const finishHandler = process.env.RANGE_FINISH_ADDRESS && process.env.RANGE_FINISH_SIGNER_KEY
-  ? finishService(db, process.env.RANGE_FINISH_ADDRESS, process.env.RANGE_FINISH_SIGNER_KEY)
-  : null;
 export const server = createServer(async (req, res) => {
   res.setHeader("Content-Type", "application/json");
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -103,19 +99,7 @@ export const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost"),
       parts = url.pathname.split("/").filter(Boolean);
     let result: unknown;
-    if (req.method === "POST" && /^\/v1\/finishes\/(start|hit|award)$/.test(url.pathname)) {
-      if (!finishHandler) {
-        res.statusCode = 503;
-        result = { error: "Qualification service is offline" };
-      } else {
-        try {
-          result = await finishHandler(parts[2], await body(req));
-        } catch {
-          res.statusCode = 400;
-          result = { error: "Qualification rejected" };
-        }
-      }
-    } else if (process.env.RANGE_FINISH_ONLY === "true") {
+    if (url.pathname.startsWith("/v1/finishes/") || process.env.RANGE_FINISH_ONLY === "true") {
       res.statusCode = 404;
       result = { error: "Not found" };
     } else if (req.method === "GET" && url.pathname === "/metrics") {

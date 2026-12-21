@@ -188,8 +188,13 @@ export function createRangeSound(map: RangeMapId): RangeSound {
   // Rendering needs no user gesture, so the shots are ready before the first trigger pull.
   const shots = new Map<WeaponId, AudioBuffer[]>();
   const pending = new AbortController();
-  if (typeof OfflineAudioContext !== "undefined") {
-    const decoder = new OfflineAudioContext(1, 1, RATE);
+  // Some devices expose OfflineAudioContext but reject new instances when
+  // switching ranges. Keep the scene playable if the decoder is unavailable.
+  const decoder = (() => {
+    try { return new OfflineAudioContext(1, 1, RATE); }
+    catch { return null; }
+  })();
+  if (decoder) {
     for (const id of Object.keys(SHOTS) as WeaponId[]) {
       const profile = SHOTS[id];
       void renderShot(profile).then(buffer => {

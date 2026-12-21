@@ -54,6 +54,7 @@ export function hazards(
     age: Infinity,
     scale: 1,
     kind: "fuel" as Hazard,
+    smolder: false,
   }));
   const field = turbulenceVolume();
   const mesh = new T.InstancedMesh(
@@ -224,6 +225,7 @@ export function hazards(
       normal?: T.Vector3,
       contents: Contents = "water",
       shelf?: T.Intersection,
+      smolder = false,
     ) {
       const fx = sources[cursor++ % sources.length];
       fx.age = 0;
@@ -252,6 +254,7 @@ export function hazards(
             ? shelf.object.instanceMatrix.version
             : 0;
       }
+      fx.smolder = smolder;
       fx.kind = kind;
       fx.scale = scale;
       if (kind === "pressure") {
@@ -260,7 +263,7 @@ export function hazards(
       } else if (kind === "liquid")
         cue?.("splash", point, { pitch: scale < 1 ? 1.26 : 0.9, gain: 0.76 });
       else if (kind === "electric") cue?.("sparkZap", point, { pitch: 0.84 });
-      else {
+      else if (!smolder) {
         cue?.("fuelBlast", point, {
           gain: 1.1,
           pitch: kind === "vehicle" ? 0.88 : 1.04,
@@ -556,6 +559,7 @@ export function hazards(
             seed,
             strength,
           );
+          if (src.smolder) continue;
           const radius = k * (0.24 + 1.04 * smoothstep(t, 0, 0.32));
           sprite(
             2,

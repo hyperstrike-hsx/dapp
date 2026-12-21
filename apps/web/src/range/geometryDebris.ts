@@ -1,29 +1,10 @@
 import * as T from "three";
-import { TessellateModifier } from "three/addons/modifiers/TessellateModifier.js";
+import { paneFracture } from "./paneFracture";
 import { Body, Box, Plane, Vec3, World, SAPBroadphase } from "cannon-es";
 
 type Finish = "wood" | "glass" | "clay" | "solid";
 type Patch = { vertices: number[]; bounds: T.Box3 };
 const recipes = new WeakMap<T.BufferGeometry, Map<Finish, Patch[]>>();
-
-// A two-triangle window needs real cuts before its triangles can separate.
-// Subdivide in the pane's own plane, retaining the original outline.
-const panes = new WeakMap<T.BufferGeometry, T.BufferGeometry>();
-function shell(source: T.BufferGeometry, finish: Finish) {
-  if (
-    finish !== "glass" ||
-    (source.index?.count ?? source.attributes.position.count) > 6
-  )
-    return source;
-  let cut = panes.get(source);
-  if (!cut) {
-    if (!source.boundingBox) source.computeBoundingBox();
-    const diagonal = source.boundingBox!.getSize(new T.Vector3()).length();
-    cut = new TessellateModifier(diagonal / 4, 5).modify(source);
-    panes.set(source, cut);
-  }
-  return cut;
-}
 
 // Weld duplicate vertices across UV seams. A crate assembled from planks
 // should come apart along those joints, regardless of its tessellation.
@@ -37,8 +18,14 @@ export function fracturePatches(geometry: T.BufferGeometry, finish: Finish) {
   const count = index?.count ?? pos.count;
   const id = (i: number) => (index ? index.getX(i) : i);
   const heads = new Int32Array(pos.count);
+  // Indexed tree cards already share corners. Use their topology directly.
   const weld = new Map<string, number>();
+  const indexedTree = index && geometry.userData.treePart;
   for (let i = 0; i < pos.count; i++) {
+    if (indexedTree) {
+      heads[i] = i;
+      continue;
+    }
     const key = [pos.getX(i), pos.getY(i), pos.getZ(i)]
       .map((x) => Math.round(x * 10000))
       .join(",");
@@ -47,6 +34,8 @@ export function fracturePatches(geometry: T.BufferGeometry, finish: Finish) {
     heads[i] = same ?? i;
   }
   function root(i: number) {
+    if (i < 0 || i >= heads.length || !Number.isInteger(i))
+      throw Error("Invalid fracture vertex index");
     while (heads[i] !== i) {
       heads[i] = heads[heads[i]];
       i = heads[i];
@@ -198,10 +187,10 @@ export function geometryDebris(
     side: T.DoubleSide,
 
     roughness: glass ? 0.1 : 0.71,
-    metalness: glass ? 0.52 : 0.05,
+    metalness: glass ? 0.08 : 0.05,
     envMapIntensity: glass ? 2.45 : 1,
     transparent: glass,
-    opacity: glass ? 0.77 : 1,
+    opacity: glass ? 0.46 : 1,
     depthWrite: !glass,
   });
   // Geometry groups share the moving vertex buffer. A palette entry owns
@@ -250,7 +239,7 @@ export function geometryDebris(
           ),
         );
       }
-      g = shell(g, finish);
+
       const cut: Finish = g.userData.treePart === "pot" ? "clay" : finish;
       fracturePatches(g, cut);
       const tree = !!g.attributes.treeVary;
@@ -343,7 +332,12 @@ export function geometryDebris(
     body: Body;
     quiet: number;
     age: number;
+    depth: number;
+    bounds: T.Box3;
   };
+  // Settled fragments need just a range and a box for subsequent shots.
+  type Target = Pick<Piece, "start" | "end" | "bounds" | "depth">;
+  const targets = new Set<Target>();
   const active = new Set<Piece>();
   const stored: { start: number; end: number; index: number }[] = [];
   let cursor = 0;
@@ -364,10 +358,19 @@ export function geometryDebris(
     // show the same airborne pose twice. Snap to the final contact pose.
     const origin = settle ? body.position : body.interpolatedPosition;
     turn.copy(settle ? body.quaternion : body.interpolatedQuaternion);
-    let low = Infinity;
+    const bounds = piece.bounds.makeEmpty();
+    const e = rotation.makeRotationFromQuaternion(turn).elements;
     for (let i = start; i < end; i++) {
-      point.fromArray(local, (i - start) * 3).applyQuaternion(turn);
-      low = Math.min(low, point.y + origin.y);
+      const j = (i - start) * 3,
+        x = local[j],
+        y = local[j + 1],
+        z = local[j + 2];
+      point.set(
+        e[0] * x + e[4] * y + e[8] * z,
+        e[1] * x + e[5] * y + e[9] * z,
+        e[2] * x + e[6] * y + e[10] * z,
+      );
+      bounds.expandByPoint(point);
       positions.setXYZ(
         i,
         point.x + origin.x,
@@ -375,6 +378,8 @@ export function geometryDebris(
         point.z + origin.z,
       );
     }
+    bounds.translate(point.set(origin.x, origin.y, origin.z));
+    const low = bounds.min.y;
     // GTAO overrides the material. Give that pass the same face normals
     // as the colour pass, including after a shard has rotated.
     for (let i = start; i < end; i += 3) {
@@ -387,9 +392,11 @@ export function geometryDebris(
     normals.addUpdateRange(start * 3, (end - start) * 3);
     // A box collider encloses curved glass. Use the actual lowest vertex
     // for contact so a shard never rests suspended above the concrete.
-    if (low < 0 || settle)
+    if (low < 0 || settle) {
+      bounds.translate(point.set(0, 0.001 - low, 0));
       for (let i = start; i < end; i++)
         positions.array[i * 3 + 1] += 0.001 - low;
+    }
     positions.addUpdateRange(start * 3, (end - start) * 3);
   }
   function stop(piece: Piece) {
@@ -422,17 +429,226 @@ export function geometryDebris(
       geometry.setAttribute(name, next);
     }
   }
-  function burst(sources: T.Mesh[], slot: number, impact: T.Vector3) {
-    const parts = sources.flatMap((source) =>
-      prepare(source).map((part) => ({ ...part, source })),
+  function launch(
+    start: number,
+    end: number,
+    local: Float32Array,
+    impact: T.Vector3,
+    depth: number,
+    leaves = false,
+    direction?: T.Vector3,
+  ) {
+    // Keep fragments from the same blast out of each other's broadphase:
+    // their colliders overlap while separating from the intact surface.
+    const body = new Body({
+      mass: 1,
+      shape: new Box(
+        new Vec3(
+          Math.max(0.004, Math.abs(extent.x)),
+          Math.max(0.004, Math.abs(extent.y)),
+          Math.max(0.004, Math.abs(extent.z)),
+        ),
+      ),
+      linearDamping: leaves ? 0.78 : 0.01,
+      angularDamping: 0.43,
+      sleepSpeedLimit: 0.18,
+      sleepTimeLimit: 0.23,
+      collisionFilterGroup: 2,
+      collisionFilterMask: 1,
+    });
+
+    body.quaternion.set(turn.x, turn.y, turn.z, turn.w);
+    body.position.set(center.x, center.y, center.z);
+    body.previousPosition.copy(body.position);
+    body.previousQuaternion.copy(body.quaternion);
+    const kick = glass ? 1.2 / (0.5 + center.distanceTo(impact)) : 1.04;
+    point.copy(center).sub(impact).normalize().multiplyScalar(kick);
+    if (glass && direction)
+      point.addScaledVector(direction, kick * (0.45 + Math.random()));
+    body.velocity.set(
+      point.x + Math.random() - 0.5,
+      glass
+        ? point.y * 0.52 + Math.random() * 0.52
+        : 0.45 + Math.random() * 1.25,
+      point.z + Math.random() - 0.5,
     );
-    const required = parts.reduce(
-      (sum, { g }) => sum + (g.index?.count ?? g.attributes.position.count),
-      0,
+    body.angularVelocity.set(
+      Math.random() * 14 - 7,
+      Math.random() * 12 - 6,
+      Math.random() * 14 - 7,
     );
+    world.addBody(body);
+    const bounds = new T.Box3();
+    const piece = { start, end, body, local, quiet: 0, age: 0, bounds, depth };
+    if (end - start >= 6 && depth < 3)
+      targets.add({ start, end, bounds, depth });
+    active.add(piece);
+  }
+  // Test exact faces only on a second shot through a large enough fragment.
+  mesh.raycast = (caster, hits) => {
+    if (!mesh.visible) return;
+    let nearest = caster.far,
+      faceIndex = -1;
+    const at = new T.Vector3();
+    for (const t of targets) {
+      if (
+        t.bounds.isEmpty() ||
+        !caster.ray.intersectsBox(t.bounds) ||
+        t.bounds.getSize(extent).lengthSq() < 0.0049
+      )
+        continue;
+      for (let i = t.start; i < t.end; i += 3) {
+        if (
+          !caster.ray.intersectTriangle(
+            v0.fromBufferAttribute(positions, i),
+            v1.fromBufferAttribute(positions, i + 1),
+            v2.fromBufferAttribute(positions, i + 2),
+            false,
+            point,
+          )
+        )
+          continue;
+        const d = point.distanceTo(caster.ray.origin);
+        if (d < caster.near || d >= nearest) continue;
+        at.copy(point);
+        nearest = d;
+        faceIndex = i / 3;
+      }
+    }
+    if (faceIndex >= 0)
+      hits.push({ object: mesh, faceIndex, distance: nearest, point: at });
+  };
+  mesh.userData.splitFragment = (hit: T.Intersection) => {
+    const vertex = (hit.faceIndex ?? -1) * 3;
+    for (const t of targets) {
+      if (vertex < t.start || vertex >= t.end) continue;
+      targets.delete(t);
+      for (const piece of active) if (piece.bounds === t.bounds) stop(piece);
+      // Split on original triangle boundaries. Both children still reference
+      // the same atlas corners, normals and material group as their parent.
+      const mid = t.start + 3 * Math.floor((t.end - t.start) / 6);
+      for (const [start, end] of [
+        [t.start, mid],
+        [mid, t.end],
+      ]) {
+        const bounds = new T.Box3();
+        for (let i = start; i < end; i++)
+          bounds.expandByPoint(point.fromBufferAttribute(positions, i));
+        bounds.getCenter(center);
+        bounds.getSize(extent).multiplyScalar(0.5);
+        const local = new Float32Array((end - start) * 3);
+        for (let i = start; i < end; i++)
+          point
+            .fromBufferAttribute(positions, i)
+            .sub(center)
+            .toArray(local, (i - start) * 3);
+        turn.identity();
+        launch(start, end, local, hit.point, t.depth + 1);
+      }
+      return true;
+    }
+    return false;
+  };
+  // Snapshot instance attributes before removal swaps slots. A large tree
+  // sheds its branches over several frames, keeping the per-frame copy small.
+  type Section = ReturnType<typeof prepare>[number] & {
+    world: T.Matrix4;
+    color: T.Color;
+    slot: number;
+    patches: Patch[];
+    impact: T.Vector3;
+  };
+  const pending: Section[] = [];
+  function burst(
+    sources: T.Mesh[],
+    slot: number,
+    impact: T.Vector3,
+    direction?: T.Vector3,
+  ) {
+    const parts: Section[] = [];
+    const at = impact.clone();
+    for (const source of sources) {
+      const world = source.matrixWorld.clone(),
+        color = new T.Color();
+      if (source instanceof T.InstancedMesh) {
+        source.getMatrixAt(slot, frame);
+        world.multiply(frame);
+        if (source.instanceColor) source.getColorAt(slot, color);
+      }
+      for (const part of prepare(source)) {
+        let g = part.g;
+        if (glass && (g.index?.count ?? g.attributes.position.count) === 6) {
+          const cut = paneFracture(
+            g,
+            impact.clone().applyMatrix4(frame.copy(world).invert()),
+          );
+          parts.push({
+            ...part,
+            world,
+            color,
+            slot,
+            impact: at,
+            g: cut.geometry,
+            patches: cut.patches,
+          });
+          continue;
+        }
+        const patches = fracturePatches(g, part.cut);
+        if (
+          g.attributes.treeVary &&
+          (g.index?.count ?? g.attributes.position.count) > 12000
+        ) {
+          const snapshot = new T.BufferGeometry();
+          snapshot.attributes = { ...g.attributes };
+          snapshot.userData.treePart = g.userData.treePart;
+          const variation = new T.InstancedBufferAttribute(
+            new Float32Array(4),
+            4,
+          );
+          variation.copyAt(0, g.attributes.treeVary as T.BufferAttribute, slot);
+          snapshot.setAttribute("treeVary", variation);
+          let section: Patch[] = [],
+            count = 0;
+          for (const patch of patches) {
+            section.push(patch);
+            count += patch.vertices.length;
+            if (count >= 7200 || patch === patches.at(-1)) {
+              pending.push({
+                ...part,
+                g: snapshot,
+                slot: 0,
+                world,
+                color,
+                impact: at,
+                patches: section,
+              });
+              section = [];
+              count = 0;
+            }
+          }
+        } else parts.push({ ...part, world, color, slot, impact: at, patches });
+      }
+    }
+    // Bound the deferred work under continuous, overlapping canopy hits.
+    if (pending.length > 64) pending.splice(0, pending.length - 64);
+    if (parts.length) emit(parts, direction);
+  }
+  function emit(parts: Section[], direction?: T.Vector3) {
+    let required = 0;
+    for (const part of parts)
+      for (const patch of part.patches) required += patch.vertices.length;
     reserve(required);
     if (cursor + required > capacity) cursor = 0;
-    for (const { g, mat, index, source, cut } of parts) {
+    for (const {
+      g,
+      mat,
+      index,
+      world,
+      color,
+      slot,
+      impact,
+      patches: cuts,
+    } of parts) {
       const {
         position: pos,
         color: col,
@@ -442,7 +658,7 @@ export function geometryDebris(
         propShift,
         decalUv,
       } = g.attributes;
-      let patches = fracturePatches(g, cut);
+      let patches = cuts;
       if (treeVary && treeWind && col && mat.alphaTest > 0) {
         // The live crown folds unused blossom/fruit and snow cards away
         // in its vertex shader. Do not spawn bodies for invisible cards.
@@ -477,6 +693,9 @@ export function geometryDebris(
         if (old.start >= record.end || old.end <= cursor) continue;
         for (const piece of active)
           if (piece.start >= old.start && piece.end <= old.end) stop(piece);
+        for (const target of targets)
+          if (target.start >= old.start && target.end <= old.end)
+            targets.delete(target);
         positions.array.fill(0, old.start * 3, old.end * 3);
         positions.addUpdateRange(old.start * 3, (old.end - old.start) * 3);
         stored.splice(i, 1);
@@ -484,14 +703,8 @@ export function geometryDebris(
       stored.push(record);
       tint.set(0xffffff);
       if ("color" in mat && mat.color instanceof T.Color) tint.copy(mat.color);
-      if (source instanceof T.InstancedMesh) {
-        source.getMatrixAt(slot, frame);
-        frame.premultiply(source.matrixWorld);
-        if (source.instanceColor)
-          tint.multiply(
-            new T.Color().fromBufferAttribute(source.instanceColor, slot),
-          );
-      } else frame.copy(source.matrixWorld);
+      frame.copy(world);
+      tint.multiply(color);
       const variantTint = tint.clone();
       if (propShift) tint.set(0xffffff);
       if (glass && !palette[index].map) tint.lerp(new T.Color(0xbde9ef), 0.62);
@@ -555,44 +768,16 @@ export function geometryDebris(
         }
         center.applyMatrix4(frame);
         bounds.getSize(extent).multiply(scale).multiplyScalar(0.5);
-        // Keep fragments from the same blast out of each other's broadphase:
-        // their colliders overlap while separating from the intact surface.
-        const body = new Body({
-          mass: 1,
-          shape: new Box(
-            new Vec3(
-              Math.max(0.004, Math.abs(extent.x)),
-              Math.max(0.004, Math.abs(extent.y)),
-              Math.max(0.004, Math.abs(extent.z)),
-            ),
-          ),
-          linearDamping: g.userData.treePart === "foliage" ? 0.78 : 0.01,
-          angularDamping: 0.43,
-          sleepSpeedLimit: 0.18,
-          sleepTimeLimit: 0.23,
-          collisionFilterGroup: 2,
-          collisionFilterMask: 1,
-        });
         turn.setFromRotationMatrix(rotation);
-        body.quaternion.set(turn.x, turn.y, turn.z, turn.w);
-        body.position.set(center.x, center.y, center.z);
-        body.previousPosition.copy(body.position);
-        body.previousQuaternion.copy(body.quaternion);
-        const kick = glass ? 1.7 : 1.04;
-        point.copy(center).sub(impact).normalize().multiplyScalar(kick);
-        body.velocity.set(
-          point.x + Math.random() - 0.5,
-          0.45 + Math.random() * 1.25,
-          point.z + Math.random() - 0.5,
+        launch(
+          start,
+          cursor,
+          local,
+          impact,
+          0,
+          g.userData.treePart === "foliage",
+          direction,
         );
-        body.angularVelocity.set(
-          Math.random() * 14 - 7,
-          Math.random() * 12 - 6,
-          Math.random() * 14 - 7,
-        );
-        world.addBody(body);
-        const piece = { start, end: cursor, body, local, quiet: 0, age: 0 };
-        active.add(piece);
       }
       for (const attr of [colours, uv, ...extra.values()]) {
         attr.addUpdateRange(record.start * attr.itemSize, n * attr.itemSize);
@@ -619,8 +804,20 @@ export function geometryDebris(
     mesh,
     burst,
     prepare,
+    reserve,
     update(dt: number) {
+      if (pending.length) emit([pending.shift()!]);
       if (!active.size) return;
+      // Bound the solver and CPU skinning during chain reactions. Older
+      // fragments settle into the persistent buffer instead of disappearing.
+      let remaining = high ? 128 : 88;
+      let corners = high ? 126000 : 90000;
+      for (const piece of Array.from(active).reverse()) {
+        if (remaining-- > 0 && (corners -= piece.end - piece.start) >= 0)
+          continue;
+        write(piece, true);
+        stop(piece);
+      }
       world.step(1 / 90, Math.min(dt, 0.05), 5);
       for (const piece of active) {
         const { body } = piece;
@@ -647,6 +844,8 @@ export function geometryDebris(
       geometry.dispose();
       for (const m of palette) m.dispose();
       material.dispose();
+      pending.length = 0;
+      targets.clear();
       active.clear();
       stored.length = 0;
     },

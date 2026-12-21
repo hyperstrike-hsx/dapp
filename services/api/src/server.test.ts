@@ -16,7 +16,7 @@ afterAll(async () => {
   db.close();
 });
 describe("public API fails closed", () => {
-  it("limits the skin release API to the three qualification POSTs", async () => {
+  it("keeps retired qualification routes closed", async () => {
     vi.stubEnv("RANGE_FINISH_ONLY", "true");
     try {
       for (const [path, method] of [
@@ -26,7 +26,7 @@ describe("public API fails closed", () => {
         expect((await fetch(base + path, { method })).status).toBe(404);
       }
       for (const action of ["start", "hit", "award"]) {
-        expect((await fetch(base + "/v1/finishes/" + action, { method: "POST" })).status).toBe(503);
+        expect((await fetch(base + "/v1/finishes/" + action, { method: "POST" })).status).toBe(404);
       }
     } finally {
       vi.unstubAllEnvs();

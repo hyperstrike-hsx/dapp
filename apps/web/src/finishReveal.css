@@ -356,6 +356,15 @@
 .finish-ticket header { display: flex; align-items: center; justify-content: space-between; }
 .finish-ticket header span, .finish-ticket code { font: bold 11px/1.4 var(--mono); color: var(--mint); overflow-wrap: anywhere; }
 .finish-ticket h2 { font: 800 40px/1 "Barlow Condensed", sans-serif; text-transform: uppercase; margin: 8px 0; color: var(--paper); }
+.mint-choice {
+  width: 100%;
+  border: 1px solid #87d7cb55;
+  padding: 9px;
+  color: var(--mint);
+  background: #10191c;
+  font: bold 12px var(--mono);
+  cursor: pointer;
+}
 .finish-ticket p { margin: 12px 0; color: #ced7d6; }
 .finish-ticket dl {
   margin: 16px 0;

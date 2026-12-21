@@ -14,7 +14,6 @@ import {
   tilt,
   windowSeconds,
 } from "../../../../packages/range-drill/index";
-import { mintEnabled, startQualification } from "./qualification";
 const folded = -Math.PI * 0.5,
   fall = 0.34;
 
@@ -138,7 +137,7 @@ export function practice(
     bases = hardware(),
     card = scoringCard();
   rack.name = "Qualification range";
-  rack.userData.walkThrough = true;
+  rack.userData.infrastructure = rack.userData.walkThrough = true;
   const steel = new T.MeshStandardMaterial({ color: 0x606966, metalness: 0.64, roughness: 0.47 });
   const legs = mergeGeometries(
     [-0.175, 0.175].map((x) => new T.BoxGeometry(0.043, 0.58, 0.033).translate(x, 0.288, -0.021)),
@@ -188,7 +187,6 @@ export function practice(
   const order = lanes.map((_, i) => i);
   const forward = new T.Vector3(),
     position = new T.Vector3();
-  let attempt: ReturnType<typeof startQualification> = null;
   let current = pivots[0],
     live = false,
     score = 0,
@@ -207,7 +205,6 @@ export function practice(
   };
   const display = (status: string) => show("QUALIFICATION   ·   " + score + "/8   ·   " + status);
   function stop() {
-    attempt = null;
     live = rack.visible = armed = false;
     hold = down = 0;
     current.pivot.rotation.x = folded;
@@ -223,12 +220,6 @@ export function practice(
     closing = true;
   }
   function present() {
-    if (attempt) {
-      const lane = attempt.takeLane();
-      const index = lane === undefined ? -1 : order.indexOf(lane, round);
-      if (index < 0) attempt = null;
-      else [order[index], order[round]] = [order[round], order[index]];
-    }
     current = pivots[order[round++]];
     time = 0;
     closing = false;
@@ -270,16 +261,8 @@ export function practice(
       time = -3;
       cue("relayClack");
     },
-    hit(ray?: T.Ray) {
+    hit() {
       if (!armed) return false;
-      const pending =
-        ray &&
-        attempt?.hit({
-          lane: order[round - 1],
-          time,
-          origin: ray.origin.toArray(),
-          direction: ray.direction.toArray(),
-        });
       lower();
       score++;
       current.target.getWorldPosition(position);
@@ -289,14 +272,7 @@ export function practice(
         live = false;
         hold = 6;
         const result = reward(id);
-        const run = attempt;
         display(result);
-        if (mintEnabled) {
-          void Promise.resolve(pending).then((qualified) => {
-            if (hold > 0 && attempt === run && score === 8)
-              display(result + (qualified ? "   ·   MINT IN BRIEFING" : "   ·   LOCAL ONLY"));
-          });
-        }
       } else display("HIT");
       return true;
     },
@@ -324,13 +300,11 @@ export function practice(
                 ? "FACE DOWNRANGE"
                 : "";
         if (prompt) {
-          attempt = null;
           time = -3;
           show("8 TARGETS   ·   " + prompt);
           return;
         }
       }
-      if (!round && time === -3 && !attempt) attempt = startQualification(id);
       time += dt;
       if (!round) {
         if (time < 0) {
@@ -356,7 +330,6 @@ export function practice(
       current.extend(liftHeight(current.lane, time));
       armed = u >= 0.44;
       if (time >= windowSeconds(round)) {
-        attempt = null;
         lower();
         display("MISS");
       }

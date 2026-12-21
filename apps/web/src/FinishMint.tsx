@@ -1,6 +1,6 @@
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useRef, useState } from "react";
 import { families, finishArtUrl } from "./range/families";
-import { finishAddress, mintEnabled, observeReceipts, receipt } from "./range/qualification";
+import { finishAddress, mintEnabled } from "./range/qualification";
 import { RANGE_MAPS, type RangeMapId } from "./range/mapList";
 import type { useFinishWallet } from "./finishWallet";
 
@@ -21,7 +21,6 @@ export function FinishMint({ id: feature, account, connect }: MintProps) {
   const [review, setReview] = useState<RangeMapId | null>(null);
   const id = review ?? feature;
   const dialog = useRef<HTMLDialogElement>(null);
-  const ticket = useSyncExternalStore(observeReceipts, () => receipt(id));
   const [connecting, setConnecting] = useState(false);
   const [failed, setFailed] = useState(false);
   const [name] = families[id];
@@ -88,14 +87,41 @@ export function FinishMint({ id: feature, account, connect }: MintProps) {
             </button>
           </header>
           <h2>{name}</h2>
+          <select
+            className="mint-choice"
+            aria-label="Skin family to mint"
+            value={id}
+            disabled={busy || connecting}
+            onChange={(event) => {
+              setReview(event.target.value as RangeMapId);
+              account.clear();
+              setFailed(false);
+            }}
+          >
+            {RANGE_MAPS.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.code} · {families[entry.id][0]} / {entry.name}{owned.includes(entry.id) ? " (in wallet)" : ""}
+              </option>
+            ))}
+          </select>
           <p>
             {minted
               ? "This wallet owns the family for all six weapons. Connect it on another device to restore the skins."
-              : "An 8/8 run unlocks this skin on all six weapons for free. Mint the family to carry it across devices with the same wallet."}
+              : "Mint now for all six weapons, or hit 8/8 to unlock this family for free on this device. A mint follows your wallet across devices."}
           </p>
           <dl>
             <dt>Network</dt>
-            <dd>HyperEVM</dd>
+            <dd>HyperEVM · 999</dd>
+            {finishAddress && (
+              <>
+                <dt>Collection</dt>
+                <dd>
+                  <a href={`https://hyperevmscan.io/address/${finishAddress}`} target="_blank" rel="noopener noreferrer" title={finishAddress}>
+                    {finishAddress.slice(0, 6)}…{finishAddress.slice(-4)} ↗
+                  </a>
+                </dd>
+              </>
+            )}
             <dt>Ownership</dt>
             <dd>Permanent · Non-transferable</dd>
             {!minted && (
@@ -121,9 +147,7 @@ export function FinishMint({ id: feature, account, connect }: MintProps) {
                         ? "Checking your collection…"
                         : minted
                           ? "In your wallet"
-                          : !ticket
-                            ? "No verified run yet. Complete the 8/8 drill online from behind the orange line to qualify."
-                            : "8/8 verified. Ready to mint.")}
+                          : "Ready to mint. No challenge required.")}
           </p>
           <footer>
             <button type="button" onClick={() => dialog.current?.close()}>
@@ -136,7 +160,7 @@ export function FinishMint({ id: feature, account, connect }: MintProps) {
                   {connecting ? "CONNECTING…" : checkFailed ? "RETRY WALLET" : "CONNECT WALLET"}
                 </button>
               ) : (
-                <button type="button" disabled={!checked || !ticket || busy} onClick={() => void account.mint(id)}>
+                <button type="button" disabled={!checked || busy} onClick={() => void account.mint(id)}>
                   {busy ? "PENDING…" : "MINT · 1 HYPE + GAS"}
                 </button>
               ))}

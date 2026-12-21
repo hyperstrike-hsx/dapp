@@ -1,7 +1,7 @@
-import { BrowserProvider, Contract, getAddress, parseEther, verifyTypedData, type Eip1193Provider } from "ethers";
+import { BrowserProvider, Contract, getAddress, parseEther, type Eip1193Provider } from "ethers";
 import { useEffect, useRef, useState } from "react";
-import { finishIds, tokenId, domain, awardTypes, type FinishId } from "../../../packages/range-drill/index";
-import { consumeReceipt, finishAddress, finishRequest, mintEnabled, receipt } from "./range/qualification";
+import { finishIds, tokenId, type FinishId } from "../../../packages/range-drill/index";
+import { finishAddress, finishTreasury, mintEnabled } from "./range/qualification";
 import { families, setPortableFinishes } from "./range/families";
 
 type WalletProvider = Eip1193Provider & {
@@ -12,8 +12,9 @@ const injected = () => (window as Window & { ethereum?: WalletProvider }).ethere
 const abi = [
   "function balanceOfBatch(address[],uint256[]) view returns(uint256[])",
   "function PRICE() view returns(uint256)",
-  "function verifier() view returns(address)",
-  "function mint(uint256,bytes32,uint256,bytes) payable",
+  "function treasury() view returns(address)",
+  "function mint(uint256) payable",
+  "event FamilyMinted(address indexed player,uint256 indexed family)",
 ];
 async function providerFor(player: string) {
   const eth = injected();
@@ -36,28 +37,24 @@ export async function ownedFinishes(player: string) {
   return finishIds.filter((_, i) => balances[i] > 0n);
 }
 async function submit(player: string, id: FinishId) {
-  const token = receipt(id);
-  if (!token) throw Error("Complete the 8/8 qualification online first.");
   const family = tokenId(id),
     address = getAddress(finishAddress);
   const p = await providerFor(player);
   const contract = new Contract(address, abi, p);
-  const [price, verifier, owned, award] = await Promise.all([
+  const [price, treasury, owned] = await Promise.all([
     contract.PRICE(),
-    contract.verifier(),
+    contract.treasury(),
     contract.balanceOfBatch([player], [family]),
-    finishRequest("award", id, { player, token }),
   ]);
   if (owned[0] !== 0n) throw Error("This wallet already owns the family.");
   if (price !== parseEther("1")) throw Error("Unexpected mint price. Transaction stopped.");
-  const { run, deadline, signature } = award;
-  if (verifyTypedData(domain(address), awardTypes, { player, family, run, deadline }, signature) !== verifier)
-    throw Error("Invalid qualification signature.");
+  if (treasury !== finishTreasury) throw Error("Unexpected mint treasury. Transaction stopped.");
   const signer = await (await providerFor(player)).getSigner(player);
   const mint = new Contract(address, abi, signer).mint;
-  const args = [family, run, deadline, signature, { value: price, chainId: 999 }];
+  const args = [family, { value: price, chainId: 999 }];
   await mint.staticCall(...args);
-  return { tx: await mint(...args), token };
+  const expected = contract.interface.encodeFilterTopics("FamilyMinted", [player, family]);
+  return { tx: await mint(...args), address, expected };
 }
 
 export function useFinishWallet(wallet: string, setWallet: (next: string) => void, notice: (message: string) => void) {
@@ -121,15 +118,19 @@ export function useFinishWallet(wallet: string, setWallet: (next: string) => voi
   const mint = async (id: FinishId) => {
     if (!mintEnabled || !wallet || checked !== wallet || checkFailed || busy || owned.includes(id)) return;
     setBusy(true);
-    setStatus("Checking your 8/8 run. Confirm in your wallet.");
+    setStatus("Checking the collection. Confirm in your wallet.");
     let submitted = false;
     try {
-      const { tx, token } = await submit(wallet, id);
+      const { tx, address, expected } = await submit(wallet, id);
       submitted = true;
       setStatus("Submitted. Waiting for confirmation…");
       const result = await tx.wait(1, 120000);
       if (!result || result.status !== 1) throw Error("Mint unconfirmed");
-      consumeReceipt(id, token);
+      const confirmed = result.logs.some((log: { address: string; topics: readonly string[] }) =>
+        getAddress(log.address) === address &&
+        expected.every((topic, i) => log.topics[i] === topic),
+      );
+      if (!confirmed) throw Error("Missing FamilyMinted confirmation");
       if (current.current === wallet) {
         const updated = owned.includes(id) ? owned : [...owned, id];
         setPortableFinishes(updated);
@@ -143,11 +144,11 @@ export function useFinishWallet(wallet: string, setWallet: (next: string) => voi
       const e = error as { code?: string; message?: string };
       setStatus(
         e.code === "ACTION_REJECTED"
-          ? "Mint cancelled. Your local unlock is still available."
+          ? "Mint cancelled. Your collection is unchanged."
           : submitted
             ? "Confirmation unavailable. Check your wallet activity before retrying."
             : e.code
-              ? "Mint failed. Check your eligibility, network and HYPE balance."
+              ? "Mint failed. Check your network and HYPE balance."
               : e.message || "Mint unavailable.",
       );
       refresh();

@@ -1,6 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
-const root = new URL("../apps/web/dist/", import.meta.url);
+export const root = new URL(process.env.HS_SKIN_REHEARSAL_DIST ?? "../apps/web/dist/", import.meta.url);
 const files = await readdir(new URL("assets/", root));
 for (const file of files.filter((f) => f.endsWith(".js"))) {
   const source = await readFile(new URL(`assets/${file}`, root), "utf8");

@@ -1091,7 +1091,16 @@ export function createSoundBank(): SoundBank {
   let queue: Promise<unknown> = Promise.resolve();
   const enqueue = <T>(fallback: T, job: () => Promise<T>): Promise<T> => {
     // A render that never comes back must not hold up everything queued behind it.
-    const patient = () => Promise.race([job(), new Promise<T>((resolve) => { setTimeout(() => resolve(fallback), 12000); })]);
+    const patient = async () => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        return await Promise.race([job(), new Promise<T>((resolve) => {
+          timer = setTimeout(() => resolve(fallback), 12000);
+        })]);
+      } finally {
+        clearTimeout(timer);
+      }
+    };
     const run = queue.then(() => (disposed || typeof OfflineAudioContext === "undefined" ? fallback : patient())).catch(() => fallback);
     queue = run;
     return run;
@@ -1113,9 +1122,15 @@ export function createSoundBank(): SoundBank {
       let pending = voices.get(name);
       if (!pending) {
         const spec = VOICES[name];
-        pending = spec
-          ? enqueue<AudioBuffer[]>([], async () => { const list = await takes(spec.takes ?? (spec.len > 1.6 ? 2 : 3), spec.len, spec.build); voicesDone.set(name, list); return list; })
-          : Promise.resolve([]);
+        // Cache every terminal outcome, including a rejected render or timeout.
+        // An empty take list is silence. Only an outstanding render is null.
+        const rendered = spec
+          ? enqueue<AudioBuffer[]>([], () => takes(spec.takes ?? (spec.len > 1.6 ? 2 : 3), spec.len, spec.build))
+          : Promise.resolve<AudioBuffer[]>([]);
+        pending = rendered.then((list) => {
+          if (!disposed) voicesDone.set(name, list);
+          return list;
+        });
         voices.set(name, pending);
       }
       return pending;
@@ -1129,7 +1144,10 @@ export function createSoundBank(): SoundBank {
     steps(ground) {
       let pending = steps.get(ground);
       if (!pending) {
-        pending = enqueue<AudioBuffer[]>([], async () => { const list = await takes(5, STEP_LENGTH, STEPS[ground].build); stepsDone.set(ground, list); return list; });
+        pending = enqueue<AudioBuffer[]>([], () => takes(5, STEP_LENGTH, STEPS[ground].build)).then((list) => {
+          if (!disposed) stepsDone.set(ground, list);
+          return list;
+        });
         steps.set(ground, pending);
       }
       return pending;
@@ -1766,7 +1784,7 @@ export function createSoundscape(context: BaseAudioContext, sink: (send: number)
   const counts: Omit<SoundscapeStats, "recording"> = { sources: 0, most: 0, beds: 0, fired: {}, loudest: {}, dropped: 0, steps: 0 };
   let burstFrom = -1, burst = 0;
 
-  const play = (name: CueName, where: Where | null, gain: number, pitch: number, delay = 0, take = -1, group?: Group, forced = false): boolean => {
+  const play = (name: CueName, where: Where | null, gain: number, pitch: number, delay = 0, take = -1, group?: Group, forced = false, rendered?: AudioBuffer[]): boolean => {
     const voice = VOICES[name];
     if (dead || !voice) return false;
     const t = context.currentTime;
@@ -1776,12 +1794,18 @@ export function createSoundscape(context: BaseAudioContext, sink: (send: number)
       if (burst >= 4) { counts.dropped += 1; return false; }
     }
     if (playing.length >= MAX_VOICES) { counts.dropped += 1; return false; }
-    const takes = bank.taken(name);
+    const takes = rendered ?? bank.taken(name);
     if (!takes) {
       // First request for this voice: render it and play it if that does not take long (a long pass may start a little late).
       if (!waiting.has(name)) {
         waiting.add(name);
-        void bank.voice(name).then(() => { waiting.delete(name); if (!dead && context.currentTime - t < clamp(voice.len * 0.2, 0.5, 3)) play(name, where, gain, pitch, delay, take, group, forced); });
+        // Consume this result once. Retrying a settled promise while the audio
+        // clock is suspended can starve the browser's entire frame loop.
+        void bank.voice(name).then((rendered) => {
+          waiting.delete(name);
+          if (!dead && rendered.length && context.currentTime - t < clamp(voice.len * 0.2, 0.5, 3))
+            play(name, where, gain, pitch, delay, take, group, forced, rendered);
+        });
       }
       return false;
     }
@@ -2072,7 +2096,7 @@ export function createAmbience(sound: RangeSound, map: RangeMapId): Ambience {
   // time the player walks in. Deferred a moment so a mount that is torn down at once costs nothing.
   const warm = setTimeout(() => {
     if (disposed) return;
-    try { bank = createSoundBank(); void bank.prepare(map); } catch { /* audio is optional */ }
+    try { bank ??= createSoundBank(); void bank.prepare(map); } catch { /* audio is optional */ }
   }, 0);
   const safely = (work: (scape: Soundscape) => void) => {
     if (!scape) return;

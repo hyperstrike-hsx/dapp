@@ -14,6 +14,8 @@
     "dev:full": "VITE_DATA_MODE=api pnpm --parallel --filter @hyperstrike/web --filter @hyperstrike/api dev",
     "snapshots:publish": "node --import tsx scripts/publish-snapshots.mts",
     "static:check": "node scripts/check-static-build.mjs",
+    "skins:plan": "pnpm contracts:build && node scripts/plan-skin-deployment.mjs",
+    "skins:rehearse": "pnpm contracts:build && node --import tsx scripts/rehearse-skin-mint.mts",
     "skins:check": "node scripts/check-skin-release.mjs",
     "dev:web": "pnpm --filter @hyperstrike/web dev",
     "dev:api": "pnpm --filter @hyperstrike/api dev",

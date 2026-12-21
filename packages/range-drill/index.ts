@@ -28,21 +28,6 @@ export function tilt(t: number) {
   const u = Math.min(1, t / rise);
   return -Math.PI * 0.5 * (1 - u) ** 3 + 0.06 * Math.sin(u * Math.PI * 2) * u;
 }
-export const awardTypes = {
-  Award: [
-    { name: "player", type: "address" },
-    { name: "family", type: "uint256" },
-    { name: "run", type: "bytes32" },
-    { name: "deadline", type: "uint256" },
-  ],
-};
-export const domain = (verifyingContract: string) => ({
-  name: "HyperStrike Range Finishes",
-  version: "1",
-  chainId: 999,
-  verifyingContract,
-});
-export type Shot = { lane: number; time: number; origin: number[]; direction: number[] };
 // [x, z, piston travel] in metres. The two deep lanes shoot through
 // the gaps between the market islands. The centre pair split vertically.
 export const lanes = [

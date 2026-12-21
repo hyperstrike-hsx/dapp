@@ -72,8 +72,26 @@ export function buildCollider(root: THREE.Object3D, frame: THREE.Object3D, skip?
     nodes.push(...box, start, start - end);
     if (end - start <= LEAF) return at;
     const axis = box[3] - box[0] > box[4] - box[1] ? (box[3] - box[0] > box[5] - box[2] ? 0 : 2) : (box[4] - box[1] > box[5] - box[2] ? 1 : 2);
-    order.subarray(start, end).sort((a, b) => centroid[a * 3 + axis] - centroid[b * 3 + axis]);
+    // Only the median partition is needed. Sorting both subtrees again at
+    // every level stalls weapon preparation on the denser view models.
     const middle = (start + end) >> 1;
+    let lo = start, hi = end - 1;
+    while (lo < hi) {
+      const pivot = centroid[order[(lo + hi) >> 1] * 3 + axis];
+      let i = lo, j = hi;
+      while (i <= j) {
+        while (centroid[order[i] * 3 + axis] < pivot) i++;
+        while (centroid[order[j] * 3 + axis] > pivot) j--;
+        if (i <= j) {
+          const swap = order[i];
+          order[i++] = order[j];
+          order[j--] = swap;
+        }
+      }
+      if (middle <= j) hi = j;
+      else if (middle >= i) lo = i;
+      else break;
+    }
     nodes[at + 6] = build(start, middle);
     nodes[at + 7] = build(middle, end);
     return at;

@@ -29,8 +29,6 @@ describe("release data mode", () => {
     const recovery = await import("./range/qualification");
     expect(recovery.mintEnabled).toBe(false);
     expect(recovery.finishAddress).toBe("0x" + "11".repeat(20));
-    expect(recovery.startQualification("foundry")).toBeNull();
-    await expect(recovery.finishRequest("award", "foundry", {})).rejects.toThrow("offline");
   });
   it("requires explicit opt-in to the runtime API", async () => {
     vi.stubEnv("VITE_DATA_MODE", "api");

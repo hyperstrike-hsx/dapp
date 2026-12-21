@@ -1,6 +1,6 @@
 import { performanceWindow, type IndicativeIndex } from "@hyperstrike/market-types";
 import { lanes } from "../../../packages/range-drill/index";
-import { shotQuery } from "./range/shotQuery";
+import { shotQuery, throughGlass } from "./range/shotQuery";
 import { FinishSwap, type FinishEvent, type FinishReward } from "./FinishReveal";
 import { finishFanfare } from "./range/sound";
 import { earnFinish, getCollection, cycleFinish, families, issue } from "./range/families";
@@ -1662,8 +1662,9 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       alarm = true;
       raycaster.setFromCamera(reticle, camera);
       const plate = drill.target();
-      const hits = raycaster.intersectObjects([...voteMeshes, ...dialMeshes.filter((dial) => dial.visible), ...targetMeshes, ...interactiveMeshes, ...(plate ? [plate] : []), ...(horde.active ? horde.targets : [])], false);
-      traceRoom(raycaster, hits);
+      const direct = raycaster.intersectObjects([...voteMeshes, ...dialMeshes.filter((dial) => dial.visible), ...targetMeshes, ...interactiveMeshes, ...(plate ? [plate] : []), ...(horde.active ? horde.targets : [])], false);
+      const { hits, damage: power } = throughGlass(raycaster, direct, traceRoom,
+        (front, amount) => damage.strike(front, amount, ballistics.erase, traceRoom), spec.damage);
       // Bullets stop in the first zombie; the bolt-action punches through a line of them.
       let hit: THREE.Intersection<THREE.Object3D> | undefined;
       let flesh: THREE.Vector3 | null = null;
@@ -1674,7 +1675,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
         if (zombie === undefined) { hit = candidate; break; }
         if (struck.has(zombie)) continue;
         struck.add(zombie);
-        if (horde.hit(candidate.object, candidate.point, raycaster.ray.direction, spec.damage, spec.headshot, now)) flesh ??= candidate.point.clone();
+        if (horde.hit(candidate.object, candidate.point, raycaster.ray.direction, power, spec.headshot, now)) flesh ??= candidate.point.clone();
         if (modes[current] !== "BOLT" || struck.size >= 4) { hit = undefined; break; }
       }
       if (flesh && modes[current] !== "BOLT") hit = undefined;
@@ -1700,9 +1701,9 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
         setStrike({ id: strikeId, market: markets.indexOf(marketAt(marketIndex)), side, streak: strikeStreak });
       }
       // A map can own what was hit (a chicken, a hanging lamp): then it reacts and no hole is left in the air.
-      const scored = hit?.object === plate && drill.hit(raycaster.ray);
+      const scored = hit?.object === plate && drill.hit();
       const claimed = scored || hit !== undefined && range.shootable.includes(hit.object) &&
-        damage.strike(hit, spec.damage, ballistics.erase, traceRoom);
+        damage.strike(hit, power, ballistics.erase, traceRoom);
       spawnShotEffects(now, endpoint, claimed ? undefined : hit, modes[current] !== "BOLT");
       // What the action does after the shot. A bolt is only worked if there is a round to chamber, and throws
       // its case out as it opens; a self-loader has already thrown its own.

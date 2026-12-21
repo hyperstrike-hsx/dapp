@@ -23,11 +23,11 @@ Firefox for mouse capture. Paper trading and the sports demo require no wallet.
 
 ## Optional wallet finishes
 
-The local 8/8 qualification unlocks a free finish for all six weapons. To offer a permanent wallet-bound mint for 1 HYPE plus gas, follow the [range finish deployment guide](infra/runbooks/range-finishes.md). The default build makes no qualification requests. Enabling minting requires a deployed collection and the qualification API. Holding and restoring a minted family only requires the collection address and the connected wallet.
+The local 8/8 qualification unlocks a free finish for all six weapons. To offer a permanent wallet-bound mint for 1 HYPE plus gas, follow the [range finish deployment guide](infra/runbooks/range-finishes.md). Anyone can mint directly without playing. The web build needs the deployed collection address. Holding and restoring a minted family only requires the collection address and the connected wallet.
 
 ### Paper predictions with live skin minting
 
-Follow the [skin launch plan](infra/runbooks/skin-launch.md) for a static market build with real 1 HYPE skin purchases. It covers the separate qualification API, collection deployment, `pnpm skins:check`, restricted rollout and recovery mode. The full native market launch is a separate release.
+Follow the [skin launch plan](infra/runbooks/skin-launch.md) for a static market build with real 1 HYPE skin purchases. It covers Remix deployment, `pnpm skins:check`, restricted rollout and recovery mode. The full native market launch is a separate release.
 
 ## Deploy the static release
 
