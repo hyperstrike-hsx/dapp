@@ -1,3 +1,4 @@
+import { burnedThrough } from "./burnSurface";
 import * as T from "three";
 
 // Procedural builders merge adjacent primitives into long index buffers.
@@ -158,6 +159,7 @@ export function shotQuery(objects: T.Object3D[]) {
       }
       for (const hit of scratch) {
         if (first && hit.distance >= first.distance) continue;
+        if (burnedThrough(object, slot, mesh.matrixWorld, hit.point)) continue;
         hit.object = object;
         if (batch) hit.instanceId = slot;
         first = hit;

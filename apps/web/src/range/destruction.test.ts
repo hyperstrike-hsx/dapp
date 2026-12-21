@@ -1,6 +1,8 @@
 import { expect, it, vi } from "vitest";
 import * as T from "three";
 import { createBreakables } from "./breakables";
+import { burnSurfaces } from "./burnSurface";
+import { hazards } from "./hazards";
 import { destruction } from "./fracture";
 import { geometryDebris } from "./geometryDebris";
 import { shotQuery, throughGlass } from "./shotQuery";
@@ -118,9 +120,16 @@ it("propagates fire with a delay, darkens just the neighbouring wood and weakens
   };
   damage.strike(hit, 60, vi.fn());
   expect(fuel.instanceColor!.getX(1)).toBe(1);
-  damage.update(0.6);
+  advance(damage, 1);
+  expect(fuel.instanceColor!.getX(1)).toBe(1);
+  advance(damage, 0.6);
   expect(fuel.instanceColor!.getX(1)).toBeLessThan(0.2);
-  damage.update(0.6);
+  expect(crate.instanceColor!.getX(0)).toBe(1);
+  advance(damage, 2.4);
+  const mid = crate.instanceColor!.getX(0);
+  expect(mid).toBeGreaterThan(0.25);
+  expect(mid).toBeLessThan(1);
+  advance(damage, 3.8);
   expect(crate.instanceColor!.getX(0)).toBeLessThan(0.25);
   expect(crate.instanceColor!.getX(1)).toBe(1);
   expect(cue.mock.calls.filter(([name]) => name === "fuelBlast")).toHaveLength(
@@ -150,7 +159,7 @@ it("keeps fire from crossing a solid barrier and leaves shared materials untouch
     vi.fn(),
     shotQuery(range.shootable),
   );
-  damage.update(0.6);
+  advance(damage, 4);
   expect(drum.material.color.r).toBeLessThan(0.2);
   expect(other.material.color.r).toBe(1);
   expect(other.userData.failed).toBeUndefined();
@@ -182,4 +191,163 @@ it("splits settled debris again with a bounded lifetime and retains the original
   expect(uv.array.slice(0, 72)).toEqual(before);
   expect(mesh.geometry.drawRange.count).toBe(36);
   debris.dispose();
+});
+
+function advance(damage: ReturnType<typeof destruction>, seconds: number) {
+  for (let i = 0; i < Math.round(seconds * 60); i++) damage.update(1 / 60);
+}
+
+it.each([true, false])(
+  "starts flames small, grows them and cools to smoke (high=%s)",
+  (high) => {
+    const fx = hazards(new T.Scene(), undefined, undefined, high);
+    fx.start("fuel", new T.Vector3(1, 0.4, 0), 1);
+    fx.start("fuel", new T.Vector3(2, 0.4, 0), 1);
+    const fire = () =>
+      Array.from({ length: fx.mesh.count }, (_, i) =>
+        fx.mesh.instanceMatrix.array.slice(i * 16, i * 16 + 16),
+      ).filter((x) => x[8] === 1);
+    fx.update(0.04);
+    const spark = fire();
+    expect(spark).toHaveLength(2);
+    expect(spark[0][4]).toBeLessThan(0.12);
+    expect(spark[0][10]).not.toBe(spark[1][10]);
+    fx.update(0.7);
+    const mid = fire()[0][4];
+    expect(mid).toBeGreaterThan(spark[0][4]);
+    fx.update(1.3);
+    expect(fire()[0][4]).toBeGreaterThan(mid);
+    fx.update(5);
+    expect(fire()).toHaveLength(0);
+    expect(fx.mesh.count).toBeGreaterThan(0);
+    fx.dispose();
+  },
+);
+
+it("consumes cartons before timber, releases support and leaves no intact boards behind", () => {
+  const { scene, range } = room();
+  const fuel = new T.Mesh(
+    new T.BoxGeometry(0.2, 0.3, 0.2),
+    new T.MeshStandardMaterial(),
+  );
+  fuel.userData.hazard = "fuel";
+  fuel.userData.retain = true;
+  const boxes = [true, false].map((cardboard, i) => {
+    const m = new T.InstancedMesh(
+      new T.BoxGeometry(0.4, 0.4, 0.4),
+      new T.MeshStandardMaterial(),
+      1,
+    );
+    m.setMatrixAt(0, new T.Matrix4().makeTranslation(i ? -1.1 : 0.7, 0.2, 0));
+    m.userData.impact = "wood";
+    m.userData.cardboard = cardboard;
+    return m;
+  });
+  scene.add(fuel, ...boxes);
+  const damage = destruction(scene, range, true),
+    erase = vi.fn();
+  damage.strike(
+    { object: fuel, point: new T.Vector3(0, 0.1, 0), distance: 1 },
+    100,
+    erase,
+  );
+  advance(damage, 3);
+  expect(boxes[0].geometry.attributes.burnFront.getW(0)).toBeGreaterThan(0);
+  expect(boxes.map((m) => m.count)).toEqual([1, 1]);
+  advance(damage, 3);
+  expect(boxes.map((m) => m.count)).toEqual([0, 1]);
+  expect(damage.changed()).toBe(true);
+  expect(erase).toHaveBeenCalledWith(boxes[0], 0);
+  advance(damage, 4);
+  expect(boxes.map((m) => m.count)).toEqual([0, 0]);
+  expect(scene.getObjectByName("Range debris")!.visible).toBe(false);
+  expect(
+    shotQuery(boxes)(
+      new T.Raycaster(new T.Vector3(0, 0.2, 0), new T.Vector3(-1, 0, 0)),
+      [],
+    ),
+  ).toHaveLength(0);
+  damage.dispose();
+});
+
+it("follows a burning timber case through slot swaps without burning or healing its neighbours", () => {
+  const { scene, kit, range } = room();
+  const fuel = new T.Mesh(
+    new T.BoxGeometry(0.2, 0.2, 0.2),
+    new T.MeshStandardMaterial(),
+  );
+  fuel.userData.hazard = "fuel";
+  fuel.userData.retain = true;
+  const boards = [0, 1].map(
+    () =>
+      new T.InstancedMesh(
+        new T.BoxGeometry(0.4, 0.4, 0.4),
+        new T.MeshStandardMaterial(),
+        3,
+      ),
+  );
+  for (const m of boards)
+    for (const [i, x] of [5, 8, 0.7].entries())
+      m.setMatrixAt(i, new T.Matrix4().makeTranslation(x, 0.2, 0));
+  scene.add(fuel, ...boards);
+  const fragile = createBreakables(kit);
+  fragile.add(boards, "timber");
+  range.struck = (_object, _point, hit) => !!hit && fragile.strike(hit);
+  const damage = destruction(scene, range, false);
+  const strike = (slot: number) =>
+    damage.strike(
+      {
+        object: boards[0],
+        instanceId: slot,
+        point: new T.Vector3(),
+        distance: 1,
+      },
+      40,
+      vi.fn(),
+    );
+  damage.strike(
+    { object: fuel, distance: 1, point: new T.Vector3() },
+    70,
+    vi.fn(),
+  );
+  advance(damage, 2.3);
+  strike(1);
+  strike(0);
+  strike(0);
+  expect(boards[0].count).toBe(2);
+  expect(boards[1].geometry.attributes.burnFront.getW(0)).toBeGreaterThan(0);
+  advance(damage, 7);
+  expect(boards.map((m) => m.count)).toEqual([1, 1]);
+  expect(boards[1].geometry.attributes.burnFront.getW(0)).toBe(0);
+  strike(0);
+  expect(boards.map((m) => m.count)).toEqual([0, 0]);
+  damage.dispose();
+});
+
+it("passes shots through missing material while keeping the unburnt edge solid", () => {
+  const skin = burnSurfaces();
+  const panel = new T.InstancedMesh(
+    new T.BoxGeometry(1, 1, 0.04),
+    new T.MeshStandardMaterial(),
+    1,
+  );
+  panel.setMatrixAt(0, new T.Matrix4().makeTranslation(3, 1, 1));
+  const behind = new T.Mesh(
+    new T.BoxGeometry(1, 1, 0.2),
+    new T.MeshStandardMaterial(),
+  );
+  behind.position.set(3, 1, 0);
+  behind.updateMatrixWorld();
+  skin.prepare(panel);
+  const trace = shotQuery([panel, behind]);
+  const shoot = (x: number) =>
+    trace(
+      new T.Raycaster(new T.Vector3(x, 1, 3), new T.Vector3(0, 0, -1)),
+      [],
+    )[0].object;
+  expect(shoot(3)).toBe(panel);
+  skin.advance(panel, 0, new T.Vector3(0, 0, 0.02), 0.44);
+  expect(shoot(3)).toBe(behind);
+  expect(shoot(3.47)).toBe(panel);
+  skin.dispose();
 });

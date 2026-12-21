@@ -68,6 +68,7 @@ function fracturedEdges(kit: Kit, source: THREE.InstancedMesh) {
   return edges;
 }
 
+export const timberParts = new WeakMap<THREE.InstancedMesh, THREE.InstancedMesh[]>();
 export const beforeRemoval = new WeakMap<THREE.InstancedMesh, (slot: number) => void>();
 
 // Swap the last live prop into the slot that broke. This updates raycasting as
@@ -125,7 +126,16 @@ export function createBreakables(kit: Kit, cue?: Cue) {
         health: Array(parts[0].count).fill(kind === "timber" ? 2 : 1),
         remnants: kind === "pane" ? fracturedEdges(kit, parts[0]) : undefined,
       };
+      // Burnout and bullets both compact the batch. Health must follow the
+      // surviving instance even when no bullet shatters the missing case.
+      const previous = beforeRemoval.get(parts[0]);
+      beforeRemoval.set(parts[0], (slot) => {
+        previous?.(slot);
+        batch.health[slot] = batch.health[batch.health.length - 1];
+        batch.health.pop();
+      });
       for (const mesh of parts) {
+        if (kind === "timber") timberParts.set(mesh, parts);
         if (!kit.shootable?.includes(mesh)) kit.shootable?.push(mesh);
         mesh.userData.breakKind = kind;
         mesh.userData.penetrable = kind === "glass" || kind === "pane" || kind === "bulb";
@@ -160,8 +170,6 @@ export function createBreakables(kit: Kit, cue?: Cue) {
         },
       );
       if (--health[index] === 0) {
-        health[index] = health[health.length - 1];
-        health.pop();
         const edges = batch.remnants;
         if (edges) {
           edges.setMatrixAt(edges.count++, matrix.premultiply(body.matrixWorld));

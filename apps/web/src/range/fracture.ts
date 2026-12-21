@@ -1,10 +1,11 @@
+import { burnSurfaces } from "./burnSurface";
 import { fireScars } from "./fireScars";
 import { geometryDebris } from "./geometryDebris";
 import { releaseFootprint } from "./solids";
 import { hazards, type Hazard } from "./hazards";
 import * as T from "three";
 import { propPhysics } from "./propPhysics";
-import { beforeRemoval, removeInstance } from "./breakables";
+import { beforeRemoval, removeInstance, timberParts } from "./breakables";
 import { impactSurface } from "./foundryFx";
 import type { Cue } from "./cues";
 import type { RangeEnvironment } from "./kit";
@@ -144,6 +145,8 @@ export function destruction(
     for (let n: T.Object3D | null = mesh; n; n = n.parent)
       if (n.userData.infrastructure || n.userData.animal) return;
     if (mesh instanceof T.InstancedMesh) {
+      const timber = timberParts.get(mesh);
+      if (timber && !batches.has(mesh)) uniteParts(timber);
       let parts = batches.get(mesh);
       if (parts?.some((p) => !p.parent)) {
         parts = parts.filter((p) => p.parent);
@@ -160,7 +163,11 @@ export function destruction(
             !mesh.userData.walkThrough))
       ) {
         stacks.track(parts);
-        beforeRemoval.set(mesh, (slot) => stacks.remove(mesh, slot));
+        const previous = beforeRemoval.get(mesh);
+        beforeRemoval.set(mesh, (slot) => {
+          previous?.(slot);
+          stacks.remove(mesh, slot);
+        });
       }
     }
     const m = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
@@ -282,6 +289,50 @@ export function destruction(
   let dirty = false;
   type Erase = (object: T.Object3D, slot?: number, at?: T.Vector3) => void;
   type Trace = (ray: T.Raycaster, hits: T.Intersection[]) => T.Intersection[];
+  function retire(mesh: T.Mesh, slot: number, erase: Erase, at: T.Vector3) {
+    const root = rootOf(mesh),
+      part = mesh instanceof T.InstancedMesh ? batches.get(mesh) : undefined;
+    const key = part?.[0] ?? root;
+    const hp = hits.get(key);
+    const moving = !!mesh.userData.disable;
+    if (moving) {
+      erase(mesh, slot);
+      mesh.userData.disable(slot);
+    } else if (mesh instanceof T.InstancedMesh) {
+      const members = part ?? [mesh],
+        last = mesh.count - 1;
+      hp?.delete(slot);
+      if (last !== slot && hp?.has(last)) hp.set(slot, hp.get(last)!);
+      hp?.delete(last);
+      for (const m of members) {
+        releaseFootprint(m, slot);
+        erase(m, slot);
+        erase(m, last);
+      }
+      key.userData.collapse?.(slot, fx.start);
+      removeInstance(members, slot);
+    } else {
+      stacks.supportLost(new T.Box3().setFromObject(root));
+      root.userData.broken = true;
+      root.traverse((obj) => {
+        if (obj instanceof T.Mesh || obj instanceof T.Points) {
+          if (obj instanceof T.Mesh) releaseFootprint(obj, 0);
+          obj.visible = false;
+          obj.userData.broken = true;
+          erase(obj);
+        }
+      });
+      root.userData.onBreak?.();
+    }
+    if (
+      !moving &&
+      !mesh.userData.walkThrough &&
+      Math.abs(at.x) < 12 &&
+      at.z > -31 &&
+      at.z < 15
+    )
+      dirty = true;
+  }
   type Heat = {
     source: T.Object3D;
     point: T.Vector3;
@@ -290,20 +341,191 @@ export function destruction(
     erase: Erase;
     trace?: Trace;
     remaining: number;
+    owner?: Burn;
   };
   const heat: Heat[] = [];
-  const charred = new WeakMap<T.Object3D, Set<number>>();
-  // Both the fragile and solid removal paths compact the same instance arrays.
+  const surfaces = burnSurfaces();
+  const members = (mesh: T.Mesh) =>
+    mesh instanceof T.InstancedMesh ? (batches.get(mesh) ?? [mesh]) : [mesh];
+  type Burn = {
+    mesh: T.Mesh;
+    slot: number;
+    local: T.Vector3;
+    center: T.Vector3;
+    span: number;
+    elapsed: number;
+    duration: number;
+    tint: number;
+    point: T.Vector3;
+    from: Heat;
+    travel: number;
+    spread: boolean;
+    extinguish: () => void;
+  };
+  const burning = new Set<Burn>();
+  function burningAt(mesh: T.Object3D, slot: number) {
+    for (const burn of burning)
+      if (burn.mesh === mesh && burn.slot === slot) return burn;
+  }
+  function stop(burn: Burn) {
+    for (let i = heat.length - 1; i >= 0; i--)
+      if (heat[i].owner === burn) heat.splice(i, 1);
+    burn.extinguish();
+    burning.delete(burn);
+  }
   for (const mesh of combustible) {
+    if (!mesh.userData.hazard)
+      for (const m of members(mesh)) surfaces.prepare(m);
     if (!(mesh instanceof T.InstancedMesh)) continue;
     const previous = beforeRemoval.get(mesh);
     beforeRemoval.set(mesh, (slot) => {
       previous?.(slot);
-      const burned = charred.get(mesh),
-        last = mesh.count - 1;
-      burned?.delete(slot);
-      if (burned?.delete(last) && slot !== last) burned.add(slot);
+      for (const burn of burning) {
+        if (burn.mesh !== mesh) continue;
+        if (burn.slot === slot) stop(burn);
+        else if (burn.slot === mesh.count - 1) burn.slot = slot;
+      }
     });
+  }
+  const frame = new T.Matrix4(),
+    localBounds = new T.Box3(),
+    corner = new T.Vector3();
+  function pose(mesh: T.Mesh, slot: number) {
+    if (mesh instanceof T.InstancedMesh) {
+      mesh.getMatrixAt(slot, frame);
+      frame.premultiply(mesh.matrixWorld);
+    } else frame.copy(mesh.matrixWorld);
+    return frame;
+  }
+  function catchFire(
+    mesh: T.Mesh,
+    slot: number,
+    point: T.Vector3,
+    distance: number,
+    from: Heat,
+  ) {
+    const local = point.clone().applyMatrix4(pose(mesh, slot).invert());
+    localBounds.makeEmpty();
+    for (const m of members(mesh)) {
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      localBounds.union(m.geometry.boundingBox!);
+    }
+    const center = localBounds.getCenter(new T.Vector3());
+    // Travel to the farthest corner, including the torn, glowing edge.
+    const span = localBounds
+      .getSize(corner)
+      .multiplyScalar(0.5)
+      .add(
+        new T.Vector3(
+          Math.abs(local.x - center.x),
+          Math.abs(local.y - center.y),
+          Math.abs(local.z - center.z),
+        ),
+      )
+      .length();
+    // Keep flames rooted as the sides are eaten away. Props are authored
+    // upright in local Y, so the ignition stays attached when cargo drops.
+    center.y = localBounds.min.y + 0.012;
+    const extent = localBounds
+      .applyMatrix4(pose(mesh, slot))
+      .getSize(corner)
+      .length();
+    const duration =
+      (mesh.userData.cardboard ? 3.2 : 6.1) + Math.min(2, extent) * 0.78;
+    const travel = 0.25 + distance * 0.27;
+    const scale = T.MathUtils.clamp(extent * 0.58, 0.32, 1.3);
+    const extinguish = fx.spread(
+      from.point,
+      point,
+      travel,
+      mesh.userData.hazard ? 0 : duration,
+      scale,
+    );
+    burning.add({
+      mesh,
+      slot,
+      local,
+      center,
+      span,
+      elapsed: 0,
+      duration,
+      tint: 1,
+      point,
+      from,
+      travel,
+      spread: false,
+      extinguish,
+    });
+  }
+  function consume(dt: number) {
+    for (const burn of burning) {
+      const { mesh, slot, point, from, duration } = burn;
+      if (
+        !mesh.parent ||
+        mesh.userData.broken ||
+        mesh.userData.failed ||
+        hits.get(mesh)?.get(slot) === Infinity
+      ) {
+        stop(burn);
+        continue;
+      }
+      burn.elapsed += dt;
+      const age = burn.elapsed - burn.travel;
+      const u = T.MathUtils.clamp(age / duration, 0, 1);
+      point
+        .copy(burn.local)
+        .lerp(burn.center, T.MathUtils.smoothstep(u, 0, 0.5))
+        .applyMatrix4(pose(mesh, slot));
+      if (age < 0) continue;
+      if (mesh.userData.hazard) {
+        stop(burn);
+        api.strike(
+          { object: mesh, instanceId: slot, point, distance: 0 },
+          1e6,
+          from.erase,
+          from.trace,
+          from.depth + 1,
+        );
+        continue;
+      }
+      if (!burn.spread && u > 0.2) {
+        burn.spread = true;
+        ignite(mesh, point, from.depth + 1, from.erase, from.trace, burn);
+      }
+      const radius = (burn.span + 0.29) * u;
+      for (const m of members(mesh))
+        surfaces.advance(m, slot, burn.local, radius);
+      const shade = 1 - 0.89 * T.MathUtils.smoothstep(u, 0.08, 0.8);
+      if (shade !== burn.tint) tint.darken(mesh, slot, shade / burn.tint);
+      burn.tint = shade;
+      if (u >= 1) {
+        // Only leave ash on a real, static support. It must not hang in the
+        // air if a second carton or the pallet underneath burns out later.
+        if (point.y < 0.05 && point.y > -0.025) fx.ash(point, 0.007, burn.span);
+        else if (from.trace) {
+          below.ray.origin.copy(point);
+          below.ray.origin.y += 0.018;
+          below.far = 0.12;
+          const surface = from.trace(below, [])[0];
+          below.far = 0.5;
+          if (
+            surface &&
+            surface.object !== mesh &&
+            !surface.object.userData.removable &&
+            !surface.object.userData.fragile &&
+            !surface.object.userData.splitFragment &&
+            !surface.object.userData.walkThrough
+          )
+            fx.ash(point, surface.point.y + 0.006, burn.span);
+        }
+        stop(burn);
+        retire(mesh, slot, from.erase, point);
+        cue?.("timberSnap", point, {
+          gain: 0.52,
+          pitch: mesh.userData.cardboard ? 1.32 : 0.76,
+        });
+      }
+    }
   }
   function ignite(
     source: T.Object3D,
@@ -311,12 +533,14 @@ export function destruction(
     depth: number,
     erase: Erase,
     trace?: Trace,
+    owner?: Burn,
   ) {
-    if (depth >= 4 || heat.length >= 12) return;
+    if (depth >= 8 || heat.length >= 12) return;
     heat.push({
       source,
-      point: point.clone(),
-      delay: 0.55,
+      owner,
+      point: owner ? owner.point : point.clone(),
+      delay: 0.8,
       depth,
       erase,
       trace,
@@ -335,10 +559,7 @@ export function destruction(
       if (!object.geometry.boundingBox) object.geometry.computeBoundingBox();
       const batch = object instanceof T.InstancedMesh ? object : null;
       for (let slot = 0; slot < (batch?.count ?? 1); slot++) {
-        if (
-          hits.get(object)?.get(slot) === Infinity ||
-          charred.get(object)?.has(slot)
-        )
+        if (hits.get(object)?.get(slot) === Infinity || burningAt(object, slot))
           continue;
         if (batch) {
           batch.getMatrixAt(slot, matrix);
@@ -368,16 +589,8 @@ export function destruction(
     }
     if (!target) return;
     const { object, point, instanceId } = target;
-    if (object.userData.hazard) {
-      api.strike(target, 1e6, fire.erase, fire.trace, fire.depth + 1);
-    } else {
-      const slot = instanceId!;
-      if (!charred.has(object)) charred.set(object, new Set());
-      charred.get(object)!.add(slot);
-      tint.darken(object, slot, 0.18);
-      fx.start("fuel", point, 0.62, undefined, undefined, undefined, true);
-      ignite(object, point, fire.depth + 1, fire.erase, fire.trace);
-    }
+    if (object instanceof T.Mesh)
+      catchFire(object, instanceId!, point, distance, fire);
     if (--fire.remaining > 0 && heat.length < 12) {
       fire.delay = 0.7;
       heat.push(fire);
@@ -395,10 +608,12 @@ export function destruction(
       if (stacks.update(dt)) dirty = true;
       // Resolve one delayed ignition per tick. No recursive blast traversal.
       for (const fire of heat) fire.delay -= dt;
-      const due = heat.findIndex((fire) => fire.delay <= 0);
-      if (due >= 0) spread(heat.splice(due, 1)[0]);
+      consume(dt);
+      const due =
+        burning.size < 10 ? heat.findIndex((fire) => fire.delay <= 0) : -1;
       chips.update(dt);
       fx.update(dt, light);
+      if (due >= 0) spread(heat.splice(due, 1)[0]);
     },
     strike(
       hit: T.Intersection,
@@ -509,7 +724,7 @@ export function destruction(
                 Math.min(140, extent * (steel ? 64 : wood ? 37 : 49)),
               ));
       const total =
-        (hp.get(slot) ?? 0) + damage * (charred.get(key)?.has(slot) ? 3 : 1);
+        (hp.get(slot) ?? 0) + damage * (burningAt(key, slot) ? 3 : 1);
       if (total < strength) {
         tint.darken(key, slot, Math.pow(0.58, damage / strength));
         hp.set(slot, total);
@@ -556,7 +771,11 @@ export function destruction(
         // Keep the puncture decal and normal material response.
         return false;
       }
-      if (mesh instanceof T.InstancedMesh) {
+      const burn = burningAt(key, slot);
+      if (burn && burn.elapsed > burn.travel + burn.duration * 0.5) {
+        // A late hit collapses embers instead of recreating an intact crate.
+        stop(burn);
+      } else if (mesh instanceof T.InstancedMesh) {
         chips.burst(part ?? [mesh], slot, hit.point);
       } else {
         const parts: T.Mesh[] = [];
@@ -565,35 +784,8 @@ export function destruction(
         });
         chips.burst(parts, slot, hit.point);
       }
-      const moving = !!mesh.userData.disable;
-      if (moving) {
-        erase(mesh, slot);
-        mesh.userData.disable(slot);
-      } else if (mesh instanceof T.InstancedMesh) {
-        const members = part ?? [mesh],
-          last = mesh.count - 1;
-        if (last !== slot && hp.has(last)) hp.set(slot, hp.get(last)!);
-        hp.delete(last);
-        for (const m of members) {
-          releaseFootprint(m, slot);
-          erase(m, slot);
-          erase(m, last);
-        }
-        key.userData.collapse?.(slot, fx.start);
-        removeInstance(members, slot);
-      } else {
-        stacks.supportLost(new T.Box3().setFromObject(root));
-        root.userData.broken = true;
-        root.traverse((obj) => {
-          if (obj instanceof T.Mesh || obj instanceof T.Points) {
-            if (obj instanceof T.Mesh) releaseFootprint(obj, 0);
-            obj.visible = false;
-            obj.userData.broken = true;
-            erase(obj);
-          }
-        });
-        root.userData.onBreak?.();
-      }
+      if (burn && burning.has(burn)) stop(burn);
+      retire(mesh, slot, erase, hit.point);
       cue?.(
         wood ? "timberSnap" : steel ? "metalCreak" : "stoneChip",
         hit.point,
@@ -602,17 +794,11 @@ export function destruction(
           pitch: 0.7 + Math.random() * 0.25,
         },
       );
-      if (
-        !moving &&
-        !mesh.userData.walkThrough &&
-        Math.abs(hit.point.x) < 12 &&
-        hit.point.z > -31 &&
-        hit.point.z < 15
-      )
-        dirty = true;
       return true;
     },
     dispose() {
+      surfaces.dispose();
+      burning.clear();
       scars?.dispose();
       heat.length = 0;
       tint.dispose();

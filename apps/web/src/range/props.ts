@@ -2880,6 +2880,7 @@ export function createProps(kit: Kit, options: { seed?: number } = {}): Props {
       mesh.userData.retain = kind === "drum" || kind === "drumPlastic" || kind === "keg" || kind === "cask";
     }
     if (/^(crate(?!Plastic)|pallet|cask|carton)/.test(kind)) parts[0].userData.impact = "wood";
+    if (kind.startsWith("carton")) parts[0].userData.cardboard = true;
     // Only loose vessels. Full crates and pots supporting plants must keep their contents.
     if (o.hit !== false && (/^bottle/.test(kind) || kind === "jar" || kind === "crock" || kind === "jarCeramic")) {
       kit.targets.push({parts, kind: kind === "crock" || kind === "jarCeramic" ? "ceramic" : "glass"});

@@ -46,7 +46,7 @@ export const vertexShader = /* glsl */ `
       float halfHeight=fx.x==1.?1.12:1.;
       localPoint=right*v.x+up*v.y*(halfHeight*length(forward.xz)+abs(forward.y));
       center=viewMatrix*vec4(origin+localPoint*scale,1.);
-    } else if(fx.x==4.){
+    } else if(fx.x==4. || fx.x==8.){
       center+=viewMatrix*vec4(localPoint,0.);
       projected=reflectionMatrix*vec4(origin+localPoint,1.);
       localPoint.xz-=instanceMatrix[3].xz;
@@ -99,36 +99,53 @@ export const fragmentShader = /* glsl */ `
     vec3 p=localPoint+ray*(first+.5*stride);
     vec3 radiance=vec3(0.);
     float trans=1.;
+    // A round hearth and two soft lobes, swept by the same thermal column.
+    // Stable per-source variation keeps nearby flames out of phase.
+    float phase=seed*2.39;
+    float tick=t*(.84+.16*sin(phase));
+    vec2 axis=vec2(cos(phase),sin(phase));
+    vec2 breeze=vec2(.12+.085*sin(tick*2.6+phase),.08*cos(phase-tick*1.83));
+    float crown=.96+.13*sin(tick*4.+phase)+.08*cos(phase*3.+tick*6.7);
+    float width=.47+.07*sin(phase*1.7);
     for(int i=0;i<FIRE_STEPS;i++,p+=ray*stride){
       float y=p.y+.89;
       float rise=clamp(y*.57,0.,1.);
       vec3 q=p;
-      q.x-=blast?0.:.19*rise*rise;
-      vec3 uvw=q*vec3(3.8,2.1,3.8)+vec3(seed,-t*3.1,.7*t);
+      if(!blast)q.xz-=breeze*rise*(1.+rise);
+      vec3 uvw=q*vec3(2.42,1.56,2.42)+vec3(seed,-tick*2.74,.34*tick);
       vec4 curl=eddy(uvw);
-      vec4 roll=eddy(uvw*2.13+curl.xyz*1.4-vec3(0.,t*1.7,0.));
-      vec3 warp=curl.xyz*.32+roll.xyz*.15;
-      vec4 detail=eddy(uvw*4.8+warp*13.);
-      float n=.49*curl.w+.34*roll.w+.22*detail.w;
-      // Fold the thin flame front into filaments as it entrains cold air.
+      vec4 roll=eddy(uvw*2.09+curl.xyz*1.26-vec3(0.,tick*1.45,0.));
+      vec3 warp=curl.xyz*.32+roll.xyz*.115;
+      vec4 detail=eddy(uvw*4.9+warp*9.);
+      float n=.32*curl.w+.20*roll.w+.104*detail.w;
       #if FIRE_STEPS > 10
-        n+=.105*eddy(uvw*9.3+detail.xyz*1.6+warp*19.).w;
+        n+=.057*eddy(uvw*9.3+detail.xyz*1.6+warp*16.).w;
       #endif
-      float radial=length(q.xz+warp.xz*(.7+rise));
-      float shape=.401-radial-.22*rise-.17*rise*rise;
-      shape-=.14*(1.-smoothstep(.0,.18,radial))*(1.-rise);
-      shape-=.76*max(0.,-y);
-      shape+=n+.13*detail.x-.07;
-      float mask=smoothstep(-.23,-.025,y)*(1.-smoothstep(1.37,2.,y));
+      vec2 bend=q.xz+warp.xz*(.52+rise);
+      float lift=y+warp.y*.57;
+      float bulb=width-length(vec3(bend,(lift-.34)*.83));
+      float plume=.318-length(vec3(bend-axis*(.155+curl.y*.25),(lift-.81*crown)*.365));
+      float tip=.243-length(vec3(bend+axis*.315,(lift-.61*(2.-crown))*.425));
+      // Polynomial smooth union removes seams where the rolling lobes meet.
+      float h=max(.19-abs(plume-tip),0.);
+      float tongues=max(plume,tip)+h*h/.76;
+      h=max(.24-abs(tongues-bulb),0.);
+      float shape=max(tongues,bulb)+h*h/.96+n*(.77+.64*rise);
+      // Fold pockets of cool air up through the core. These reveal the
+      // internal motion even when several flames overlap in projection.
+      shape-=.145*smoothstep(-.28,.21,roll.x+.6*curl.y)*smoothstep(.0,.48,y);
+      float mask=smoothstep(-.215,.065,y)*(1.-smoothstep(1.48,1.98,y))
+        *(1.-smoothstep(.72,.97,length(p.xz)));
       if(blast){
-        shape=.68-length(p+warp)+n;
+        shape=.69-length(p+warp)+n;
         mask=1.-smoothstep(.72,1.,length(p));
       }
-      float thickness=smoothstep(-.095,.24,shape)*mask;
-      float heat=clamp(.24+1.55*shape-.24*rise+n*.38,0.,1.);
+      float thickness=smoothstep(-.065,.228,shape)*mask;
+      float heat=clamp(.11+1.8*shape-.18*rise+n*.42,0.,1.);
       if(blast) heat=clamp(.36+shape-1.6*t+n,0.,1.);
-      vec3 emission=mix(vec3(.86,.033,.004),vec3(3.9,.68,.029),smoothstep(.02,.48,heat));
-      emission+=vec3(3.1,3.8,1.27)*smoothstep(.49,1.,heat);
+      vec3 emission=mix(vec3(.86,.031,.003),vec3(3.15,.42,.015),smoothstep(.04,.44,heat));
+      emission+=vec3(2.04,1.56,.23)*smoothstep(.39,.8,heat);
+      emission+=vec3(1.7,2.04,1.25)*smoothstep(.74,1.,heat);
       float opacity=1.-exp(-thickness*stride*7.5);
       radiance+=trans*opacity*emission;
       trans*=1.-opacity;
@@ -211,7 +228,7 @@ export const fragmentShader = /* glsl */ `
   void main(){
     float k=fx.x,t=fx.y,s=fx.z,r=length(v);
     vec3 tint=liquid>1.5 ? vec3(.32,.006,.026) : liquid>.5 ? vec3(.76,.255,.016) : vec3(.084,.19,.24);
-    if(k==4. && cameraPosition.y<0.) discard;
+    if((k==4. || k==8.) && cameraPosition.y<0.) discard;
     vec4 colour;
     float absorption=1.;
     if(k==0.) colour=smoke(t,s);
@@ -229,6 +246,16 @@ export const fragmentShader = /* glsl */ `
       absorption=0.;
     } else if(k==4.) colour=spill(t,s,tint);
     else if(k==5.) colour=stream(tint,t,s<0.);
+    else if(k==8.){
+      vec2 uv=v*4.+s;
+      float dust=noise(uv*5.);
+      float coal=noise(uv*12.);
+      float edge=.74-r+(noise(uv)-.5)*.49+(dust-.5)*.21;
+      float coverage=smoothstep(.0,.24,edge)*(1.-smoothstep(.71,.99,r));
+      vec3 ash=mix(vec3(.006,.004,.003),vec3(.11,.095,.082),dust*coal);
+      float heat=smoothstep(.65,.94,coal)*dust*exp(-.51*t);
+      colour=vec4(ash+vec3(3.8,.4,.012)*heat,coverage*.93);
+    }
     else if(k==6.){
       colour=vec4(vec3(6.7,2.4,.29),exp(-r*r*3.9));
       absorption=0.;

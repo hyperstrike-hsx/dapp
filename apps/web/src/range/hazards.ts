@@ -43,7 +43,10 @@ export function hazards(
   floor?: FloorReflection,
   high = true,
 ) {
-  const sources = Array.from({ length: 12 }, () => ({
+  // Reserve independent slots so a spill or shower of sparks never evicts
+  // a burning crate. Extra slots let smoke drift out after the fuel is gone.
+  const instant = 12;
+  const sources = Array.from({ length: instant + 16 }, (_, id) => ({
     p: new T.Vector3(),
     flow: new T.Vector3(),
     normal: new T.Vector3(),
@@ -54,8 +57,19 @@ export function hazards(
     age: Infinity,
     scale: 1,
     kind: "fuel" as Hazard,
-    smolder: false,
+    smolder: id >= instant,
+    seed: 0,
+    duration: 7,
+    travel: 0,
+    from: new T.Vector3(),
+    follow: null as T.Vector3 | null,
   }));
+  const ashBeds = Array.from({ length: 24 }, () => ({
+    p: new T.Vector3(),
+    size: 0,
+    age: Infinity,
+  }));
+  let ashIndex = 0;
   const field = turbulenceVolume();
   const mesh = new T.InstancedMesh(
     new T.PlaneGeometry(),
@@ -77,7 +91,7 @@ export function hazards(
       side: T.DoubleSide,
       forceSinglePass: true,
     }),
-    sources.length * 96,
+    sources.length * 96 + ashBeds.length,
   );
   // Let fire and arcs appear in the existing floor pass. Never bind its
   // colour attachment for reading while the mirror is being rendered.
@@ -218,6 +232,40 @@ export function hazards(
   }
   return {
     mesh,
+    ash(point: T.Vector3, height: number, span: number) {
+      const bed = ashBeds[ashIndex++ % ashBeds.length];
+      bed.p.set(point.x, height, point.z);
+      bed.age = 0;
+      bed.size = T.MathUtils.clamp(span * 0.94, 0.22, 1.2);
+    },
+    spread(
+      from: T.Vector3,
+      at: T.Vector3,
+      travel: number,
+      duration: number,
+      scale: number,
+    ) {
+      // Prefer an idle slot, then the oldest cooling trail.
+      let fx = sources[instant];
+      for (let i = instant; i < sources.length; i++) {
+        const option = sources[i];
+        if (!option.follow && (fx.follow || option.age > fx.age)) fx = option;
+      }
+      fx.p.copy(at);
+      fx.from.copy(from);
+      fx.follow = at;
+      fx.travel = travel;
+      fx.duration = duration;
+      fx.age = -travel;
+      fx.scale = scale;
+      fx.seed = at.x * 3.73 + at.z * 5.61 + at.y * 1.72;
+      fx.normal.set(0, 0, 0);
+      return () => {
+        fx.follow = null;
+        if (fx.age < 0 || !duration) fx.age = Infinity;
+        else fx.age = Math.max(fx.age, fx.duration);
+      };
+    },
     start(
       kind: Hazard,
       point: T.Vector3,
@@ -225,9 +273,8 @@ export function hazards(
       normal?: T.Vector3,
       contents: Contents = "water",
       shelf?: T.Intersection,
-      smolder = false,
     ) {
-      const fx = sources[cursor++ % sources.length];
+      const fx = sources[cursor++ % instant];
       fx.age = 0;
       fx.normal.set(0, 0, 1);
       if (normal && normal.lengthSq() > 0) fx.normal.copy(normal).normalize();
@@ -254,7 +301,8 @@ export function hazards(
             ? shelf.object.instanceMatrix.version
             : 0;
       }
-      fx.smolder = smolder;
+      fx.seed =
+        point.x * 3.73 + point.z * 5.61 + point.y * 1.72 + cursor * 2.39;
       fx.kind = kind;
       fx.scale = scale;
       if (kind === "pressure") {
@@ -263,7 +311,7 @@ export function hazards(
       } else if (kind === "liquid")
         cue?.("splash", point, { pitch: scale < 1 ? 1.26 : 0.9, gain: 0.76 });
       else if (kind === "electric") cue?.("sparkZap", point, { pitch: 0.84 });
-      else if (!smolder) {
+      else {
         cue?.("fuelBlast", point, {
           gain: 1.1,
           pitch: kind === "vehicle" ? 0.88 : 1.04,
@@ -272,11 +320,51 @@ export function hazards(
     },
     update(dt: number, light?: T.PointLight) {
       mesh.count = 0;
+      for (const bed of ashBeds) {
+        if (bed.age >= 38) continue;
+        const { p, size } = bed;
+        bed.age += dt;
+        sprite(
+          8,
+          p.x,
+          p.y,
+          p.z,
+          size,
+          size * 0.84,
+          0,
+          bed.age,
+          p.x + p.z,
+          1 - smoothstep(bed.age, 32, 38),
+        );
+      }
       for (const src of sources) {
         if (src.age >= 22) continue;
         const t = (src.age += dt),
           { p, kind, scale: k } = src;
         liquid = kind === "electric" ? 1 : src.liquid;
+        if (src.follow) {
+          p.copy(src.follow);
+          // A stream of embers carries the ignition between the closest
+          // faces. Each follows a slightly different rising arc.
+          if (t < 0.35)
+            for (let j = 0; j < 9; j++) {
+              const phase = 1 + (t - j * 0.036) / src.travel;
+              if (phase <= 0 || phase >= 1) continue;
+              const wave = 4 * phase * (1 - phase);
+              const x =
+                T.MathUtils.lerp(src.from.x, p.x, phase) +
+                0.065 * wave * Math.sin(j * 17);
+              const y =
+                T.MathUtils.lerp(src.from.y, p.y, phase) +
+                wave * (0.095 + 0.019 * j);
+              const z =
+                T.MathUtils.lerp(src.from.z, p.z, phase) +
+                0.063 * wave * Math.cos(j * 11);
+              sprite(6, x, y, z, 0.014, 0.028, phase + j, t, j, wave);
+              sprite(7, x, y, z, 0.24, 0.24, 0, t, j, 0.42 * wave);
+            }
+          if (t < 0 || src.duration === 0) continue;
+        }
         if (kind === "liquid") {
           if (
             src.support &&
@@ -487,42 +575,50 @@ export function hazards(
           continue;
         }
         const arc = kind === "electric";
-        const burn = arc ? 1.35 : 7;
+        const burn = arc ? 1.35 : src.duration;
+        const seed = src.seed;
+        const build = src.smolder ? burn * 0.41 : 1.55 + 0.28 * Math.sin(seed);
+        const growth = arc ? 1 : 0.095 + 0.905 * smoothstep(t, 0, build);
         if (t > burn + 4) {
           src.age = Infinity;
           continue;
         }
-        const strength = 1 - smoothstep(t, burn * 0.68, burn);
+        const strength =
+          (1 - smoothstep(t, burn * (src.smolder ? 0.74 : 0.68), burn)) *
+          (arc ? 1 : 0.24 + 0.76 * smoothstep(t, 0, build * 0.55));
         const flicker = arc
           ? 0.16 +
             0.84 * Math.pow(0.5 + 0.5 * Math.cos(t * 42 + Math.sin(67 * t)), 3)
-          : 0.8 + 0.13 * Math.cos(t * 37) + 0.07 * Math.sin(t * 89);
+          : 0.88 +
+            0.075 * Math.sin(t * 9.1 + seed) +
+            0.045 * Math.sin(t * 17.4 - seed);
         if (
           t < burn &&
           light &&
-          light.intensity < strength * k * (arc ? 3 : 6.8) * flicker
+          light.intensity < strength * growth * k * (arc ? 3 : 6.8) * flicker
         ) {
           light.position
             .copy(p)
             .addScaledVector(src.normal, k * (arc ? 0.09 : 0.19));
-          light.position.y += arc ? 0 : k * 0.32;
+          light.position.y += arc ? 0 : k * growth * 0.43;
           light.color.setHex(arc ? 0x72bcff : 0xff943b);
-          light.intensity = strength * k * (arc ? 3 : 6.8) * flicker;
+          light.intensity = strength * growth * k * (arc ? 3 : 6.8) * flicker;
         }
         for (let j = 0; j < 9; j++) {
           const age = (t + (j * 4) / 9) % 4;
           if (age > t || t - age > burn) continue;
-          const w = (0.73 + age * 0.69) * k * (arc ? 0.46 : 1);
+          const birth = arc ? 1 : 0.13 + 0.87 * smoothstep(t - age, 0, build);
+          const w = (0.69 + age * 0.59) * k * (arc ? 0.46 : birth);
           sprite(
             0,
             p.x + age * k * (0.19 + 0.125 * Math.sin(j * 11)),
-            p.y + (age * 0.94 + (arc ? 0 : 0.46)) * k,
-            p.z + 0.18 * k * Math.cos(j),
+            p.y + (age * 0.94 + (arc ? 0 : 0.56 * birth)) * k,
+            p.z + 0.18 * k * birth * Math.cos(j + seed),
             w,
             w * 1.2,
             0.18 * Math.sin(j) + age * 0.14,
             age,
-            j,
+            j + seed,
             smoothstep(age, 0, 0.4) * (1 - smoothstep(age, 1.3, 4)),
           );
         }
@@ -532,9 +628,9 @@ export function hazards(
         } else {
           const size =
             k *
-            (0.45 + 0.55 * strength) *
-            (0.96 + 0.04 * Math.sin(9 * t + p.x));
-          const seed = p.x * 3.73 + p.z * 5.61;
+            growth *
+            (0.31 + 0.69 * strength) *
+            (0.99 + 0.024 * Math.sin(7 * t + seed));
           sprite(
             7,
             p.x,
@@ -545,7 +641,7 @@ export function hazards(
             0,
             t,
             seed,
-            strength * flicker * 0.82,
+            strength * flicker * 0.52,
           );
           sprite(
             1,
@@ -559,34 +655,35 @@ export function hazards(
             seed,
             strength,
           );
-          if (src.smolder) continue;
-          const radius = k * (0.24 + 1.04 * smoothstep(t, 0, 0.32));
-          sprite(
-            2,
-            p.x,
-            p.y + t * k,
-            p.z,
-            radius,
-            radius,
-            0,
-            t,
-            seed,
-            1 - smoothstep(t, 0.055, 0.46),
-          );
+          if (!src.smolder && t < 0.46) {
+            const radius = k * (0.24 + 1.04 * smoothstep(t, 0, 0.32));
+            sprite(
+              2,
+              p.x,
+              p.y + t * k,
+              p.z,
+              radius,
+              radius,
+              0,
+              t,
+              seed,
+              1 - smoothstep(t, 0.055, 0.46),
+            );
+          }
         }
         // Short secondary showers and rising cinders carry energy beyond the flash.
         for (let j = 0; j < (arc ? 11 : high ? 26 : 15); j++) {
-          const u = (t + 0.113 * j) % 1.44;
+          const u = (t + 0.113 * j + (arc ? 0 : Math.abs(seed) % 1.44)) % 1.44;
           if (u > t || (arc && u > 0.35)) continue;
           const y = arc
             ? u * (1.55 - 4.905 * u)
-            : u * k * (1.36 + 0.62 * Math.sin(j));
+            : u * k * growth * (1.36 + 0.62 * Math.sin(j + seed));
           if (p.y + y > 0)
             sprite(
               6,
-              p.x + Math.sin(j * 5) * (0.08 + u * 0.58) * k,
+              p.x + Math.sin(j * 5) * (0.08 + u * 0.58) * k * growth,
               p.y + y,
-              p.z + Math.cos(j * 2.4) * u * 0.5 * k,
+              p.z + Math.cos(j * 2.4) * u * 0.5 * k * growth,
               0.011,
               0.036,
               Math.sin(j) * 0.42,
@@ -595,7 +692,7 @@ export function hazards(
               strength * (1 - u / 1.44),
             );
         }
-        if (t < 1)
+        if (!src.smolder && t < 1)
           for (let j = 0; j < 15; j++) {
             const y = p.y + t * (1.7 + Math.sin(j * 11) * 2.1 - 4.9 * t);
             if (y > 0) {
