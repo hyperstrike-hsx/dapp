@@ -1,3 +1,4 @@
+import { MarketProgress } from "./MarketProgress";
 import { getCollection, subscribeFinishes } from "./range/families";
 import { FinishReveal, type FinishReward } from "./FinishReveal";
 import { useFinishWallet } from "./finishWallet";
@@ -66,7 +67,7 @@ import "./ui.css";
 import { API_ENABLED } from "./dataMode";
 import {
   useIndicativeIndexes,
-  PreviewSummary,
+  PreviewSummary, IndexBoard,
   boardNote,
   previewValue,
   Spark,
@@ -684,6 +685,7 @@ export default function App() {
               quality={quality}
               map={rangeMap}
               markets={worldMarkets}
+              quotes={indicativeFeed?.indexes}
               onSelect={select}
               onReward={setReward}
               onProximity={setNearby}
@@ -876,6 +878,7 @@ export default function App() {
                           CANONICAL INDEX / NATIVE
                         </span>
                         <h3>{m.question}</h3>
+                        <MarketProgress definition={m.definition} index={indicative[m.definition.indexId]}/>
                         <p>
                           {new Date(
                             m.definition.resolutionTime * 1000,
@@ -949,7 +952,7 @@ export default function App() {
                     </button>
                   ))}
                   <footer>
-                    <span>FIVE-VENUE USD ASKS · PUBLISHED FEED</span>
+                    <span>MULTI-VENUE USD ASKS · PUBLISHED FEED</span>
                     <button onClick={() => nav("Indexes")}>
                       ALL INDEXES →
                     </button>
@@ -991,14 +994,6 @@ export default function App() {
                   )
                   .map((m) => {
                     const yes = probability(ledger.reserves[m.id]);
-                    const strike = Number(m.definition.thresholdE8) / 1e8;
-                    const level = indicative[m.definition.indexId]?.value;
-                    const gap =
-                      level == null ? null : (strike / level - 1) * 100;
-                    // Where the level and the strike sit on a track spanning both, with margin.
-                    const lo = Math.min(level ?? strike, strike) * 0.985,
-                      hi = Math.max(level ?? strike, strike) * 1.015;
-                    const at = (v: number) => ((v - lo) / (hi - lo)) * 100;
                     return (
                       <article key={m.id} className="market-card">
                         <button
@@ -1008,40 +1003,13 @@ export default function App() {
                           <IndexArtwork ticker={m.name} />
                           <div className="market-heading">
                             <IndexBadge ticker={m.name} />
-                            <span>LEVEL · WEEKLY</span>
+                            <span>MOVE · WEEKLY</span>
                             <span className="market-closes">
                               CLOSES IN {closesIn(m.definition.tradeCloseTime)}
                             </span>
                           </div>
                           <h3>{m.question}</h3>
-                          <div className="market-gap">
-                            <div className="gap-track" aria-hidden="true">
-                              {level != null && (
-                                <i
-                                  className="gap-now"
-                                  style={{ left: `${at(level)}%` }}
-                                />
-                              )}
-                              <i
-                                className="gap-strike"
-                                style={{ left: `${at(strike)}%` }}
-                              />
-                            </div>
-                            <p>
-                              {level == null ? (
-                                "Indicative level unavailable"
-                              ) : (
-                                <>
-                                  Indicative <b>{previewValue(indicative[m.definition.indexId])}</b>{" "}
-                                  ·{" "}
-                                  {gap! > 0
-                                    ? `needs +${gap!.toFixed(2)}% to reach`
-                                    : `${Math.abs(gap!).toFixed(2)}% above`}{" "}
-                                  <b>{human(strike)}</b>
-                                </>
-                              )}
-                            </p>
-                          </div>
+                          <MarketProgress definition={m.definition} index={indicative[m.definition.indexId]}/>
                         </button>
                         <div
                           className="market-conviction"
@@ -1142,11 +1110,10 @@ export default function App() {
                 <h1>{indexDetail ?? "Know what moves."}</h1>
                 <p>
                   Five views of the skin economy. Real executable prices from
-                  up to fourteen marketplaces, frozen baskets and a base of
-                  1,000. Markets settle on the median on-chain series.
-                  Collateral is USDC.
+                  up to fourteen marketplaces. Compare returns over the same period across all five indexes.
                 </p>
               </div>
+              <IndexBoard indexes={indicativeFeed?.indexes??[]} detail={!!indexDetail}>
               {indexDetail ? (
                 <IndexDetail
                   ticker={indexDetail}
@@ -1175,9 +1142,9 @@ export default function App() {
                       <IndexArtwork ticker={i.ticker} />
                       <p>
                         {i.ticker === "HS-BLUE20"
-                          ? "Twenty premium weapon skins, one wear per skin. Equal weight, five-venue pricing."
+                          ? "Twenty premium weapon skins, one wear per skin. Equal weight, multi-venue pricing."
                           : i.ticker === "HS-CASE20"
-                            ? "Twenty seasoned cases priced above $1. Equal weight, five-venue pricing."
+                            ? "Twenty seasoned cases priced above $1. Equal weight, multi-venue pricing."
                             : i.ticker === "HS-KNIFE20"
                               ? "Twenty knives ranked by traded volume, at most two per family. Equal weight."
                               : i.ticker === "HS-GLOVE10"
@@ -1192,6 +1159,7 @@ export default function App() {
                   ))}
                 </div>
               )}
+              </IndexBoard>
             </>
           )}
           {view === "Create" && (

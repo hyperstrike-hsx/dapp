@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { INDEXES } from "@hyperstrike/market-types";
 import type { VenueObservation } from "@hyperstrike/index-core";
@@ -17,6 +17,11 @@ import { VENUE_IDS, toObservation, type VenueSnapshot } from "./venues";
 export const GENESIS_PATH = fileURLToPath(
   new URL("../../../config/index-genesis.json", import.meta.url),
 );
+// Published rotations are independent of signed registry activation.
+export const CURRENT_PATH=GENESIS_PATH.replace("index-genesis","index-current");
+export function publishedBaskets() {
+  return !process.env.HS_GENESIS_CONFIG && existsSync(CURRENT_PATH)?loadGenesis(CURRENT_PATH):loadGenesis();
+}
 type GenesisBasket = GenesisConfig["baskets"][number];
 /** Loads the committed composition and refuses anything that no longer hashes to its root. */
 export function loadGenesis(

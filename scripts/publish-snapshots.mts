@@ -1,10 +1,16 @@
 import { readFile, mkdir, writeFile, rename } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import type { IndicativeFeed } from "@hyperstrike/market-types";
-import { refreshComposite } from "../services/api/src/composite-feed";
-import { loadGenesis } from "../services/api/src/oracle-engine";
 import {
-  METHODOLOGY,
+  paperOpenings,
+  type IndicativeFeed,
+} from "../packages/market-types/src/index";
+import { refreshComposite } from "../services/api/src/composite-feed";
+import {
+  publishedBaskets,
+  CURRENT_PATH,
+} from "../services/api/src/oracle-engine";
+import {
+  monthChanged,
   BASE_DAY,
   freezeStage,
 } from "../services/api/src/genesis";
@@ -30,36 +36,44 @@ async function publish(name: string, value: unknown) {
 const previous: IndicativeFeed | undefined = await readJson(
   "indicative-indexes.json",
 );
-// The single-venue Skinport preview is retired, not rewritten: its last
-// published state is kept beside the multi-venue feed that replaces it.
-if (previous && previous.methodology !== METHODOLOGY)
-  await publish("indicative-indexes.skinport-preview-v1.json", previous);
-// The official baskets are frozen by the first --freeze run of the base day
-// (the scheduled job passes it; a run on someone's machine does not). The
-// preview they replace is kept beside the feed and stays on the chart as
-// earlier history.
-const stage = freezeStage(loadGenesis().generatedAt, Date.now() / 1000);
-if (stage === "OFFICIAL" && process.argv.includes("--freeze"))
+const current = publishedBaskets();
+const now = Date.now() / 1000;
+const stage = freezeStage(current.generatedAt, now);
+const rotate = stage === "FROZEN" && monthChanged(current.generatedAt, now);
+if ((stage === "OFFICIAL" || rotate) && process.argv.includes("--freeze")) {
   try {
-    await writeGenesis(await buildGenesis());
-    if (previous)
-      await publish("indicative-indexes.preview-hs-mva-2.json", previous);
-    console.log(`Official baskets frozen on the base day, ${BASE_DAY} UTC.`);
+    const built = await buildGenesis(fetch, Date.now, current);
+    await writeGenesis(built, rotate ? CURRENT_PATH : undefined);
   } catch (error) {
-    // The preview keeps publishing; the next run of the day tries again.
     console.warn(
-      `::warning::Official basket freeze failed: ${(error as Error).message}`,
+      `::warning::Basket selection failed, retrying next run. ${(error as Error).message}`,
     );
   }
+}
 if (stage === "MISSED")
   console.warn(
     `::warning::The official base day (${BASE_DAY} UTC) passed without a freeze; still publishing the preview. Choose a new day in INDEX_BASE_AT.`,
   );
-const indexes = await refreshComposite(previous, loadGenesis());
+const indexes = await refreshComposite(previous, publishedBaskets());
 const chart = await createHsxFeed()();
 const oldChart = await readJson("hsx-ohlcv.json");
 await mkdir(directory, { recursive: true });
 await publish("indicative-indexes.json", indexes);
+// Publish only the small immutable opening records with the client. A late
+// data refresh cannot move an existing contract to a new reference.
+const path = new URL("../apps/web/src/paperOpenings.json", import.meta.url);
+const existing = JSON.parse(await readFile(path, "utf8")) as ReturnType<
+  typeof paperOpenings
+>;
+const openings = paperOpenings(indexes);
+for (const row of openings) {
+  const at = existing.findIndex(
+    (i) => i.indexId === row.indexId && i.expiry === row.expiry,
+  );
+  if (at < 0) existing.push(row);
+  else if (existing[at].resolutionTime < row.resolutionTime) existing[at] = row;
+}
+await writeFile(path, JSON.stringify(existing, null, 2) + "\n");
 // A failed chart fetch must not erase existing valid candles or their timestamp.
 if (chart.status === "OK" || !oldChart) await publish("hsx-ohlcv.json", chart);
 if (chart.status !== "OK")

@@ -3,10 +3,9 @@
 The website shows the five indexes computed with methodology
 [HS-MVA-2](INDEX_METHODOLOGY.md) from seven marketplaces read directly
 (Skinport, Market.CSGO, DMarket, Waxpeer, LIS-SKINS, CSFloat, White.Market) and,
-when `HS_CSPRICEAPI_KEY` is set for the job, seven relayed ones. The feed uses the same baskets
-(`config/index-genesis.json`) and the same code path as the on-chain oracle, but
-it comes from one host and is **not the on-chain series**. Markets settle only on `IndexOracle` observations. Prices
-are in USD; market collateral is USDC and no conversion is implied.
+when `HS_CSPRICEAPI_KEY` is set for the job, seven relayed ones. The publisher reads the active indicative composition and applies the same
+integer arithmetic as the oracle. Markets settle only on `IndexOracle`
+observations. Prices are in USD and market collateral is USDC.
 
 ## Default release: static snapshots
 
@@ -20,28 +19,21 @@ snapshot. It needs at least three venues; with fewer the previous files are
 left untouched. A failed chart request keeps the prior candles. No database,
 wallet or credential is published.
 
-The GitHub Actions job targets ten-minute updates, commits only the two data
-files to `main` and never force-pushes. The browser re-evaluates the 15-minute
-source age itself, so a delayed job shows `STALE` rather than fake freshness.
-Gaps are kept; a series is never back-filled. Observations older than a week
-are kept as one close per UTC day, so a series keeps its whole length.
+The GitHub Actions schedule targets five-minute updates. Runs can be delayed.
+The browser marks quotes stale after 15 minutes. Keep full observations for
+90 days, hourly closes after that, and daily OHLC for all dates. Gaps remain
+visible. Older reconstructed and superseded preview segments are excluded
+from returns.
 
-The official base of 1,000 is set on Wednesday 6 January 2027 (UTC); see
-[the methodology](INDEX_METHODOLOGY.md#base-date-and-earlier-history). Until
-then the feed is a preview and says so. It restarted at 1,000 on 11 December
-2026, when the venue list grew and the baskets were rebuilt; the earlier
-preview stays on the chart as prior history.
-The job runs `pnpm snapshots:publish --freeze`: its first run of the base day
-selects and freezes the official baskets, commits `config/index-genesis.json`
-and its exclusions file once, restarts every series at 1,000, and keeps the
-last preview feed at `/data/indicative-indexes.preview-hs-mva-2.json`. Without
-`--freeze` (any run on a developer's machine) nothing is frozen. If no run
-succeeds that day the preview carries on, the job warns, and a new base day has
-to be chosen.
+The job runs `pnpm snapshots:publish --freeze`. On 6 January 2027 UTC it
+locks the initial registry baskets. Monthly indicative rotations after
+that use the [continuity rules](INDEX_METHODOLOGY.md#continuity-and-performance).
+If the initial freeze misses its day, publication stays in preview and the
+workflow warns. Ordinary local publication does not rotate baskets.
 
-Each index may carry `prior`: history from before its base, as `PREVIEW` or
-`BACKFILLED` segments rescaled to meet the base at 1,000. It is drawn dashed,
-is not part of the series, and never reaches back before 23 October 2025.
+The job also commits `apps/web/src/paperOpenings.json` with the first
+observed price for each new paper listing. Existing openings stay fixed
+until expiry, even across browser reloads or basket changes.
 
 The last state of the earlier single-venue preview is archived at
 `/data/indicative-indexes.skinport-preview-v1.json` and is not continued.

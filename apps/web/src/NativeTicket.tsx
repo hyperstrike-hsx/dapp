@@ -1,3 +1,4 @@
+import { MarketProgress } from "./MarketProgress";
 import { readWalletQuote } from "@hyperstrike/sdk";
 import { SkinFees } from "./SkinFees";
 import { useState } from "react";
@@ -151,6 +152,7 @@ export function NativeTicket({
           Closes{" "}
           {new Date(record.definition.tradeCloseTime * 1000).toISOString()}
         </p>
+        <MarketProgress definition={record.definition} index={index}/>
         <BasketBreakdown index={index} compact />
         <div className="trade-tabs">
           {(["BUY", "SELL"] as const).map((a) => (

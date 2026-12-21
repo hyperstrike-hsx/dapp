@@ -1,8 +1,4 @@
-/**
- * The official base day: every index is 1,000 at the freeze taken on Wednesday
- * 6 January 2027 (UTC), the first weekly drop reset after the Singapore Major
- * and the 2026 Winter Sale. A series based before it is a preview.
- */
+/** First official basket approval day. Publication continues through the transition. */
 export const INDEX_BASE_AT = Date.UTC(2027, 0, 6) / 1000;
 /**
  * Nothing older is published or drawn. 23 October 2025 is the first full day
@@ -29,7 +25,14 @@ export type IndicativeIndex = {
   settlementEligible: false;
   status: "OK" | "STALE" | "UNAVAILABLE";
   value: number | null;
-  changeSinceBasePct: number | null;
+  daily?: {
+    day: number;
+    open: number;
+    high: number;
+    low: number;
+    close: number;
+  }[];
+  rebalances?: { at: number; versionId: string; divisorE8: string }[];
   baseAt: number | null;
   observedAt: number | null;
   coverage: number;

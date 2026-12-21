@@ -111,6 +111,25 @@ export function fracturePatches(geometry: T.BufferGeometry, finish: Finish) {
     }
     result = [...groups.values()];
   }
+  // Keep the two faces of a leaf together. Pack nearby cards into small
+  // sprigs by their original centres, without growing one giant canopy box.
+  if (geometry.userData.treePart === "foliage" && result.length > 64) {
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    const box = geometry.boundingBox!;
+    const cells = new Map<number, Patch>();
+    for (const part of result) {
+      box.getParameter(part.bounds.getCenter(a), b);
+      const cell = (x: number) => Math.min(3, Math.floor(x * 4));
+      const key = cell(b.x) + 4 * cell(b.y) + 16 * cell(b.z);
+      const group = cells.get(key);
+      if (!group) cells.set(key, part);
+      else {
+        group.bounds.union(part.bounds);
+        for (const v of part.vertices) group.vertices.push(v);
+      }
+    }
+    result = [...cells.values()];
+  }
   // Bolt heads and bevel islands ride with the nearest large fragment.
   // Never discard triangles just because a model contains many small parts.
   const limit =
@@ -139,7 +158,7 @@ export function fracturePatches(geometry: T.BufferGeometry, finish: Finish) {
   return result;
 }
 
-// One dynamic draw for all fragments of a finish. Settled pieces stay in
+// One dynamic buffer for all fragments of a finish. Settled pieces stay in
 // the vertex buffer until later destruction reuses their space. Only moving
 // pieces have solver bodies or upload new vertex positions.
 export function geometryDebris(
@@ -155,17 +174,20 @@ export function geometryDebris(
     3,
   ).setUsage(T.DynamicDrawUsage);
   let colours = new T.BufferAttribute(
-    new Float32Array(capacity * 3),
-    3,
+    new Float32Array(capacity * 4),
+    4,
   ).setUsage(T.DynamicDrawUsage);
   let normals = new T.BufferAttribute(
     new Int8Array(capacity * 3),
     3,
     true,
   ).setUsage(T.DynamicDrawUsage);
-  let uv: T.BufferAttribute | undefined;
+  let uv = new T.BufferAttribute(new Float32Array(capacity * 2), 2).setUsage(
+    T.DynamicDrawUsage,
+  );
   const geometry = new T.BufferGeometry();
   geometry.setAttribute("normal", normals);
+  geometry.setAttribute("uv", uv);
   geometry.setAttribute("position", positions);
   geometry.setAttribute("color", colours);
   // Submit one degenerate triangle during scene priming. An empty draw
@@ -182,7 +204,119 @@ export function geometryDebris(
     opacity: glass ? 0.77 : 1,
     depthWrite: !glass,
   });
-  const mesh = new T.Mesh(geometry, material);
+  // Geometry groups share the moving vertex buffer. A palette entry owns
+  // its material only. Source atlases are borrowed for the life of the range.
+  const palette: T.MeshStandardMaterial[] = [];
+  const mesh = new T.Mesh(geometry, palette);
+  const variants = new Map<string, number>();
+  const extra = new Map<string, T.BufferAttribute>();
+  function attribute(name: string, size: number) {
+    let attr = extra.get(name);
+    if (!attr) {
+      attr = new T.BufferAttribute(
+        new Float32Array(capacity * size),
+        size,
+      ).setUsage(T.DynamicDrawUsage);
+      extra.set(name, attr);
+      geometry.setAttribute(name, attr);
+    }
+    return attr;
+  }
+  const surfaces = new WeakMap<
+    T.Mesh,
+    { g: T.BufferGeometry; mat: T.Material; index: number; cut: Finish }[]
+  >();
+  function prepare(source: T.Mesh) {
+    const cached = surfaces.get(source);
+    if (cached) return cached;
+    const sourceGeo = source.geometry;
+    const materials = source.material;
+    const groups = Array.isArray(materials) ? sourceGeo.groups : [null];
+    const result = groups.flatMap((group) => {
+      const mat = Array.isArray(materials)
+        ? materials[group?.materialIndex ?? 0]
+        : materials;
+      if (!mat || !sourceGeo.attributes.position) return [];
+      let g = sourceGeo;
+      if (group) {
+        // A grouped mesh may share positions across a material seam.
+        g = new T.BufferGeometry();
+        for (const [name, attr] of Object.entries(sourceGeo.attributes))
+          g.setAttribute(name, attr);
+        g.setIndex(
+          Array.from(
+            { length: group.count },
+            (_, i) => sourceGeo.index?.getX(group.start + i) ?? group.start + i,
+          ),
+        );
+      }
+      g = shell(g, finish);
+      const cut: Finish = g.userData.treePart === "pot" ? "clay" : finish;
+      fracturePatches(g, cut);
+      const tree = !!g.attributes.treeVary;
+      const prop = !!g.attributes.propShift;
+      const key = mat.uuid + ":" + tree + ":" + prop;
+      let index = variants.get(key);
+      if (index === undefined) {
+        const m = material.clone();
+        if (mat instanceof T.MeshStandardMaterial) {
+          m.map = mat.map;
+          m.normalMap = mat.normalMap;
+          m.normalScale.copy(mat.normalScale);
+          m.roughnessMap = mat.roughnessMap;
+          m.metalnessMap = mat.metalnessMap;
+          m.aoMap = mat.aoMap;
+          m.aoMapIntensity = mat.aoMapIntensity;
+          m.emissiveMap = mat.emissiveMap;
+          m.emissive.copy(mat.emissive);
+          m.emissiveIntensity = mat.emissiveIntensity;
+          m.envMap = mat.envMap;
+          m.envMapIntensity = mat.envMapIntensity;
+          m.bumpMap = mat.bumpMap;
+          m.bumpScale = mat.bumpScale;
+          if (!glass || mat.map) {
+            m.roughness = mat.roughness;
+            m.metalness = mat.metalness;
+          }
+          if (tree || prop) {
+            m.onBeforeCompile = mat.onBeforeCompile;
+            m.customProgramCacheKey = () =>
+              "debris-" + mat.customProgramCacheKey();
+            m.defines = {
+              ...mat.defines,
+              [tree ? "DETACHED_TREE" : "DETACHED_PROP"]: 1,
+            };
+            if (tree) {
+              attribute("treeVary", 4);
+              attribute("treeWind", 4);
+            }
+            if (prop) {
+              attribute("propShift", 4);
+              attribute("propTint", 4);
+              attribute("decalUv", 2);
+            }
+          }
+        } else if ("map" in mat && mat.map instanceof T.Texture)
+          m.map = mat.map;
+        if ("alphaMap" in mat && mat.alphaMap instanceof T.Texture)
+          m.alphaMap = mat.alphaMap;
+        m.alphaTest = mat.alphaTest;
+        m.alphaToCoverage = mat.alphaToCoverage;
+        if (mat.transparent) {
+          m.transparent = true;
+          m.opacity = mat.opacity;
+          m.depthWrite = mat.depthWrite;
+        }
+        index = palette.push(m) - 1;
+        variants.set(key, index);
+        if (!stored.length) geometry.addGroup(0, 3, index);
+      }
+      return [{ g, mat, index, cut }];
+    });
+    surfaces.set(source, result);
+    return result;
+  }
+
   mesh.name = name;
   mesh.userData.walkThrough =
     mesh.userData.prime =
@@ -211,7 +345,7 @@ export function geometryDebris(
     age: number;
   };
   const active = new Set<Piece>();
-  const stored: { start: number; end: number }[] = [];
+  const stored: { start: number; end: number; index: number }[] = [];
   let cursor = 0;
   const center = new T.Vector3(),
     extent = new T.Vector3(),
@@ -281,29 +415,63 @@ export function geometryDebris(
     geometry.setAttribute("position", (positions = grow(positions)));
     geometry.setAttribute("normal", (normals = grow(normals)));
     geometry.setAttribute("color", (colours = grow(colours)));
-    if (uv) geometry.setAttribute("uv", (uv = grow(uv)));
-  }
-  function burst(
-    sources: T.Mesh[],
-    slot: number,
-    impact: T.Vector3,
-    wood = false,
-  ) {
-    let required = 0;
-    for (const source of sources) {
-      if (!source.geometry.attributes.position) continue;
-      const g = shell(source.geometry, finish);
-      required += g.index?.count ?? g.attributes.position.count;
+    geometry.setAttribute("uv", (uv = grow(uv)));
+    for (const [name, attr] of extra) {
+      const next = grow(attr);
+      extra.set(name, next);
+      geometry.setAttribute(name, next);
     }
+  }
+  function burst(sources: T.Mesh[], slot: number, impact: T.Vector3) {
+    const parts = sources.flatMap((source) =>
+      prepare(source).map((part) => ({ ...part, source })),
+    );
+    const required = parts.reduce(
+      (sum, { g }) => sum + (g.index?.count ?? g.attributes.position.count),
+      0,
+    );
     reserve(required);
     if (cursor + required > capacity) cursor = 0;
-    for (const source of sources) {
-      if (!source.geometry.attributes.position) continue;
-      const g = shell(source.geometry, finish);
-      const patches = fracturePatches(g, finish);
+    for (const { g, mat, index, source, cut } of parts) {
+      const {
+        position: pos,
+        color: col,
+        uv: tex,
+        treeVary,
+        treeWind,
+        propShift,
+        decalUv,
+      } = g.attributes;
+      let patches = fracturePatches(g, cut);
+      if (treeVary && treeWind && col && mat.alphaTest > 0) {
+        // The live crown folds unused blossom/fruit and snow cards away
+        // in its vertex shader. Do not spawn bodies for invisible cards.
+        patches = patches.flatMap((p) => {
+          const vertices: number[] = [];
+          for (let i = 0; i < p.vertices.length; i += 3) {
+            const v = p.vertices[i],
+              a = col.getW(v),
+              pick = (treeWind.getZ(v) * 16) % 1;
+            if (
+              a < 0.9 &&
+              (a > 0.6
+                ? pick > treeVary.getW(slot)
+                : pick * 0.5 + 0.22 > treeVary.getZ(slot))
+            )
+              continue;
+            vertices.push(v, p.vertices[i + 1], p.vertices[i + 2]);
+          }
+          if (!vertices.length) return [];
+          if (vertices.length === p.vertices.length) return [p];
+          const bounds = new T.Box3();
+          for (const v of vertices)
+            bounds.expandByPoint(point.fromBufferAttribute(pos, v));
+          return [{ vertices, bounds }];
+        });
+      }
       const n = patches.reduce((sum, p) => sum + p.vertices.length, 0);
       if (!n) continue;
-      const record = { start: cursor, end: cursor + n };
+      const record = { start: cursor, end: cursor + n, index };
       for (let i = stored.length - 1; i >= 0; i--) {
         const old = stored[i];
         if (old.start >= record.end || old.end <= cursor) continue;
@@ -314,9 +482,6 @@ export function geometryDebris(
         stored.splice(i, 1);
       }
       stored.push(record);
-      const mat = Array.isArray(source.material)
-        ? source.material[0]
-        : source.material;
       tint.set(0xffffff);
       if ("color" in mat && mat.color instanceof T.Color) tint.copy(mat.color);
       if (source instanceof T.InstancedMesh) {
@@ -327,15 +492,12 @@ export function geometryDebris(
             new T.Color().fromBufferAttribute(source.instanceColor, slot),
           );
       } else frame.copy(source.matrixWorld);
-      if (glass) tint.lerp(new T.Color(0xbde9ef), 0.62);
-      else if (wood || finish === "wood") {
-        if (!uv) tint.multiply(new T.Color(0x89572e));
-      } else if (finish === "clay") tint.lerp(new T.Color(0xbc663c), 0.46);
-      else if ("map" in mat && mat.map) tint.multiplyScalar(0.52);
+      const variantTint = tint.clone();
+      if (propShift) tint.set(0xffffff);
+      if (glass && !palette[index].map) tint.lerp(new T.Color(0xbde9ef), 0.62);
       frame.decompose(center, turn, scale);
       rotation.makeRotationFromQuaternion(turn);
-      const pos = g.attributes.position,
-        col = g.attributes.color;
+      const attrs = geometry.attributes;
       for (const patch of patches) {
         const { vertices, bounds } = patch;
         const start = cursor;
@@ -347,19 +509,48 @@ export function geometryDebris(
             .sub(center)
             .multiply(scale)
             .toArray(local, 3 * (cursor - start));
-          if (uv) {
-            const tex = g.attributes.uv;
-            uv.setXY(
+          uv.setXY(cursor, tex ? tex.getX(v) : 0, tex ? tex.getY(v) : 0);
+          if (treeVary && treeWind) {
+            attrs.treeVary.setXYZW(
               cursor,
-              tex ? tex.getX(v) : point.x,
-              tex ? tex.getY(v) : point.z,
+              treeVary.getX(slot),
+              treeVary.getY(slot),
+              treeVary.getZ(slot),
+              treeVary.getW(slot),
+            );
+            attrs.treeWind.setXYZW(
+              cursor,
+              treeWind.getX(v),
+              treeWind.getY(v),
+              treeWind.getZ(v),
+              treeWind.getW(v),
             );
           }
-          colours.setXYZ(
+          if (propShift) {
+            attrs.propShift.setXYZW(
+              cursor,
+              propShift.getX(slot),
+              propShift.getY(slot),
+              propShift.getZ(slot),
+              propShift.getW(slot),
+            );
+            attrs.propTint.setXYZW(
+              cursor,
+              variantTint.r,
+              variantTint.g,
+              variantTint.b,
+              1,
+            );
+            if (decalUv)
+              attrs.decalUv.setXY(cursor, decalUv.getX(v), decalUv.getY(v));
+            else attrs.decalUv.setXY(cursor, -10, -10);
+          }
+          colours.setXYZW(
             cursor++,
             tint.r * (col ? col.getX(v) : 1),
             tint.g * (col ? col.getY(v) : 1),
             tint.b * (col ? col.getZ(v) : 1),
+            col?.itemSize === 4 ? col.getW(v) : 1,
           );
         }
         center.applyMatrix4(frame);
@@ -375,6 +566,7 @@ export function geometryDebris(
               Math.max(0.004, Math.abs(extent.z)),
             ),
           ),
+          linearDamping: g.userData.treePart === "foliage" ? 0.78 : 0.01,
           angularDamping: 0.43,
           sleepSpeedLimit: 0.18,
           sleepTimeLimit: 0.23,
@@ -402,45 +594,31 @@ export function geometryDebris(
         const piece = { start, end: cursor, body, local, quiet: 0, age: 0 };
         active.add(piece);
       }
-      colours.addUpdateRange(record.start * 3, n * 3);
-      colours.needsUpdate = true;
-      if (uv) {
-        uv.addUpdateRange(record.start * 2, n * 2);
-        uv.needsUpdate = true;
+      for (const attr of [colours, uv, ...extra.values()]) {
+        attr.addUpdateRange(record.start * attr.itemSize, n * attr.itemSize);
+        attr.needsUpdate = true;
       }
-      geometry.setDrawRange(0, Math.max(geometry.drawRange.count, cursor));
     }
+    geometry.clearGroups();
+    let end = 0;
+    for (const record of stored) {
+      const last = geometry.groups.at(-1);
+      const count = record.end - record.start;
+      if (
+        last &&
+        last.materialIndex === record.index &&
+        last.start + last.count === record.start
+      )
+        last.count += count;
+      else geometry.addGroup(record.start, count, record.index);
+      end = Math.max(end, record.end);
+    }
+    geometry.setDrawRange(0, end);
   }
   return {
     mesh,
     burst,
-    prepare(source: T.Mesh) {
-      // The boards share the range's timber set. Keeping UVs in the same
-      // triangle order locks the original grain to each tumbling plank.
-      const m = source.material;
-      if (
-        finish === "wood" &&
-        !uv &&
-        source.geometry.attributes.uv &&
-        m instanceof T.MeshStandardMaterial &&
-        m.map
-      ) {
-        uv = new T.BufferAttribute(new Float32Array(capacity * 2), 2).setUsage(
-          T.DynamicDrawUsage,
-        );
-        geometry.setAttribute("uv", uv);
-        material.map = m.map;
-        material.normalMap = m.normalMap;
-        material.normalScale.copy(m.normalScale);
-        material.roughnessMap = m.roughnessMap;
-        material.roughness = m.roughness;
-        material.metalnessMap = m.metalnessMap;
-        material.metalness = m.metalness;
-        material.aoMap = m.aoMap;
-      }
-      if (source.geometry.attributes.position)
-        fracturePatches(shell(source.geometry, finish), finish);
-    },
+    prepare,
     update(dt: number) {
       if (!active.size) return;
       world.step(1 / 90, Math.min(dt, 0.05), 5);
@@ -467,6 +645,7 @@ export function geometryDebris(
     dispose() {
       mesh.removeFromParent();
       geometry.dispose();
+      for (const m of palette) m.dispose();
       material.dispose();
       active.clear();
       stored.length = 0;

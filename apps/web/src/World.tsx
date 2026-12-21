@@ -1,3 +1,4 @@
+import { performanceWindow, type IndicativeIndex } from "@hyperstrike/market-types";
 import { lanes } from "../../../packages/range-drill/index";
 import { shotQuery } from "./range/shotQuery";
 import { FinishSwap, type FinishEvent, type FinishReward } from "./FinishReveal";
@@ -61,6 +62,7 @@ type Props = {
   quality?: "HIGH" | "PERFORMANCE";
   map?: RangeMapId;
   markets: IndexMarket[];
+  quotes?: IndicativeIndex[];
   onSelect: (market: IndexMarket) => void;
   onReward: (event: FinishReward) => void;
   onRoomAction?: (label: string | null) => void;
@@ -399,7 +401,7 @@ function smooth01(value: number) {
   return clamped * clamped * (3 - 2 * clamped);
 }
 
-export function World({ quality="HIGH", map="foundry", markets, onSelect, onProximity, onRoomAction, onReward, entered, onEntered, onLockChange, onAmmoChange, onVote, votes, portfolio, onFurnace, onFurnaceProximity, onChart, onChartProximity, onReady, onProgress, control, onContextLost, onStartError }: Props) {
+export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect, onProximity, onRoomAction, onReward, entered, onEntered, onLockChange, onAmmoChange, onVote, votes, portfolio, onFurnace, onFurnaceProximity, onChart, onChartProximity, onReady, onProgress, control, onContextLost, onStartError }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const scopeRef = useRef<HTMLDivElement>(null);
   const enteredRef = useRef(entered);
@@ -429,6 +431,13 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
   const readyRef = useRef(onReady);
   const progressRef = useRef(onProgress);
   const lostRef = useRef(onContextLost);
+  const quotesRef=useRef(quotes);
+  const refreshQuotes=useRef<(() => void)|null>(null);
+  useEffect(()=>{
+    const before=quotesRef.current;
+    quotesRef.current=quotes;
+    if(quotes?.some((q,i)=>q.observedAt!==before?.[i]?.observedAt||q.status!==before?.[i]?.status)) refreshQuotes.current?.();
+  },[quotes]);
   const portfolioRef = useRef(portfolio);
   const lcdRefreshRef = useRef<(() => void) | null>(null);
   // Play is either a captured mouse or, on a touch screen, the on-screen controls being up. The
@@ -909,11 +918,15 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
     const braceGeometry = new THREE.BoxGeometry(0.035, 0.035, 0.74);
 
     const installHardware = stationHardware(range.materials);
+    const withQuote=(market:IndexMarket)=>{
+      const q=quotesRef.current?.find(i=>i.indexId===market.definition.indexId);
+      return {...market,currentPrice:q?.value?.toFixed(2)??"—",stale:q?.status==="STALE",change:q?.value?performanceWindow(q.history,"24H").change:null};
+    };
     const stationLabel = (market: IndexMarket, slot: number, total: number, lower = false) => {
       const canvas = document.createElement("canvas");
       canvas.width = 1024;
       canvas.height = 512;
-      paintFoundryPanel(canvas, market, slot, total, lower);
+      paintFoundryPanel(canvas, withQuote(market), slot, total, lower);
       const texture = new THREE.CanvasTexture(leanCanvas(canvas));
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.anisotropy = 8;
@@ -1024,6 +1037,12 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       exhibitGroups.push(group);
     });
 
+    refreshQuotes.current=()=>stations.forEach((list,i)=>{
+      const texture=screenMaterials[i].emissiveMap;
+      if(!texture)return;
+      paintFoundryPanel(texture.image as HTMLCanvasElement,withQuote(marketAt(i)),shown[i],list.length,false);
+      texture.needsUpdate=true;
+    });
     /** Puts a station's next market on its display, its targets and its light. */
     const showNext = (index: number) => {
       const list = stations[index];
@@ -2530,6 +2549,7 @@ export function World({ quality="HIGH", map="foundry", markets, onSelect, onProx
       probeRequest.abort();
       void lighting.then(texture => texture?.dispose());
       unsubscribeChart();
+      refreshQuotes.current=null;
       lcdRefreshRef.current = null;
       cancelAnimationFrame(frame);
       loadingManager.onLoad = () => {};

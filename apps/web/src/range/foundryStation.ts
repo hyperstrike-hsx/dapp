@@ -1,3 +1,4 @@
+import {targetE8} from "@hyperstrike/market-types";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -130,8 +131,10 @@ export function paintFoundryPanel(
     text(live ? "LIVE MARKET   /   USDC" : "PAPER RANGE   /   DEMO", 38, 60, 35, live ? amber : mint, 917);
     text(shortLabel(market), 32, 181, 106, cream, 953, true);
     rect(38, 213, 950, 3, "#376561");
-    text("CLOSES  " + market.resolves, 40, 265, 30, dim, 913);
-    text("BASE 1,000   /   ILLUSTRATIVE INDEX", 40, 307, 23, dim, 925);
+    text("EXPIRY  " + market.resolves, 40, 265, 30, dim, 913);
+    const d=market.definition;
+    const opening=d.template==="MOVE"?"OPEN  "+(Number(d.creationReferenceValueE8)/1e8).toFixed(2)+"   /   ":"";
+    text(opening+"TARGET  "+(Number(targetE8(d))/1e8).toFixed(2), 40, 307, 23, dim, 925);
   } else {
     rect(0, 0, 1024, 82, "#143939");
     rect(0, 0, 14, 82, amber);
@@ -140,12 +143,12 @@ export function paintFoundryPanel(
     text(market.name, 31, 225, 137, cream, 952, true);
     rect(38, 260, 948, 3, "#376561");
     text(live ? "REVIEW" : "YES", 40, 308, 30, dim, 255);
-    text("REFERENCE", 366, 308, 30, dim, 310);
-    text("VOLUME", 795, 308, 30, dim, 190);
+    text(market.stale?"STALE":"INDICATIVE", 366, 308, 30, dim, 310);
+    text("24H", 795, 308, 30, dim, 190);
     text(live ? "E  TICKET" : market.yes + "¢", 35, 391, 79, mint, 290, true);
     text(market.currentPrice, 362, 391, 60, amber, 393, true);
-    text(market.volume, 795, 391, 54, cream, 191, true);
-    text("CLOSES  " + market.resolves, 40, 479, 32, dim, 920);
+    text(market.change==null?"—":(market.change>0?"+":"")+market.change.toFixed(2)+"%", 795, 391, 54, market.change==null?cream:market.change<0?"#ff887d":mint, 191, true);
+    text("EXPIRY  " + market.resolves, 40, 479, 32, dim, 920);
   }
   c.restore();
 }

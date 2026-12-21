@@ -9,7 +9,8 @@ export type IndexMarket = {
   question: string;
   resolves: string;
   currentPrice: string;
-  change: number;
+  change: number | null;
+  stale?: boolean;
   yes: number;
   volume: string;
   accent: number;

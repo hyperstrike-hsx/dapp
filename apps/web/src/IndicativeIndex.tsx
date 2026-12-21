@@ -1,8 +1,18 @@
-import { useEffect, useState } from "react";
+import {
+  createContext,
+  useContext,
+  type ReactNode,
+  useEffect,
+  useState,
+} from "react";
 import { INDEXES } from "./markets";
 import { API_ENABLED, INDEX_FEED_URL } from "./dataMode";
 import {
+  type IndexPoint,
   ageIndicativeFeed,
+  WINDOWS,
+  performanceWindow,
+  type IndexWindow,
   isPreview,
   priorHistory,
   INDEX_BASE_AT,
@@ -57,7 +67,6 @@ export function useIndicativeIndexes() {
                     settlementEligible: false,
                     status: "UNAVAILABLE",
                     value: null,
-                    changeSinceBasePct: null,
                     baseAt: null,
                     observedAt: null,
                     coverage: 0,
@@ -88,164 +97,308 @@ export const previewValue = (index?: IndicativeIndex) =>
       });
 const timestamp = (time: number | null) =>
   time ? new Date(time * 1000).toLocaleString() : "Not available";
-/** A calendar day in UTC, the clock the base day and the history floor are set on. */
-const utcDay = (time: number, month: "long" | "short" = "short") =>
-  new Date(time * 1000).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month,
-    year: "numeric",
-    timeZone: "UTC",
-  });
-/** Header of the index board: says so while the series shown are still previews. */
 export const boardNote = (indexes: IndicativeIndex[]) =>
-  indexes.some(isPreview)
-    ? `PREVIEW · BASE ${utcDay(INDEX_BASE_AT)}`.toUpperCase()
-    : "INDICATIVE · BASE 1,000";
-/** Where a series stands against the official base, in one line. */
-export function basisNote(index?: IndicativeIndex) {
-  if (!index?.baseAt) return null;
-  if (isPreview(index))
-    return `PREVIEW SERIES FROM ${utcDay(index.baseAt)} · OFFICIAL BASE OF 1,000 ON ${utcDay(INDEX_BASE_AT)}`.toUpperCase();
-  const earlier = priorHistory(index).map(
-    (segment) =>
-      `${segment.provenance === "PREVIEW" ? "PREVIEW BASKET" : "BACKFILLED"} FROM ${utcDay(segment.points[0].observedAt)}`,
+  [
+    indexes.some(isPreview) ? "PREVIEW" : "INDICATIVE",
+    indexes.some((i) => i.status !== "OK") ? "STALE" : "24H",
+  ].join(" · ");
+const change = (index?: IndicativeIndex, period: IndexWindow = "24H") =>
+  index?.value == null ? null : performanceWindow(index.history, period).change;
+const trend = (v: number | null) =>
+  v == null || Math.abs(v) < 0.005 ? "flat" : v > 0 ? "up" : "down";
+export const trendOf = (i?: IndicativeIndex) => trend(change(i));
+export const percent = (v: number | null) =>
+  v == null
+    ? "—"
+    : (v > 0.004999 ? "+" : "") + (Math.round(v * 100) / 100).toFixed(2) + "%";
+export const changeLabel = (i?: IndicativeIndex) =>
+  percent(change(i)) + " 24H" + (i?.status === "STALE" ? " · STALE" : "");
+
+type View = { period: IndexWindow; relative: boolean };
+const defaultView: View = { period: "24H", relative: false };
+const ChartSettings = createContext(defaultView);
+export function IndexBoard({
+  indexes,
+  detail,
+  children,
+}: {
+  indexes: IndicativeIndex[];
+  detail: boolean;
+  children: ReactNode;
+}) {
+  const [period, setPeriod] = useState<IndexWindow>("24H");
+  const [relative, setRelative] = useState(false);
+  const rows = indexes
+    .map((i) => ({ i, rate: change(i, period) }))
+    .sort((a, b) => (b.rate ?? -Infinity) - (a.rate ?? -Infinity));
+  const showLast = rows.length > 0 && rows.every((r) => r.rate === null);
+  const peak = Math.max(0.01, ...rows.map(({ rate }) => Math.abs(rate ?? 0)));
+  const columns: IndexWindow[] = ["24H", "7D", "30D", "1Y"];
+  return (
+    <ChartSettings.Provider value={{ period, relative }}>
+      <div className="index-controls">
+        <div role="group" aria-label="Time window">
+          {WINDOWS.map((p) => (
+            <button
+              type="button"
+              key={p}
+              aria-pressed={p === period}
+              onClick={() => setPeriod(p)}
+            >
+              {p}
+            </button>
+          ))}
+        </div>
+        <div role="group" aria-label="Chart units">
+          {["Price", "Performance %"].map((unit, k) => (
+            <button
+              type="button"
+              key={unit}
+              aria-pressed={relative === !!k}
+              onClick={() => setRelative(!!k)}
+            >
+              {unit}
+            </button>
+          ))}
+        </div>
+      </div>
+      {!detail && (
+        <div className="index-ranks">
+          <table>
+            <thead>
+              <tr>
+                <th>Index</th>
+                <th>Price · pts</th>
+                {columns.map((p) => (
+                  <th key={p} data-active={period === p}>
+                    {p}
+                  </th>
+                ))}
+                <th>{showLast ? "Last move" : period + " ranking"}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(({ i, rate }) => (
+                <tr key={i.indexId}>
+                  <th>
+                    {i.ticker}
+                    {i.status !== "OK" && <small> · {i.status}</small>}
+                  </th>
+                  <td>{previewValue(i)}</td>
+                  {columns.map((p) => {
+                    const v = change(i, p);
+                    return (
+                      <td
+                        key={p}
+                        data-active={period === p}
+                        data-trend={trend(v)}
+                      >
+                        {percent(v)}
+                      </td>
+                    );
+                  })}
+                  {showLast ? (
+                    <LastMove index={i} />
+                  ) : (
+                    <td data-trend={trend(rate)}>
+                      <span className="rank-track">
+                        <i
+                          style={{
+                            width: (Math.abs(rate ?? 0) / peak) * 50 + "%",
+                            [rate && rate < 0 ? "right" : "left"]: "50%",
+                          }}
+                        />
+                      </span>
+                      {percent(rate)}
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <small>
+            Indicative · Returns end at the last observation.{" "}
+            {showLast &&
+              "Last move compares the two most recent observations. "}{" "}
+            A dash means insufficient history. YTD starts January 1 UTC.
+          </small>
+        </div>
+      )}
+      {children}
+    </ChartSettings.Provider>
   );
-  return `BASE 1,000 ON ${utcDay(index.baseAt)}${
-    earlier.length
-      ? ` · DASHED, NOT PART OF THE INDEX: ${earlier.join(", ")}, RESCALED TO MEET THE BASE`
-      : ""
-  }`.toUpperCase();
 }
 
-export function PreviewChart({ index }: { index?: IndicativeIndex }) {
-  const points = index?.history ?? [];
-  // History from before the base: drawn dashed, and never joined to the series.
-  const earlier = index ? priorHistory(index).flatMap((s) => s.points) : [];
-  if (!points.length || points.length + earlier.length < 2)
+function LastMove({ index }: { index: IndicativeIndex }) {
+  const last = index.history.at(-1),
+    prev = index.history.at(-2);
+  if (!last || !prev || !prev.value) return <td>—</td>;
+  const rate = (last.value / prev.value - 1) * 100;
+  const minutes = Math.floor((last.observedAt - prev.observedAt) / 60);
+  return (
+    <td data-trend={trend(rate)}>
+      {percent(rate)}{" "}
+      <small>
+        in {minutes >= 60 ? Math.floor(minutes / 60) + "h " : ""}
+        {minutes % 60}m
+      </small>
+    </td>
+  );
+}
+export function SignedChart({ history }: { history: IndexPoint[] }) {
+  const view = useContext(ChartSettings);
+  if (history.length < 2)
     return (
-      <div className="preview-chart-empty">
-        {index?.value != null
-          ? "Baseline captured. History builds with new source updates."
-          : index?.status === "UNAVAILABLE"
-            ? "Price feed unavailable. No prices have been invented."
-            : "Connecting to the public price feed…"}
+      <div className="chart-pending large" role="status">
+        Awaiting signed history
       </div>
     );
-  const values = [...earlier, ...points].map((p) => p.value),
-    min = Math.min(...values),
-    max = Math.max(...values);
-  const start = (earlier[0] ?? points[0]).observedAt,
-    duration = points.at(-1)!.observedAt - start;
-  const x = (p: { observedAt: number }) =>
-    10 + (580 * (p.observedAt - start)) / (duration || 1);
-  const line = (run: { value: number; observedAt: number }[]) =>
-    run
-      .map(
-        (p, i) =>
-          `${i ? "L" : "M"}${x(p)} ${max - min < 0.005 ? 60 : 105 - ((p.value - min) / (max - min)) * 90}`,
-      )
-      .join(" ");
-  const path = line(points),
-    base = x(points[0]);
-  return (
+  return <Chart history={history} {...view} />;
+}
+function Chart({
+  index,
+  period,
+  relative,
+  small = false,
+  history = index?.history ?? [],
+}: View & {
+  index?: IndicativeIndex;
+  small?: boolean;
+  history?: IndexPoint[];
+}) {
+  const { start, first, change: rate } = performanceWindow(history, period);
+  const points = history.slice(first);
+  if (points.length < 2 || (relative && rate === null))
+    return small ? (
+      <span className="spark" />
+    ) : (
+      <div className="preview-chart-empty">
+        No reliable {period} {relative ? "return" : "price history"} yet
+      </div>
+    );
+  const last = points.at(-1)!;
+  const value = (p: typeof last) =>
+    relative ? (p.value / points[0].value - 1) * 100 : p.value;
+  let min = Infinity,
+    max = -Infinity;
+  for (const p of points) {
+    const v = value(p);
+    min = Math.min(min, v);
+    max = Math.max(max, v);
+  }
+  const y = (v: number) =>
+    min === max ? 60 : 108 - ((v - min) / (max - min)) * 96;
+  const x = (t: number) =>
+    Math.max(
+      0,
+      Math.round(((t - start) / Math.max(1, last.observedAt - start)) * 600),
+    );
+  // Bound SVG complexity by display width. Keep both extremes in time order.
+  const path: string[] = [];
+  const markers: string[] = [];
+  for (let a = 0; a < points.length; ) {
+    const px = x(points[a].observedAt);
+    let b = a,
+      hi = a,
+      lo = a;
+    while (b < points.length && x(points[b].observedAt) === px) {
+      if (points[b].value > points[hi].value) hi = b;
+      if (points[b].value < points[lo].value) lo = b;
+      b++;
+    }
+    const time = points[a].observedAt;
+    const gap =
+      !a ||
+      time - points[a - 1].observedAt >
+        (last.observedAt - time >= 90 * 86400 ? 7200 : 1800);
+    for (const k of new Set([a, Math.min(hi, lo), Math.max(hi, lo), b - 1])) {
+      const py = y(value(points[k])).toFixed(2);
+      if (gap) markers.push("M" + px + " " + py + "h0.1");
+      path.push(
+        (gap && k === a ? "M" : "L") +
+          px +
+          " " +
+          py +
+          (gap && a === k ? "h0.1" : ""),
+      );
+    }
+    a = b;
+  }
+  const chart = (
     <svg
-      className="preview-chart"
-      viewBox="0 0 600 120"
+      className={small ? "spark" : "preview-chart"}
       role="img"
-      aria-label={`Index history, ${points.length} multi-venue observations${earlier.length ? `, after ${earlier.length} earlier daily closes drawn dashed` : ""}.`}
+      aria-label={
+        period + (relative ? " percentage return" : " price in points")
+      }
+      data-trend={trend(rate)}
+      viewBox="0 0 600 120"
+      preserveAspectRatio="none"
     >
-      {[15, 60, 105].map((y) => (
-        <line key={y} x1="0" x2="600" y1={y} y2={y} stroke="#ffffff12" />
-      ))}
-      {earlier.length > 0 && (
-        <>
-          <path
-            d={line([...earlier, points[0]])}
-            className="preview-chart-prior"
-          />
-          <line
-            x1={base}
-            x2={base}
-            y1="6"
-            y2="120"
-            className="preview-chart-base"
-          />
-        </>
+      {!small &&
+        [12, 60, 108].map((v) => (
+          <path key={v} d={"M0 " + v + "H600"} stroke="#ffffff16" />
+        ))}
+      {!small && relative && (
+        <path
+          d={"M0 " + y(0) + "H600"}
+          stroke="#99b8b2"
+          strokeDasharray="4 4"
+        />
+      )}
+      {!small && (
+        <path
+          d={markers.join(" ")}
+          stroke="#bcefe4"
+          strokeLinecap="round"
+          strokeWidth="5"
+          vectorEffect="non-scaling-stroke"
+        />
       )}
       <path
-        d={`${path} L590 120 L${base} 120 Z`}
-        className="preview-chart-area"
+        d={path.join(" ")}
+        stroke={rate != null && rate < 0 ? "#ff887d" : "#8ef5e3"}
+        fill="none"
+        strokeLinecap="round"
+        strokeWidth="2.6"
+        vectorEffect="non-scaling-stroke"
       />
-      <path d={path} fill="none" stroke="#a7edda" strokeWidth="2" />
     </svg>
+  );
+  if (small) return chart;
+  const label = (v: number) => (relative ? percent(v) : v.toFixed(2));
+  return (
+    <>
+      <div className="chart-caption">
+        <span>{relative ? "RETURN · 0% BASELINE" : "PRICE · PTS"}</span>
+        <span>
+          LOW {label(min)} · HIGH {label(max)}
+        </span>
+      </div>
+      {chart}
+      <div className="chart-caption">
+        <span>{timestamp(start)}</span>
+        <span>{timestamp(last.observedAt)}</span>
+      </div>
+    </>
   );
 }
-/** The change as displayed: two decimals, so a rounding residue never reads as a fall. */
-const shown = (index: IndicativeIndex) =>
-  Math.round(index.changeSinceBasePct! * 100) / 100 || 0;
-export const changeLabel = (index?: IndicativeIndex) =>
-  index?.changeSinceBasePct == null
-    ? "—"
-    : `${shown(index) >= 0 ? "+" : "−"}${Math.abs(shown(index)).toFixed(2)}%`;
-export const trendOf = (index?: IndicativeIndex) =>
-  index?.changeSinceBasePct == null
-    ? "flat"
-    : shown(index) >= 0
-      ? "up"
-      : "down";
-/** Tiny history line for tickers and boards. Decorative: the value sits beside it. */
 export function Spark({ index }: { index?: IndicativeIndex }) {
-  const points = index?.history ?? [];
-  if (points.length < 2) return <svg className="spark" aria-hidden="true" />;
-  const values = points.map((p) => p.value),
-    min = Math.min(...values),
-    max = Math.max(...values);
-  const start = points[0].observedAt,
-    duration = points.at(-1)!.observedAt - start || 1;
-  const path = points
-    .map(
-      (p, i) =>
-        `${i ? "L" : "M"}${(1 + (62 * (p.observedAt - start)) / duration).toFixed(1)} ${(max - min < 0.005 ? 10 : 18 - ((p.value - min) / (max - min)) * 16).toFixed(1)}`,
-    )
-    .join(" ");
-  return (
-    <svg
-      className="spark"
-      data-trend={trendOf(index)}
-      viewBox="0 0 64 20"
-      preserveAspectRatio="none"
-      aria-hidden="true"
-    >
-      <path d={path} fill="none" vectorEffect="non-scaling-stroke" />
-    </svg>
-  );
+  return <Chart index={index} {...defaultView} small />;
 }
 export function PreviewSummary({ index }: { index?: IndicativeIndex }) {
-  const change =
-    index?.changeSinceBasePct == null
-      ? null
-      : Math.round(index.changeSinceBasePct * 100) / 100;
-  const preview = index ? isPreview(index) : false,
-    basis = basisNote(index);
+  const view = useContext(ChartSettings);
+  const rate = change(index, view.period);
   return (
     <div className="preview-summary">
       <span className="preview-label">
-        INDICATIVE · {preview && "PREVIEW · "}
-        {index?.status === "OK"
-          ? "5-VENUE USD REFERENCE"
-          : (index?.status ?? "CONNECTING")}
+        INDICATIVE · {index && isPreview(index) && "PREVIEW · "}
+        {index?.status ?? "CONNECTING"}
       </span>
       <strong>{previewValue(index)}</strong>
       <div className="preview-metrics">
-        <span data-trend={trendOf(index)}>
-          {change == null
-            ? "—"
-            : `${change >= 0 ? "+" : ""}${change.toFixed(2)}%`}{" "}
-          <small>
-            {preview
-              ? `SINCE ${utcDay(index!.baseAt!).toUpperCase()}`
-              : "SINCE BASE"}
-          </small>
+        <span data-trend={trend(rate)}>
+          {percent(rate)} <small>{view.period}</small>
         </span>
         <span>
           {index?.coverage ?? 0}/{index?.count ?? "—"} <small>COVERAGE</small>
@@ -256,14 +409,8 @@ export function PreviewSummary({ index }: { index?: IndicativeIndex }) {
           </span>
         )}
       </div>
-      <PreviewChart index={index} />
-      {basis && <small>{basis}</small>}
-      <small>
-        PUBLISHED FEED · MARKETS SETTLE ON SIGNED ON-CHAIN DATA ·{" "}
-        {index?.observedAt
-          ? `SOURCE ${timestamp(index.observedAt)}`
-          : "NO SOURCE OBSERVATION YET"}
-      </small>
+      <Chart index={index} {...view} />
+      <small>AS OF {timestamp(index?.observedAt ?? null)}</small>
     </div>
   );
 }
@@ -272,62 +419,45 @@ export function PreviewDetail({ index }: { index?: IndicativeIndex }) {
     <section className="preview-detail">
       <div>
         <span className="overline">
-          {API_ENABLED ? "LIVE INDEX" : "PUBLISHED INDEX SNAPSHOT"} / MULTI
-          VENUE
+          {API_ENABLED ? "MULTI-VENUE FEED" : "PUBLISHED SNAPSHOT"} / HS-MVA-2
         </span>
-        <h2>The market, in perspective.</h2>
+        <h2>How the index moves</h2>
         <p>
-          The lowest executable USD ask for every constituent, read directly
-          from seven independent marketplaces: Skinport, Market.CSGO, DMarket,
-          Waxpeer, LIS-SKINS, CSFloat and White.Market. Up to seven more
-          (BUFF163, YouPin898, C5Game, EcoSteam, SkinBaron, ShadowPay,
-          CS.MONEY) are relayed and together carry at most 40%. Each price is
-          the liquidity-weighted median across venues, with no venue above 40%
-          and outliers beyond 12.5% rejected. At least three directly read
-          venues must agree or the constituent is left out.{" "}
-          {API_ENABLED
-            ? "Refreshed every five minutes."
-            : "Published snapshots target ten-minute updates; check the source timestamp below."}
+          Prices use the lowest executable USD asks. At least three direct
+          venues must agree. Each venue has at most 40% of the vote in the
+          weighted median, with a combined 40% cap for relayed quotes.
         </p>
-        {index && isPreview(index) ? (
-          <p>
-            Methodology HS-MVA-2. Baskets are selected by 30-day traded volume
-            from items quoted on at least five venues. This is a preview series,
-            started at 1,000 on {timestamp(index.baseAt)}. The baskets are
-            frozen and the official base of 1,000 is set on{" "}
-            {utcDay(INDEX_BASE_AT, "long")} (UTC); the preview then stays on
-            the chart as earlier history. Markets settle only on the on-chain
-            series: the median of independent reporters, delivered by
-            Chainlink CRE.
-          </p>
-        ) : (
-          <p>
-            Methodology HS-MVA-2. Baskets were selected by 30-day traded volume
-            from items quoted on at least five venues and are frozen, with a base of
-            1,000 on {timestamp(index?.baseAt ?? null)}.
-            {index && priorHistory(index).length > 0 &&
-              " The dashed line before it is earlier history, rescaled to meet the base; it is not part of the index."}{" "}
-            Markets settle only on the on-chain series: the median of
-            independent reporters, delivered by Chainlink CRE.
-          </p>
-        )}
-        {index?.ticker === "HS-BLUE20" && (
-          <p>
-            BLUE20 holds twenty premium weapon skins priced at $100 or more at
-            selection, one wear per skin.
-          </p>
-        )}
+        <p>
+          We rank eligible items by 30-day trading volume. At each monthly
+          review we price both baskets together so membership changes preserve
+          the level. Returns compare the latest observation with the start of
+          the selected period.
+        </p>
+        <p>
+          Updates target five minutes. Gaps indicate missing observations. Only
+          signed on-chain observations settle markets.
+        </p>
+        {index?.history[0]?.observedAt != null &&
+          index.history[0].observedAt < INDEX_BASE_AT && (
+            <p>
+              Observations before the first official basket are preview data.
+            </p>
+          )}
+        {index &&
+          priorHistory(index).map((s, k) => (
+            <small key={k}>
+              {s.provenance === "BACKFILLED"
+                ? "Reconstructed"
+                : "Earlier preview"}{" "}
+              history excluded from returns · {s.points.length} observations
+            </small>
+          ))}
       </div>
       <PreviewSummary index={index} />
       <BasketBreakdown index={index} />
     </section>
   );
 }
-
-/**
- * Every item an index holds, with its weight and how far it has moved since
- * the base. `compact` is the form shown inside an order ticket.
- */
 export function BasketBreakdown({
   index,
   compact = false,
@@ -336,10 +466,6 @@ export function BasketBreakdown({
   compact?: boolean;
 }) {
   if (!index?.constituents.length) return null;
-  const move = (c: IndicativeIndex["constituents"][number]) =>
-    c.priceUsd == null || !c.baseUsd
-      ? null
-      : Math.round((c.priceUsd / c.baseUsd - 1) * 10000) / 100 || 0;
   // Heaviest first; equal weights keep the published order.
   const items = index.constituents
     .map((c, i) => ({ c, i }))
@@ -357,8 +483,8 @@ export function BasketBreakdown({
       </Head>
       <p>
         {compact
-          ? "This market resolves on the index level, which is the weighted average move of exactly these items. The basket is fixed until an announced rebalance."
-          : "Ranked by 30-day traded volume with family and finish caps. The composition hash is committed on chain; membership changes only through an announced rebalance."}
+          ? "The indicative basket is reviewed monthly. Signed observations use the composition active in the registry."
+          : "Ranked by 30-day traded volume with family and finish caps. Baskets are reviewed monthly."}
       </p>
       <div className="preview-table-scroll">
         <table>
@@ -366,29 +492,21 @@ export function BasketBreakdown({
             <tr>
               <th>Item / wear</th>
               <th>Weight</th>
-              {!compact && <th>Base USD</th>}
               <th>{compact ? "Price" : "Reference USD"}</th>
-              <th>Since base</th>
               {!compact && <th>Venues</th>}
             </tr>
           </thead>
           <tbody>
             {items.map((c) => {
-              const m = move(c);
               return (
                 <tr key={c.name}>
                   <td>{c.name}</td>
                   <td>{(c.weight * 100).toFixed(2)}%</td>
-                  {!compact && <td>${c.baseUsd.toFixed(2)}</td>}
+
                   <td>
                     {c.priceUsd == null
                       ? "Unavailable"
                       : `$${c.priceUsd.toFixed(2)}`}
-                  </td>
-                  <td data-trend={m == null ? "flat" : m >= 0 ? "up" : "down"}>
-                    {m == null
-                      ? "—"
-                      : `${m >= 0 ? "+" : "−"}${Math.abs(m).toFixed(2)}%`}
                   </td>
                   {!compact && <td>{c.sources ?? "—"}</td>}
                 </tr>

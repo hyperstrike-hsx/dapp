@@ -2477,3 +2477,43 @@ select,
 .skin-fees li { background: #ffffff08; text-align: center; padding: 4px 0; }
 .skin-fees li span { display: block; font-size: 10px; }
 .skin-fees li[aria-current] { background: var(--mint); color: #0a1416; }
+
+.index-controls,.index-controls>div,.preview-summary .chart-caption{
+ display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;
+}
+.index-controls{margin:20px 0 14px}
+.index-controls button{
+ border:1px solid #8ef5e326;background:#0a1719;color:#b8c8c6;cursor:pointer;
+ font:600 12px var(--mono);padding:10px 13px;border-radius:4px;
+}
+.index-controls button[aria-pressed=true]{color:#091d1e;background:var(--mint)}
+.index-controls button:hover{border-color:var(--mint)}
+.index-ranks{
+ overflow:auto;margin-bottom:24px;border:1px solid #8ef5e324;border-radius:8px;
+ background:#081215cc;font:13px var(--mono);font-variant-numeric:tabular-nums;
+}
+.index-ranks table{border-collapse:collapse;min-width:685px;width:100%;text-align:right}
+.index-ranks th,.index-ranks td{padding:12px;border-bottom:1px solid #8ef5e315;white-space:nowrap}
+.index-ranks th:first-child{text-align:left}
+.index-ranks thead th,.index-ranks small,.chart-caption{color:#97b1ad;font:11px var(--mono)}
+.index-ranks>small{display:block;padding:12px;line-height:1.55}
+.index-ranks [data-active=true]{background:#8ef5e30b}
+.index-ranks [data-trend=up]{color:var(--mint)}
+.index-ranks [data-trend=down]{color:#ff887d}
+.rank-track{position:relative;display:inline-block;width:90px;vertical-align:middle;background:#91b5a911;margin-right:10px;height:7px}
+.rank-track:before{content:"";position:absolute;left:50%;height:100%;border-left:1px solid #8dacaa}
+.rank-track i{height:100%;position:absolute;background:currentColor}
+.chart-caption{margin-top:9px}
+.market-gap .gap-strike:after{content:"TARGET"}
+
+@media(max-width: 580px){
+ .index-controls>div:first-child{width:100%;display:grid;grid-template-columns:repeat(4,1fr)}
+ .index-controls>div:last-child{width:100%;display:grid;grid-template-columns:1fr 1fr}
+ .index-ranks th:first-child{position:sticky;left:0;background:#0b191b;z-index:1}
+ .index-ranks small{font-size:10px}
+ .index-ranks th,.index-ranks td{padding:9px}
+}
+@media(min-width:1100px) and (max-width:1580px) {
+ .market-bar .ticker-strip .spark{display:none}
+ .market-bar .ticker-strip button,.market-bar .ticker-strip button:first-child{padding:0 6px;gap:6px}
+}

@@ -1774,6 +1774,9 @@ const GLOSS_LINE = 1 - 72 / 2048;
 const VERTEX_PARS = /* glsl */`
 attribute vec2 decalUv;
 attribute vec4 propShift;
+#ifdef DETACHED_PROP
+  attribute vec4 propTint;
+#endif
 varying vec3 vPropTint;
 varying vec2 vDecalUv;
 `;
@@ -1804,7 +1807,9 @@ vColor = vec4( 1.0 );
 #elif defined( USE_COLOR )
   vColor.rgb *= color;
 #endif
-#ifdef USE_INSTANCING_COLOR
+#ifdef DETACHED_PROP
+  vPropTint = propTint.rgb;
+#elif defined( USE_INSTANCING_COLOR )
   vPropTint = instanceColor.rgb;
 #else
   vPropTint = vec3( 1.0 );

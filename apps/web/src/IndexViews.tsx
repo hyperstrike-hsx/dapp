@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { INDEXES } from "./markets";
 import {
   expiryTime,
@@ -13,7 +13,7 @@ import { integratedCost, WAD } from "@hyperstrike/sdk";
 import { createNativeMarket } from "./nativeClient";
 import { MintAction } from "./MintAction";
 import { API_ENABLED } from "./dataMode";
-import { PreviewDetail } from "./IndicativeIndex";
+import { PreviewDetail, SignedChart } from "./IndicativeIndex";
 import type { IndicativeIndex } from "@hyperstrike/market-types";
 const human = (v: number) =>
   v.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -27,68 +27,6 @@ type HistoryPoint = {
   provenance: "CANONICAL" | "BACKFILLED";
   confidenceBps: number;
 };
-export function Spark({
-  large = false,
-  points = [],
-}: {
-  large?: boolean;
-  points?: HistoryPoint[];
-}) {
-  const id = useId();
-  if (points.length < 2)
-    return (
-      <div className={`chart-pending ${large ? "large" : ""}`} role="status">
-        <span>＋</span>
-        <div>
-          <strong>Awaiting signed history</strong>
-          <small>No verified series published yet.</small>
-        </div>
-      </div>
-    );
-  const values = points.map((p) => Number(p.valueE8) / 1e8),
-    min = Math.min(...values),
-    max = Math.max(...values);
-  const path =
-    values.length > 1
-      ? values
-          .map(
-            (v, i) =>
-              `${i ? "L" : "M"}${(i * 600) / (values.length - 1)} ${125 - ((v - min) / (max - min || 1)) * 100}`,
-          )
-          .join(" ")
-      : "M0 100 L600 100";
-  return (
-    <svg
-      className={large ? "index-chart large" : "index-chart"}
-      viewBox="0 0 600 150"
-      preserveAspectRatio="none"
-      role="img"
-      aria-label={
-        points.length > 1
-          ? "Canonical signed index history"
-          : "Illustrative base index at 1,000; canonical history unavailable"
-      }
-    >
-      <defs>
-        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#8ef5e3" stopOpacity=".22" />
-          <stop offset="100%" stopColor="#8ef5e3" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      {[25, 75, 125].map((y) => (
-        <line key={y} x1="0" y1={y} x2="600" y2={y} stroke="#ffffff0c" />
-      ))}
-      <path d={`${path} L600 150 L0 150Z`} fill={`url(#${id})`} />
-      <path
-        d={path}
-        fill="none"
-        stroke="#8ef5e3"
-        strokeWidth="2"
-        strokeDasharray={points.length > 1 ? undefined : "5 5"}
-      />
-    </svg>
-  );
-}
 export function IndexBadge({ ticker }: { ticker: string }) {
   return (
     <span className="index-badge">
@@ -193,15 +131,15 @@ export function IndexDetail({
           </p>
         </div>
       </section>
-      <Spark large points={history} />
+      <SignedChart history={history.map(p=>({observedAt:p.observedAt,value:Number(p.valueE8)/1e8})).sort((a,b)=>a.observedAt-b.observedAt)} />
       <p className="chart-caption">
         {history.length > 1
           ? `CANONICAL SIGNED HISTORY · ${history.length} OBSERVATIONS · BACKFILLED DATA EXCLUDED`
-          : "REFERENCE BASE: 1,000 · ILLUSTRATION ONLY · NO CANONICAL HISTORY YET"}
+          : "AWAITING SIGNED OBSERVATIONS"}
       </p>
       <div className="method-grid">
         <section>
-          <h3>Methodology v1</h3>
+          <h3>Methodology HS-MVA-2</h3>
           <p>
             {ticker === "HS-CS50"
               ? "30% knives · 15% gloves · 25% weapon skins · 20% cases · 10% premium collectibles. Equal weights within each sleeve."
@@ -262,20 +200,20 @@ export function CreatorForm({
   onNotice: (s: string) => void;
 }) {
   const [ticker, setTicker] = useState(INDEXES[0].ticker),
-    [template, setTemplate] = useState<"LEVEL" | "MOVE">("LEVEL"),
+    [template, setTemplate] = useState<"LEVEL" | "MOVE">("MOVE"),
     [expiry, setExpiry] = useState<Expiry>("WEEKLY"),
     [direction, setDirection] = useState<"UP" | "DOWN">("UP"),
-    [threshold, setThreshold] = useState(2),
+    [threshold, setThreshold] = useState(0),
     [seed, setSeed] = useState("100"),
     [busy, setBusy] = useState(false);
   const index = INDEXES.find((i) => i.ticker === ticker)!,
     ref = canonical[index.indexId];
-  const value = BigInt(ref?.valueE8 ?? "100000000000");
+  const value = BigInt(ref?.valueE8 ?? "0");
   const thresholds =
     template === "LEVEL"
-      ? levelThresholds(value, expiry)
+      ? ref ? levelThresholds(value, expiry):[]
       : moveThresholds(expiry);
-  const t = thresholds[Math.min(threshold, thresholds.length - 1)];
+  const t = thresholds[Math.min(threshold, thresholds.length - 1)]??0n;
   const resolutionTime = expiryTime(expiry, Math.floor(Date.now() / 1000));
   const d: MarketDefinition = {
     template,
@@ -350,7 +288,7 @@ export function CreatorForm({
                   setTemplate(e.target.value as "LEVEL" | "MOVE")
                 }
               >
-                <option>LEVEL</option>
+                <option disabled={!ref}>LEVEL</option>
                 <option>MOVE</option>
               </select>
             </label>
@@ -412,7 +350,7 @@ export function CreatorForm({
           <h2>{question(d)}</h2>
           <dl className="ticket-metrics">
             <dt>Index reference</dt>
-            <dd>{ref ? human(Number(value) / 1e8) : "1,000 · ILLUSTRATIVE"}</dd>
+            <dd>{ref ? human(Number(value) / 1e8) : "Awaiting signed price"}</dd>
             <dt>Confidence</dt>
             <dd>{ref ? `${ref.confidenceBps / 100}%` : "UNAVAILABLE"}</dd>
             <dt>Expiry</dt>

@@ -1,7 +1,7 @@
 import {
   INDEXES,
-  expiryTime,
-  levelThresholds,
+  moveThresholds,
+  TRADE_CLOSE_LEAD,
   marketKey,
   question,
   SETTLEMENT_POLICY_ID,
@@ -9,9 +9,9 @@ import {
   type MarketDefinition,
 } from "@hyperstrike/market-types";
 import type { IndexMarket } from "./types";
+import openings from "./paperOpenings.json";
 export { INDEXES };
 
-const now = Math.floor(Date.now() / 1000);
 /** Where each index stands on the range. Every market on an index shares its station. */
 const STATIONS: [number, number, number][] = [
   [-5.5, 0, -6],
@@ -47,8 +47,8 @@ export function marketFrom(
     condition: index.name.toUpperCase(),
     question: question(definition),
     resolves: when(definition.resolutionTime),
-    currentPrice: "1,000.00",
-    change: 0,
+    currentPrice: "—",
+    change: null,
     yes: 50,
     volume: provenance === "DEMO" ? "DEMO" : "LIVE",
     accent: at % 2 ? 0xe89a42 : 0x8ef5e3,
@@ -56,47 +56,41 @@ export function marketFrom(
   };
 }
 
-/** The condition in a few characters: "≥ 1,025 · 27 NOV". */
+/** Compact condition and UTC expiry date. */
 export function shortLabel(market: IndexMarket) {
   const d = market.definition;
   const strike = Number(d.thresholdE8) / 1e8;
   const day = new Date(d.resolutionTime * 1000)
-    .toLocaleString("en-GB", { timeZone: "UTC", day: "2-digit", month: "short" })
+    .toLocaleString("en-GB", {
+      timeZone: "UTC",
+      day: "2-digit",
+      month: "short",
+    })
     .toUpperCase();
   return d.template === "LEVEL"
     ? `${d.direction === "UP" ? "≥" : "≤"} ${strike.toLocaleString("en-US", { maximumFractionDigits: 2 })} · ${day}`
     : `${d.direction === "UP" ? "+" : "−"}${strike.toFixed(1)}% · ${day}`;
 }
 
-// Illustrative sandbox. Never published to the oracle or presented as live prices.
-/** Three paper markets on every index: a week up, a week down, and a month up. */
-const SLOTS: {
-  expiry: Expiry;
-  direction: MarketDefinition["direction"];
-  step: number;
-}[] = [
-  { expiry: "WEEKLY", direction: "UP", step: 3 },
-  { expiry: "WEEKLY", direction: "DOWN", step: 1 },
-  { expiry: "MONTHLY", direction: "UP", step: 3 },
-];
-export const demoMarkets: IndexMarket[] = INDEXES.flatMap((index) =>
-  SLOTS.map(({ expiry, direction, step }) => {
-    const resolutionTime = expiryTime(expiry, now);
-    return marketFrom(
-      {
-        indexId: index.indexId,
-        template: "LEVEL",
-        direction,
-        thresholdE8: levelThresholds(1000_00000000n, expiry)[step],
-        creationReferenceTime: 0,
-        creationReferenceValueE8: 0n,
-        tradeCloseTime: resolutionTime - 300,
-        resolutionTime,
-        settlementPolicyId: SETTLEMENT_POLICY_ID,
-      },
-      "DEMO",
-    )!;
-  }),
+// A new paper contract is listed once a real opening mark is published.
+export const demoMarkets: IndexMarket[] = openings.flatMap((row) =>
+  (row.expiry === "WEEKLY" ? (["UP", "DOWN"] as const) : (["UP"] as const)).map(
+    (direction) =>
+      marketFrom(
+        {
+          indexId: row.indexId as MarketDefinition["indexId"],
+          template: "MOVE",
+          direction,
+          thresholdE8: moveThresholds(row.expiry as Expiry)[0],
+          creationReferenceTime: row.observedAt,
+          creationReferenceValueE8: BigInt(Math.round(row.value * 1e8)),
+          tradeCloseTime: row.resolutionTime - TRADE_CLOSE_LEAD,
+          resolutionTime: row.resolutionTime,
+          settlementPolicyId: SETTLEMENT_POLICY_ID,
+        },
+        "DEMO",
+      )!,
+  ),
 );
 /** One paper market per index: what the Markets page lists. */
 export const featuredMarkets = demoMarkets.filter(

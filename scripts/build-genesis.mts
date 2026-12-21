@@ -1,5 +1,5 @@
 import { freezeStage, BASE_DAY } from "../services/api/src/genesis";
-import { GENESIS_PATH } from "../services/api/src/oracle-engine";
+import { GENESIS_PATH, loadGenesis } from "../services/api/src/oracle-engine";
 import {
   buildGenesis,
   committedAt,
@@ -19,11 +19,19 @@ if (stage === "MISSED")
   throw Error(
     `The official base day (${BASE_DAY} UTC) passed without a freeze. Choose a new day in INDEX_BASE_AT before building; a late build would not be the base that was announced.`,
   );
-if (stage === "PREVIEW" && existing !== null && !process.argv.includes("--force"))
+if (
+  stage === "PREVIEW" &&
+  existing !== null &&
+  !process.argv.includes("--force")
+)
   throw Error(
     `${GENESIS_PATH} already exists. Pass --force to rebuild the preview baskets; the official ones are frozen on ${BASE_DAY} UTC.`,
   );
-const built = await buildGenesis();
+const built = await buildGenesis(
+  fetch,
+  Date.now,
+  existing === null ? undefined : loadGenesis(),
+);
 await writeGenesis(built);
 console.log(
   `${stage === "OFFICIAL" ? "Official baskets frozen" : `Preview baskets written (official freeze on ${BASE_DAY} UTC)`}: ${built.eligible} eligible candidates, ${built.excluded.length} near-miss exclusions recorded.`,

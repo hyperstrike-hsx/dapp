@@ -1,3 +1,5 @@
+import {targetE8} from "@hyperstrike/market-types";
+import { MarketProgress } from "./MarketProgress";
 import { useEffect, useRef, useState } from "react";
 import { formatUnits, parseUnits } from "ethers";
 import { SkinFees } from "./SkinFees";
@@ -193,6 +195,7 @@ export function TradeTicket({
           </p>
         </header>
         <div className="ticket-body">
+        <MarketProgress definition={market.definition} index={index}/>
         <BasketBreakdown index={index} compact />
         <div className="trade-tabs">
           {(["BUY", "SELL"] as const).map((v) => (
@@ -311,7 +314,7 @@ export function TradeTicket({
             {market.definition.direction === "UP"
               ? "At or above"
               : "At or below"}{" "}
-            {human(Number(market.definition.thresholdE8) / 1e8)} at expiry.
+            {formatUnits(targetE8(market.definition),8)} at expiry.
             Median of the canonical index over ±5 minutes; ±15-minute and
             ±1-hour fallbacks.
             Unresolvable after 24h: each side pays 0.5.

@@ -26,7 +26,7 @@ export function HsxChartPanel() {
         Real trades from the HSX / WHYPE pool. Hourly USD candles.{" "}
         {API_ENABLED
           ? "API checked every 30 seconds."
-          : "Published snapshots target ten-minute updates, not a live stream."}{" "}
+          : "Published snapshots target five-minute updates."}{" "}
         Provider indexing may lag; gaps are left empty when there are no trades.
       </p>
       <div className="hsx-chart-stats">

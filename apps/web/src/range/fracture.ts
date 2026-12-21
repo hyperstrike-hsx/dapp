@@ -320,13 +320,13 @@ export function destruction(
         return false;
       }
       if (mesh instanceof T.InstancedMesh) {
-        chips.burst(part ?? [mesh], slot, hit.point, wood);
+        chips.burst(part ?? [mesh], slot, hit.point);
       } else {
         const parts: T.Mesh[] = [];
         root.traverseVisible((obj) => {
           if (obj instanceof T.Mesh) parts.push(obj);
         });
-        chips.burst(parts, slot, hit.point, wood);
+        chips.burst(parts, slot, hit.point);
       }
       const moving = !!mesh.userData.disable;
       if (moving) {

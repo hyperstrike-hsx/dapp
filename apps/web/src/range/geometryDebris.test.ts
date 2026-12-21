@@ -134,9 +134,9 @@ it("keeps timber grain and material response attached to the original triangle c
   debris.prepare(source);
   debris.burst([source], 0, new T.Vector3(0, 1, 0));
   debris.update(1 / 60);
-  expect(debris.mesh.material.map).toBe(texture);
-  expect(debris.mesh.material.normalMap).toBe(normal);
-  expect(debris.mesh.material.roughness).toBe(0.65);
+  expect(debris.mesh.material[0].map).toBe(texture);
+  expect(debris.mesh.material[0].normalMap).toBe(normal);
+  expect(debris.mesh.material[0].roughness).toBe(0.65);
   const corners = fracturePatches(g, "wood").flatMap((p) => p.vertices);
   const uv = debris.mesh.geometry.attributes.uv;
   for (const [i, vertex] of corners.entries()) {
@@ -144,4 +144,80 @@ it("keeps timber grain and material response attached to the original triangle c
     expect(uv.getY(i)).toBe(g.attributes.uv.getY(vertex));
   }
   debris.dispose();
+});
+
+it("keeps a planter's cutout atlas, seasonal tags and pot finish separate", () => {
+  const chips = geometryDebris(new T.Scene(), "solid", "plants", true);
+  const foliage = new T.MeshStandardMaterial({
+    map: new T.Texture(),
+    normalMap: new T.Texture(),
+    alphaTest: 0.5,
+    alphaToCoverage: true,
+    vertexColors: true,
+  });
+  const pot = new T.MeshStandardMaterial({
+    map: new T.Texture(),
+    roughnessMap: new T.Texture(),
+  });
+  const g = new T.PlaneGeometry();
+  g.userData.treePart = "foliage";
+  g.setAttribute(
+    "treeWind",
+    new T.BufferAttribute(new Float32Array(16).fill(0.25), 4),
+  );
+  g.setAttribute(
+    "treeVary",
+    new T.InstancedBufferAttribute(
+      new Float32Array([0, 0, 0, 0, 0, 0.4, 0, 1]),
+      4,
+    ),
+  );
+  g.setAttribute(
+    "color",
+    new T.BufferAttribute(new Float32Array(16).fill(1), 4),
+  );
+  const leaves = new T.InstancedMesh(g, foliage, 2);
+  leaves.setColorAt(1, new T.Color(0.2, 0.8, 0.1));
+  const planter = new T.InstancedMesh(new T.CylinderGeometry(), pot, 2);
+  planter.geometry.userData.treePart = "pot";
+  chips.burst([leaves, planter], 1, new T.Vector3());
+  chips.update(1 / 60);
+  const { material, geometry } = chips.mesh;
+  expect(geometry.groups.map((g) => g.materialIndex)).toEqual([0, 1]);
+  expect(material[0].map).toBe(foliage.map);
+  expect(material[0].normalMap).toBe(foliage.normalMap);
+  expect(material[0].alphaTest).toBe(0.5);
+  expect(material[0].alphaToCoverage).toBe(true);
+  expect(material[1].map).toBe(pot.map);
+  expect(material[1].roughnessMap).toBe(pot.roughnessMap);
+  expect(geometry.attributes.treeVary.getY(0)).toBeCloseTo(0.4);
+  expect(geometry.attributes.color.getY(0)).toBeCloseTo(0.8);
+  expect(geometry.attributes.treeWind.getZ(0)).toBe(0.25);
+  chips.dispose();
+});
+
+it("retains instanced label coordinates and atlas offsets after slot reuse", () => {
+  const chips = geometryDebris(new T.Scene(), "solid", "labels", false);
+  const g = new T.BoxGeometry();
+  g.setAttribute("decalUv", g.attributes.uv.clone());
+  g.setAttribute(
+    "propShift",
+    new T.InstancedBufferAttribute(
+      new Float32Array([0, 0, 0, 1, 0.25, 0.5, 0.75, 1]),
+      4,
+    ),
+  );
+  const source = new T.InstancedMesh(
+    g,
+    new T.MeshStandardMaterial({ map: new T.Texture() }),
+    2,
+  );
+  source.setColorAt(1, new T.Color(0.25, 0.5, 0.75));
+  chips.burst([source], 1, new T.Vector3());
+  g.attributes.propShift.setX(1, 0);
+  const a = chips.mesh.geometry.attributes;
+  expect(a.propShift.getX(0)).toBe(0.25);
+  expect(a.propTint.getY(0)).toBe(0.5);
+  expect(a.decalUv.getY(0)).toBe(a.uv.getY(0));
+  chips.dispose();
 });

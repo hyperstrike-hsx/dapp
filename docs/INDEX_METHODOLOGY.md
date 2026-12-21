@@ -87,45 +87,42 @@ quote, capped at 400.
 
 ## Index
 
-`index = 1000 × Σ weight × reference / base`, renormalised over available
+`index = divisor × Σ weight × reference / base`, renormalised over available
 constituents. More than 10% of weight missing makes the index unavailable. Index
 confidence is the weight-harmonic mean of constituent confidence minus the
 missing weight. Below 7,500 the index is UNSAFE and nothing is signed. Market
 creation needs ≥ 9,000 on chain; settlement samples need ≥ 8,500.
 
-## Base date and earlier history
+## Continuity and performance
 
-Every index is 1,000 at the freeze taken on **Wednesday 6 January 2027 (UTC)**
-(`INDEX_BASE_AT` in `packages/market-types/src/indicative.ts`). It is the first
-weekly drop reset after the Singapore Major (ends 13 December 2026) and the
-Steam Winter Sale (17 December to 4 January), so the base is taken inside
-neither. The base is stamped with the time of the freeze itself, not rounded to
-midnight.
+The first observation uses a scale factor of 1,000. The 6 January 2027 UTC
+approval locks the initial registry composition. The level carries through
+that event, and preview observations remain identified as such.
 
-The base cannot be earlier than the day it is observed: a constituent's base is
-its ask on each venue at the freeze, and no five-venue record exists from
-before 21 November 2026 (seven-venue record: 11 December 2026). Until the base day the published series is a
-**preview**: same methodology, baskets rebuilt on 11 December 2026 when the
-venue list grew, labelled as a
-preview wherever it is shown. On the base day the baskets are selected again and
-frozen, and the series restarts at 1,000.
+After approval, the first successful scheduled publication each UTC month
+selects a fresh indicative basket using the same eligibility and liquidity
+rules. Both baskets are valued from one set of venue reads. The incoming
+price relatives start at one, so its multiplier is the outgoing level.
+A missing constituent, unsafe mark or failed continuity check defers the
+entire rotation. The publisher records each effective time, version and
+multiplier, archives full outgoing baskets under `config/index-history/`
+and writes subsequent rotations to `config/index-current.json`.
+The original registry configuration remains frozen. Signed reporters
+follow the separately scheduled on-chain registry.
 
-History from before the base is never part of the index. It may be drawn beside
-it, dashed and labelled, rescaled so the line meets the base at 1,000:
+The feed targets five-minute observations. Keep 90 days at full resolution,
+then one close per UTC hour, plus UTC daily open, high, low and close.
+Returns are 100 × (latest / reference − 1). The reference is the last
+observation at or before the window boundary, within 15 minutes or one hour
+for hourly history. Missing references show a dash. YTD starts at January 1
+00:00 UTC, 1Y is a calendar year, and ALL starts at the earliest continuous
+methodology observation. Exclude reconstructed and rescaled older series.
 
-- **PREVIEW**: the daily closes of the preview series, on the preview baskets.
-  Published automatically at the freeze.
-- **BACKFILLED**: a reconstruction from another source. None is published yet.
-  None of the venues offers price history, so it needs a separate licensed
-  source; and because the baskets are picked in January 2027, pricing them back
-  in time flatters them with hindsight. It must say so where it is shown.
-
-Nothing from before **23 October 2025** is published or drawn
-(`INDEX_HISTORY_FLOOR_AT`; the feed drops it and the chart ignores it). That is
-the first full day after the trade-up change of 22 October 2025, which let five
-Covert skins be exchanged for a knife or gloves and repriced both overnight.
-Three of the five indexes are mostly knives and gloves; a line carried back
-through that date would describe a different market.
+Paper MOVE markets fix the first published observation in each listing
+cycle, starting at the previous trading cutoff, and keep it through expiry.
+Signed MOVE markets use the creation observation committed in the definition.
+The target is the opening level multiplied by one plus or minus the move.
+The displayed remaining move is measured from the latest indicative level.
 
 ## Publication and settlement
 

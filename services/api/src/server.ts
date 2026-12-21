@@ -12,7 +12,7 @@ import { getHsxChart } from "./hsx-chart";
 import { createIndicativeFeed } from "./indicative";
 import type { IndicativeFeed } from "@hyperstrike/market-types";
 import { refreshComposite } from "./composite-feed";
-import { loadGenesis } from "./oracle-engine";
+import { publishedBaskets } from "./oracle-engine";
 import { METHODOLOGY } from "./genesis";
 export const db = openStore();
 createIndicativeFeed(db); // keeps the retired single-venue tables readable
@@ -31,7 +31,7 @@ async function indicativeFeed(): Promise<IndicativeFeed> {
     try {
       if (process.env.HS_INDICATIVE_ENABLED === "false")
         throw Error("Index feed disabled");
-      feed = await refreshComposite(previous, loadGenesis());
+      feed = await refreshComposite(previous, publishedBaskets());
       db.prepare(
         "INSERT INTO indicative_cache VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET checked_at=excluded.checked_at,data=excluded.data",
       ).run(METHODOLOGY, Date.now(), JSON.stringify(feed));

@@ -209,7 +209,6 @@ export function createIndicativeFeed(
         settlementEligible: false,
         status: fresh ? "OK" : last ? "STALE" : "UNAVAILABLE",
         value,
-        changeSinceBasePct: value === null ? null : (value / 1000 - 1) * 100,
         baseAt: basket?.baseAt ?? null,
         observedAt: fresh ? calculated.observedAt : (last?.observedAt ?? null),
         coverage: calculated?.coverage ?? 0,

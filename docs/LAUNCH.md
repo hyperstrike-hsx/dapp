@@ -27,9 +27,9 @@ set.
 
 ## 2. Freeze the baskets
 
-The baskets are frozen once, on the official base day, **Wednesday 6 January
+The registry launch baskets are frozen on **Wednesday 6 January
 2027 (UTC)**. The snapshot job freezes and commits them on its first run of
-that day. GitHub has been starting that job hours late, so to base at 00:00 UTC
+that day. GitHub has been starting that job hours late, so to freeze at 00:00 UTC
 start the "Publish indicative snapshots" workflow by hand at that time, or
 freeze from a trusted machine and commit the result:
 

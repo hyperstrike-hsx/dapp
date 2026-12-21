@@ -1,3 +1,4 @@
+export * from "./performance";
 import { AbiCoder, id, keccak256 } from "ethers";
 export type {
   IndicativeIndex,
@@ -69,13 +70,16 @@ export function expiryTime(expiry: Expiry, now: number): number {
   const d = new Date(now * 1000);
   d.setUTCHours(16, 0, 0, 0);
   if (expiry === "DAILY") {
-    if (d.getTime() / 1000 - TRADE_CLOSE_LEAD <= now) d.setUTCDate(d.getUTCDate() + 1);
+    if (d.getTime() / 1000 - TRADE_CLOSE_LEAD <= now)
+      d.setUTCDate(d.getUTCDate() + 1);
   } else if (expiry === "WEEKLY") {
     d.setUTCDate(d.getUTCDate() + ((5 - d.getUTCDay() + 7) % 7));
-    if (d.getTime() / 1000 - TRADE_CLOSE_LEAD <= now) d.setUTCDate(d.getUTCDate() + 7);
+    if (d.getTime() / 1000 - TRADE_CLOSE_LEAD <= now)
+      d.setUTCDate(d.getUTCDate() + 7);
   } else {
     d.setUTCMonth(d.getUTCMonth() + 1, 0);
-    if (d.getTime() / 1000 - TRADE_CLOSE_LEAD <= now) d.setUTCMonth(d.getUTCMonth() + 2, 0);
+    if (d.getTime() / 1000 - TRADE_CLOSE_LEAD <= now)
+      d.setUTCMonth(d.getUTCMonth() + 2, 0);
   }
   return d.getTime() / 1000;
 }
@@ -159,12 +163,48 @@ export function validateDefinition(
     throw new Error("LEVEL has no creation reference");
   return true;
 }
+/** First qualifying observed price fixes the paper market across sessions. */
+export function paperOpenings(feed: import("./indicative").IndicativeFeed) {
+  return feed.indexes.flatMap((i) =>
+    (["WEEKLY", "MONTHLY"] as const).flatMap((expiry) => {
+      const resolutionTime = expiryTime(expiry, feed.checkedAt);
+      const previous = new Date(resolutionTime * 1000);
+      if (expiry === "WEEKLY") previous.setUTCDate(previous.getUTCDate() - 7);
+      else previous.setUTCDate(0);
+      const start = previous.getTime() / 1000 - TRADE_CLOSE_LEAD;
+      const opening = i.history.find(
+        (p) =>
+          p.observedAt >= start &&
+          p.observedAt <= feed.checkedAt &&
+          p.value > 0,
+      );
+      return opening
+        ? [{ indexId: i.indexId, expiry, resolutionTime, ...opening }]
+        : [];
+    }),
+  );
+}
+export function targetE8(d: MarketDefinition) {
+  if (d.template === "LEVEL") return d.thresholdE8;
+  const scale = 100_00000000n;
+  const amount =
+    (d.creationReferenceValueE8 * d.thresholdE8 + scale - 1n) / scale;
+  return d.creationReferenceValueE8 + (d.direction === "UP" ? amount : -amount);
+}
 export function question(d: MarketDefinition): string {
   const ticker =
     INDEXES.find((i) => i.indexId === d.indexId)?.ticker ?? "Unknown index";
-  return d.template === "LEVEL"
-    ? `Will ${ticker} close ${d.direction === "UP" ? "at or above" : "at or below"} ${(Number(d.thresholdE8) / 1e8).toLocaleString("en-US", { maximumFractionDigits: 2 })}?`
-    : `Will ${ticker} ${d.direction === "UP" ? "rise" : "fall"} at least ${(Number(d.thresholdE8) / 1e8).toFixed(1)}%?`;
+  const day = new Date(d.resolutionTime * 1000).toLocaleDateString("en-GB", {
+    timeZone: "UTC",
+    day: "numeric",
+    month: "short",
+  });
+  const amount = Number(d.thresholdE8) / 1e8;
+  const condition =
+    d.template === "LEVEL"
+      ? `close ${d.direction === "UP" ? "at or above" : "at or below"} ${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}`
+      : `${d.direction === "UP" ? "rise" : "fall"} at least ${amount}%`;
+  return `Will ${ticker} ${condition} by ${day}?`;
 }
 export function resolvesYes(d: MarketDefinition, valueE8: bigint): boolean {
   const compared =

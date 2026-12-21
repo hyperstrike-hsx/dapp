@@ -23,7 +23,7 @@ export function opportunities(
   )
     return [];
   return (["DAILY", "WEEKLY", "MONTHLY"] as Expiry[]).flatMap((expiry) =>
-    (["LEVEL", "MOVE"] as const).flatMap((template) =>
+    (["MOVE", "LEVEL"] as const).flatMap((template) =>
       (template === "LEVEL"
         ? levelThresholds(BigInt(ref.valueE8), expiry)
         : moveThresholds(expiry)

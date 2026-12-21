@@ -13,7 +13,7 @@ import {
 } from "./genesis";
 import {
   INDEX_BASE_AT,
-  INDEX_HISTORY_FLOOR_AT,
+  performanceWindow,
   isPreview,
 } from "@hyperstrike/market-types";
 import {
@@ -23,7 +23,8 @@ import {
   genesisNames,
   observationsOf,
 } from "./oracle-engine";
-import { refreshComposite, thin } from "./composite-feed";
+import { linkBaskets } from "./genesis-build";
+import { refreshComposite, thin, dailyBars } from "./composite-feed";
 import { stringify } from "./store";
 import { aggregate, parseReport } from "../../../cre/index-oracle/aggregate";
 
@@ -173,7 +174,11 @@ function market(
                 min_price: Math.round(px("csfloat", c.usd) * 100),
               })),
             ),
-            { headers: { "Last-Modified": new Date((time - 60) * 1000).toUTCString() } },
+            {
+              headers: {
+                "Last-Modified": new Date((time - 60) * 1000).toUTCString(),
+              },
+            },
           );
     if (url.includes("white.market/v1/prices/730.json.meta.json"))
       return json({ data_as_of: new Date((time - 240) * 1000).toISOString() });
@@ -270,7 +275,9 @@ describe("venue adapters", () => {
     const name = "Vault5 Case"; // $2.50
     for (const s of snapshots)
       expect(s.rows.get(name)!.askE8).toBe(250_000_000n);
-    const dm = snapshots.find((s) => s.providerId === "dmarket")!.rows.get(name)!;
+    const dm = snapshots
+      .find((s) => s.providerId === "dmarket")!
+      .rows.get(name)!;
     expect(dm.bidE8).toBe(240_000_000n);
     expect(dm.askCount).toBe(25);
   });
@@ -297,7 +304,9 @@ describe("relayed venues", () => {
     }
   };
   it("are skipped without a key and read through one request with it", async () => {
-    expect((await readVenues(["Vault5 Case"], market())).snapshots).toHaveLength(7);
+    expect(
+      (await readVenues(["Vault5 Case"], market())).snapshots,
+    ).toHaveLength(7);
     await withKey(async () => {
       const { snapshots, failures } = await readVenues(
         ["Vault5 Case"],
@@ -313,8 +322,12 @@ describe("relayed venues", () => {
       const relayed = snapshots.filter((s) => s.channel === "cspriceapi");
       expect(relayed).toHaveLength(6);
       expect(relayed[0].rows.get("Vault5 Case")!.askE8).toBe(250_000_000n);
-      expect(observationsOf(relayed, ["Vault5 Case"])[0].channel).toBe("cspriceapi");
-      expect(observationsOf(snapshots.slice(0, 1), ["Vault5 Case"])[0].channel).toBeUndefined();
+      expect(observationsOf(relayed, ["Vault5 Case"])[0].channel).toBe(
+        "cspriceapi",
+      );
+      expect(
+        observationsOf(snapshots.slice(0, 1), ["Vault5 Case"])[0].channel,
+      ).toBeUndefined();
     });
   });
   it("fourteen sources price the index, and a compromised aggregator cannot move it", async () => {
@@ -328,11 +341,14 @@ describe("relayed venues", () => {
       const attacked = await liveQuotes(config, market({ skew }));
       for (const basket of config.baskets) {
         expect(
-          Number(candidateOf(basket, buildInput(basket, T, honest))!.valueE8) / 1e8,
+          Number(candidateOf(basket, buildInput(basket, T, honest))!.valueE8) /
+            1e8,
         ).toBeCloseTo(1040, -1);
         // Seven relayed venues all 10% high: the direct venues still decide.
         expect(
-          Number(candidateOf(basket, buildInput(basket, T, attacked))!.valueE8) / 1e8,
+          Number(
+            candidateOf(basket, buildInput(basket, T, attacked))!.valueE8,
+          ) / 1e8,
         ).toBeCloseTo(1000, 5);
       }
     });
@@ -347,7 +363,9 @@ describe("genesis basket selection", () => {
       finish: "Fade",
     });
     expect(classify("★ Kukri Knife")).toMatchObject({ finish: "Vanilla" });
-    expect(classify("★ Sport Gloves | Vice (Field-Tested)")!.kind).toBe("glove");
+    expect(classify("★ Sport Gloves | Vice (Field-Tested)")!.kind).toBe(
+      "glove",
+    );
     expect(classify("CS:GO Weapon Case 2")!.kind).toBe("case");
     expect(classify("★ Karambit | Doppler (Factory New)")).toBeNull();
     expect(classify("StatTrak™ AK-47 | Redline (Field-Tested)")).toBeNull();
@@ -407,7 +425,9 @@ describe("index computation", () => {
         }),
       );
     const reports = await Promise.all(
-      [1.02, 1.021, 1.0205, 1.3].map(async (f) => parseReport(await served(f), T)),
+      [1.02, 1.021, 1.0205, 1.3].map(async (f) =>
+        parseReport(await served(f), T),
+      ),
     );
     expect(reports[0]).toHaveLength(5);
     const agreed = aggregate(
@@ -427,14 +447,22 @@ describe("index computation", () => {
   it("one manipulated venue cannot move the index", async () => {
     const config = await genesis();
     const quotes = await liveQuotes(config, market({ skew: { waxpeer: 1.5 } }));
-    const c = candidateOf(config.baskets[0], buildInput(config.baskets[0], T, quotes))!;
+    const c = candidateOf(
+      config.baskets[0],
+      buildInput(config.baskets[0], T, quotes),
+    )!;
     expect(Number(c.valueE8) / 1e8).toBeCloseTo(1000, 5);
   });
   it("a venue outage cannot shift the level when venues price at different levels", async () => {
     // Skinport persistently 5% cheap, Market.CSGO 6% dear: typical of the real venues.
     const skew = { skinport: 0.95, marketcsgo: 1.06 };
     const config = await genesis({ skew });
-    for (const down of [[], ["skinport"], ["marketcsgo"], ["skinport", "lisskins"]]) {
+    for (const down of [
+      [],
+      ["skinport"],
+      ["marketcsgo"],
+      ["skinport", "lisskins"],
+    ]) {
       const names = genesisNames(config);
       const { snapshots } = await readVenues(
         names,
@@ -520,85 +548,60 @@ describe("published multi-venue feed", () => {
       "FROZEN",
     );
   });
-  it("keeps the preview as earlier history that meets the official base at 1,000", async () => {
-    const day = 86_400;
-    const started = INDEX_BASE_AT - 40 * day;
-    const run = (
-      previous: Awaited<ReturnType<typeof refreshComposite>> | undefined,
-      config: GenesisConfig,
-      at: number,
-      factor = 1,
-    ) =>
-      refreshComposite(
-        previous && JSON.parse(JSON.stringify(previous)),
-        config,
-        market({ factor, time: at }),
-        () => at * 1000,
-      );
-    const preview = await genesis({}, started);
-    let feed = await run(undefined, preview, started + 600);
-    feed = await run(feed, preview, started + 3 * day, 0.9);
-    feed = await run(feed, preview, INDEX_BASE_AT - 3600, 0.8);
-    for (const i of feed.indexes) {
-      expect(isPreview(i)).toBe(true);
-      expect(i.prior).toBeUndefined();
-      expect(i.value).toBeCloseTo(800, -1);
-    }
-    // Something reconstructed from before the floor must never be published.
-    feed.indexes[0].prior = [
-      {
-        provenance: "BACKFILLED",
-        points: [
-          { value: 700, observedAt: INDEX_HISTORY_FLOOR_AT - 1 },
-          { value: 720, observedAt: INDEX_HISTORY_FLOOR_AT },
-        ],
-      },
-    ];
-    const frozenAt = INDEX_BASE_AT + 420;
-    const official = await genesis({ factor: 0.8 }, frozenAt);
-    feed = await run(feed, official, frozenAt + 180, 0.8);
-    for (const [n, i] of feed.indexes.entries()) {
+  it("links baskets on one snapshot without changing earlier marks", async () => {
+    const at = INDEX_BASE_AT,
+      old = await genesis({}, at - 3600);
+    const before = await refreshComposite(
+      undefined,
+      old,
+      market({ factor: 1.05, time: at - 300 }),
+      () => (at - 300) * 1000,
+    );
+    const request = market({ factor: 1.05, time: at });
+    const { snapshots } = await readVenues(
+      null,
+      request,
+      undefined,
+      () => at * 1000,
+    );
+    const next = await genesis({ factor: 1.05 }, at);
+    linkBaskets(old, next, snapshots);
+    const after = await refreshComposite(
+      before,
+      next,
+      market({ factor: 1.05, time: at + 300 }),
+      () => (at + 300) * 1000,
+    );
+    after.indexes.forEach((i, j) => {
       expect(isPreview(i)).toBe(false);
-      expect(i.baseAt).toBe(frozenAt);
-      expect(i.history[0]).toEqual({ value: 1000, observedAt: frozenAt });
-      expect(i.value).toBeCloseTo(1000, 5);
-      const earlier = i.prior!.at(-1)!;
-      expect(earlier.provenance).toBe("PREVIEW");
-      // One close a day: the start, the fall three days in, and the eve of the base.
-      expect(earlier.points.map((p) => p.observedAt)).toEqual([
-        started + 600,
-        started + 3 * day,
-        INDEX_BASE_AT - 3600,
-      ]);
-      expect(earlier.points.at(-1)!.value).toBe(1000);
-      expect(earlier.points[0].value).toBeCloseTo(1250, -1);
-      expect(i.prior!.length).toBe(n === 0 ? 2 : 1);
-    }
-    // The point before the floor is gone; the rest is rescaled with the preview (800 → 1,000).
-    const backfilled = feed.indexes[0].prior![0];
-    expect(backfilled.provenance).toBe("BACKFILLED");
-    expect(backfilled.points.map((p) => p.observedAt)).toEqual([
-      INDEX_HISTORY_FLOOR_AT,
-    ]);
-    expect(backfilled.points[0].value).toBeCloseTo(900, 3);
-    // The official series then runs on its own; earlier history is left as it is.
-    const next = await run(feed, official, frozenAt + 2 * day, 0.88);
-    for (const [n, i] of next.indexes.entries()) {
-      expect(i.value).toBeCloseTo(1100, -1);
-      expect(i.prior).toEqual(feed.indexes[n].prior);
-    }
+      expect(i.history.slice(0, 2)).toEqual(before.indexes[j].history);
+      expect(i.value).toBeCloseTo(before.indexes[j].value!, 5);
+      expect(i.value).toBeGreaterThan(1040);
+      expect(i.rebalances).toHaveLength(2);
+      expect(basketRoot(next.baskets[j])).toBe(next.baskets[j].compositionRoot);
+    });
   });
-  it("keeps a long series whole: a week in full, one close a day before", () => {
-    const start = INDEX_BASE_AT;
-    const history = Array.from({ length: 30 * 144 + 1 }, (_, n) => ({
-      value: 1000 + n / 100,
-      observedAt: start + n * 600,
+  it("retains intraday data for 90 days, hourly closes and daily extremes indefinitely", () => {
+    const points = Array.from({ length: 91 * 288 + 1 }, (_, i) => ({
+      observedAt: i * 300,
+      value: i === 4 ? 99999 : i + 1,
     }));
-    const thinned = thin(history);
-    expect(thinned[0]).toEqual(history[0]);
-    expect(thinned.at(-1)).toEqual(history.at(-1));
-    // The base, 23 earlier days, then every ten-minute observation of the last seven.
-    expect(thinned.length).toBe(1 + 23 + 7 * 144);
-    expect(thin(thinned)).toEqual(thinned);
+    const series = thin(points);
+    expect(series).toHaveLength(1 + 24 + 90 * 288 + 1);
+    expect(thin(series)).toEqual(series);
+    expect(dailyBars(series, dailyBars(points))[0]).toEqual({
+      day: 0,
+      open: 1,
+      high: 99999,
+      low: 1,
+      close: 288,
+    });
+    expect(performanceWindow(series, "24H").change).toBeCloseTo(
+      100 * (points.length / (points.length - 288) - 1),
+    );
+    expect(performanceWindow(series, "1Y").change).toBeNull();
+    expect(
+      performanceWindow([points[1], points.at(-1)!], "7D").change,
+    ).toBeNull();
   });
 });

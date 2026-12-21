@@ -4,7 +4,7 @@ Five canonical CS2 economy indexes. Native, fully collateralized binary markets 
 
 **Current status: launch candidate, not yet deployed and not externally audited.** The indexes run on real prices from seven marketplaces read directly, plus seven more relayed when an aggregator key is configured. The contracts, deployment script, oracle daemon and settlement keeper are complete and pass a full lifecycle on a fork of HyperEVM with real USDC and HSX. Nothing has been deployed to mainnet. See the [launch runbook](docs/LAUNCH.md) for the exact remaining steps and [implementation status](docs/IMPLEMENTATION_STATUS.md) for what is and is not verified.
 
-**Indexes:** every constituent is priced from the lowest executable USD ask on Skinport, Market.CSGO, DMarket, Waxpeer, LIS-SKINS, CSFloat and White.Market, optionally joined by BUFF163, YouPin898, C5Game, EcoSteam, SkinBaron, ShadowPay and CS.MONEY through CSPriceAPI (liquidity-weighted median, at least three directly read venues, outliers rejected). On chain, each index value is the median of independent reporter hosts delivered by a Chainlink CRE workflow, and markets settle on the median of those observations around expiry. Baskets were selected by traded volume from items quoted on all five venues and start at 1,000. [Methodology and limits](docs/INDEX_METHODOLOGY.md).
+**Indexes:** every constituent is priced from the lowest executable USD ask on Skinport, Market.CSGO, DMarket, Waxpeer, LIS-SKINS, CSFloat and White.Market, optionally joined by BUFF163, YouPin898, C5Game, EcoSteam, SkinBaron, ShadowPay and CS.MONEY through CSPriceAPI (liquidity-weighted median, at least three directly read venues, outliers rejected). On chain, each index value is the median of independent reporter hosts delivered by a Chainlink CRE workflow, and markets settle on the median of those observations around expiry. Tickers show 24-hour returns. Monthly rotations preserve continuity by pricing both baskets together. [Methodology and limits](docs/INDEX_METHODOLOGY.md).
 
 **Static site:** the app reads published `/data/*.json` files with **no runtime backend**. A scheduled job recomputes the indexes with the same code the oracle uses and commits the result; your static host must deploy those updates. That feed is unsigned: markets settle only on the on-chain series the Chainlink DON signs. USDC is market collateral.
 
@@ -36,7 +36,7 @@ Publish **`apps/web/dist`**. Leave `VITE_DATA_MODE` unset (or set to `static`).
 Configure your host's SPA fallback for page routes, but serve `/data/*.json` as
 real files. No API process, database, signing keys or contract deployment is needed.
 
-`.github/workflows/publish-snapshots.yml` targets ten-minute updates and supports
+`.github/workflows/publish-snapshots.yml` targets five-minute updates and supports
 manual runs. Enable GitHub Actions with repository-content write permission and
 allow this workflow to push data commits to `main`. Each run extends the history in
 `apps/web/public/data/indicative-indexes.json`; baskets and base prices come from the

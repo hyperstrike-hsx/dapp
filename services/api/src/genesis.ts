@@ -41,6 +41,10 @@ export const RULES = {
  * and a base day that passed without a freeze needs a new date, not a late one.
  */
 export const BASE_DAY = new Date(INDEX_BASE_AT * 1000).toISOString().slice(0, 10);
+export function monthChanged(last:number, now:number) {
+  const d=new Date(last*1000);
+  return now>=Date.UTC(d.getUTCFullYear(), d.getUTCMonth()+1,1)/1000;
+}
 export function freezeStage(committedAt: number | null, now: number) {
   if (committedAt !== null && committedAt >= INDEX_BASE_AT) return "FROZEN";
   if (now < INDEX_BASE_AT) return "PREVIEW";

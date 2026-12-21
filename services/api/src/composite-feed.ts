@@ -1,10 +1,8 @@
 import {
-  isPreview,
   priorHistory,
   type IndexPoint,
   type IndicativeFeed,
   type IndicativeIndex,
-  type PriorSegment,
 } from "@hyperstrike/market-types";
 import type { ReferencePrice } from "@hyperstrike/index-core";
 import { replay } from "./pipeline";
@@ -12,50 +10,41 @@ import { METHODOLOGY, type GenesisConfig } from "./genesis";
 import { activeSources, readVenues } from "./venues";
 import { buildInput, genesisNames, observationsOf } from "./oracle-engine";
 
-export const HISTORY_LIMIT = 1008; // one week of ten-minute snapshots
-const DAY = 86_400;
-/** The last observation of each UTC day. */
-export function dailyCloses(points: readonly IndexPoint[]) {
-  const closes = new Map<number, IndexPoint>();
-  for (const p of points) closes.set(Math.floor(p.observedAt / DAY), p);
-  return [...closes.values()];
-}
-/**
- * Every observation of the latest week, and one close a day before that, so a
- * series keeps its whole length however often it is published. The base point
- * always stays.
- */
+const DAY = 86400;
+// Retain one observed close per hour beyond the full-resolution window.
 export function thin(history: readonly IndexPoint[]) {
-  const [base, ...rest] = history;
-  const recent = rest.findIndex(
-    (p) => p.observedAt >= history.at(-1)!.observedAt - 7 * DAY,
+  const cutoff = (history.at(-1)?.observedAt ?? 0) - 90 * DAY;
+  return history.filter(
+    (p, i) =>
+      !i ||
+      p.observedAt >= cutoff ||
+      Math.floor(p.observedAt / 3600) !==
+        Math.floor(history[i + 1].observedAt / 3600),
   );
-  return [
-    base,
-    ...dailyCloses(rest.slice(0, recent)),
-    ...rest.slice(recent).slice(-HISTORY_LIMIT),
-  ];
 }
-/**
- * What a preview series becomes once new baskets replace it: daily closes,
- * rescaled with whatever preceded them so the line meets the new base at 1,000.
- */
-export function supersede(index: IndicativeIndex): PriorSegment[] {
-  const scale = 1000 / index.history.at(-1)!.value;
-  const rescaled = (points: readonly IndexPoint[]) =>
-    points.map((p) => ({
-      value: Math.round(p.value * scale * 1e8) / 1e8,
-      observedAt: p.observedAt,
-    }));
-  const segments = (index.prior ?? []).map((segment) => ({
-    ...segment,
-    points: rescaled(segment.points),
-  }));
-  const closes = rescaled(dailyCloses(index.history));
-  if (segments.at(-1)?.provenance === "PREVIEW")
-    segments.at(-1)!.points.push(...closes);
-  else segments.push({ provenance: "PREVIEW", points: closes });
-  return segments;
+export function dailyBars(
+  history: readonly IndexPoint[],
+  previous: IndicativeIndex["daily"] = [],
+) {
+  const bars = new Map(previous.map((b) => [b.day, { ...b }]));
+  for (const { observedAt, value } of history) {
+    const day = Math.floor(observedAt / DAY) * DAY;
+    const bar = bars.get(day);
+    if (!bar)
+      bars.set(day, {
+        day,
+        open: value,
+        high: value,
+        low: value,
+        close: value,
+      });
+    else {
+      bar.high = Math.max(value, bar.high);
+      bar.low = Math.min(value, bar.low);
+      bar.close = value;
+    }
+  }
+  return [...bars.values()];
 }
 /**
  * Public display feed for methodology HS-MVA-2: the same baskets, venue
@@ -84,13 +73,8 @@ export async function refreshComposite(
   const observedAt = Math.ceil(
     Math.max(clock(), ...snapshots.map((s) => s.receivedAtMs)) / 1000,
   );
-  // A revision of the multi-venue methodology replaces the baskets, and the
-  // series it replaces stays on the chart as earlier history.
   const continued =
-    previous?.methodology === METHODOLOGY ||
-    previous?.methodology.startsWith("HS-MVA-")
-      ? previous
-      : undefined;
+    previous?.methodology === METHODOLOGY ? previous : undefined;
   const indexes = config.baskets.map((basket) => {
     const { constituents, index } = replay(
       buildInput(basket, observedAt, quotes),
@@ -98,23 +82,27 @@ export async function refreshComposite(
     const published = continued?.indexes.find(
       (i) => i.indexId === basket.indexId,
     );
-    const before =
-      published?.versionId === basket.versionId ? published : undefined;
-    // New baskets start a new series at 1,000. A preview they replace stays on
-    // the chart as earlier history; it is never spliced into the series.
-    const prior = priorHistory({
-      prior: before
-        ? before.prior
-        : published?.history.length && isPreview(published)
-          ? supersede(published)
-          : published?.prior,
-    });
-    // By construction the index is exactly 1,000 at the basket's approval snapshot.
-    const history = before?.history.length
-      ? [...before.history]
-      : [{ value: 1000, observedAt: config.generatedAt }];
+    const prior = priorHistory({ prior: published?.prior });
+    const history = [...(published?.history ?? [])];
+    const rebalances = [...(published?.rebalances ?? [])];
+    if (rebalances.at(-1)?.versionId !== basket.versionId) {
+      rebalances.push({
+        at: config.generatedAt,
+        versionId: basket.versionId,
+        divisorE8: basket.divisorE8,
+      });
+      // Every new basket is normalized at approval. Its linked divisor is the
+      // value of the outgoing basket at the very same snapshot.
+      if ((history.at(-1)?.observedAt ?? 0) < config.generatedAt)
+        history.push({
+          value: Number(basket.divisorE8) / 1e8,
+          observedAt: config.generatedAt,
+        });
+    }
     const fresh = index.valueE8 !== null && index.status !== "UNSAFE";
-    const value = fresh ? Number(index.valueE8) / 1e8 : (history.at(-1)?.value ?? null);
+    const value = fresh
+      ? Number(index.valueE8) / 1e8
+      : (history.at(-1)?.value ?? null);
     if (fresh && observedAt > history.at(-1)!.observedAt)
       history.push({ value: value!, observedAt });
     const available = (h: ReferencePrice) =>
@@ -126,8 +114,8 @@ export async function refreshComposite(
       settlementEligible: false,
       status: fresh ? "OK" : "STALE",
       value,
-      changeSinceBasePct:
-        value === null ? null : Math.round((value / 1000 - 1) * 1e6) / 1e4 || 0,
+      daily: dailyBars(history, published?.daily),
+      rebalances,
       baseAt: config.generatedAt,
       observedAt: fresh ? observedAt : (history.at(-1)?.observedAt ?? null),
       coverage: constituents.filter((c) => c.hrp.status === "AVAILABLE").length,
@@ -150,9 +138,13 @@ export async function refreshComposite(
     } satisfies IndicativeIndex;
   });
   if (!indexes.some((i) => i.status === "OK"))
-    throw Error("No fresh index observations; preserving the published snapshot");
+    throw Error(
+      "No fresh index observations; preserving the published snapshot",
+    );
   return {
-    source: activeSources().map((v) => v.label).join(" · "),
+    source: activeSources()
+      .map((v) => v.label)
+      .join(" · "),
     sourceUrl: "/#Indexes",
     venues: activeSources().map((v) => ({
       id: v.id,

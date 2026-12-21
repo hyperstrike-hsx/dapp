@@ -1354,14 +1354,17 @@ type TreeMaterialKind = "foliage" | "bark" | "pot";
 
 function patchTreeMaterial(material: THREE.MeshStandardMaterial, kind: TreeMaterialKind, wind: Wind, sun: { value: THREE.Vector3 }, depth: { value: number }) {
   material.customProgramCacheKey = () => `tree-${kind}`;
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = function (shader) {
+    // Detached leaves still need the packed surface maps, seasonal variation
+    // and transmission. Physics now supplies their position and rotation.
+    const detached = this.defines?.DETACHED_TREE !== undefined;
     shader.uniforms.treeSun = sun;
     shader.uniforms.treeDepth = depth;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\n${VERTEX_PARS}`)
-      .replace("#include <begin_vertex>", `#include <begin_vertex>\n${VERTEX_BEGIN}${kind === "foliage" ? VERTEX_HIDE : ""}`)
-      .replace("#include <project_vertex>", VERTEX_PROJECT);
-    applyWind(shader, wind);
+      .replace("#include <begin_vertex>", `#include <begin_vertex>\n${VERTEX_BEGIN}${!detached && kind === "foliage" ? VERTEX_HIDE : ""}`)
+      .replace("#include <project_vertex>", detached ? "#include <project_vertex>" : VERTEX_PROJECT);
+    if (!detached) applyWind(shader, wind);
     let fragment = shader.fragmentShader
       .replace("#include <common>", `#include <common>\n${FRAGMENT_PARS}`)
       .replace("#include <color_fragment>", "diffuseColor.rgb *= vColor.rgb;")
@@ -2621,6 +2624,7 @@ export function createTrees(kit: Kit, options: TreesOptions): Trees {
         geometry.setIndex(source.index);
         geometry.boundingBox = source.boundingBox; geometry.boundingSphere = source.boundingSphere;
         const vary = new Float32Array(group.items.length * 4);
+        geometry.userData.treePart = part;
         geometry.setAttribute("treeVary", new THREE.InstancedBufferAttribute(vary, 4));
         const stands = part === "pot" ? !spec.flat : part === "bark" ? spec.trunk || o.solid === true : o.solid === true;
         const mesh = kit.instances(geometry, material(part), group.items.map((item) => ({ position: item.at })), stands && part !== "foliage" && (o.hit ?? true), (o.shadow ?? !spec.flat) && !(kind === "leafLitter"));
