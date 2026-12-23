@@ -47,7 +47,7 @@
   ],
   "currency": "USD",
   "methodology": "HS-MVA-2",
-  "checkedAt": 1798038734,
+  "checkedAt": 1798058480,
   "indexes": [
     {
       "ticker": "HS-CS50",
@@ -55,7 +55,7 @@
       "provenance": "INDICATIVE",
       "settlementEligible": false,
       "status": "OK",
-      "value": 1130.3019353,
+      "value": 1128.59762773,
       "daily": [
         {
           "day": 1796947200,
@@ -97,7 +97,7 @@
           "open": 1119.09224468,
           "high": 1130.3019353,
           "low": 1119.09224468,
-          "close": 1130.3019353
+          "close": 1128.59762773
         }
       ],
       "rebalances": [
@@ -108,34 +108,34 @@
         }
       ],
       "baseAt": 1797029449,
-      "observedAt": 1798038735,
+      "observedAt": 1798058481,
       "coverage": 50,
       "count": 50,
-      "confidenceBps": 9572,
+      "confidenceBps": 9588,
       "versionId": "0xcd21f25565a8b10a2255268a7c3d4b6644c6ea140dce30f1e4aae8e4b54e078f",
       "constituents": [
         {
           "name": "AK-47 | Crane Flight (Minimal Wear)",
           "baseUsd": 20.5,
-          "priceUsd": 22.34,
+          "priceUsd": 22.23,
           "weight": 0.020833333333333332,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "AK-47 | Inheritance (Field-Tested)",
           "baseUsd": 28.58,
-          "priceUsd": 31.48014747,
+          "priceUsd": 30.10243973,
           "weight": 0.020833333333333332,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "AWP | Asiimov (Field-Tested)",
           "baseUsd": 87.58,
-          "priceUsd": 99.14,
+          "priceUsd": 98.47028078,
           "weight": 0.020833333333333332,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
@@ -143,31 +143,31 @@
           "baseUsd": 74.31,
           "priceUsd": 82.83556621,
           "weight": 0.02,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
           "name": "Chroma 2 Case",
           "baseUsd": 2.56,
-          "priceUsd": 2.66666666,
+          "priceUsd": 2.65216,
           "weight": 0.02,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
           "name": "Desert Eagle | Blaze (Factory New)",
           "baseUsd": 499.98,
-          "priceUsd": 547.85575629,
+          "priceUsd": 543.23565886,
           "weight": 0.02,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "Desert Eagle | Printstream (Field-Tested)",
           "baseUsd": 29.081,
-          "priceUsd": 30.978,
+          "priceUsd": 31.175,
           "weight": 0.020833333333333336,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
@@ -175,7 +175,7 @@
           "baseUsd": 2.11,
           "priceUsd": 2.2205238,
           "weight": 0.02,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
@@ -183,79 +183,79 @@
           "baseUsd": 2.18,
           "priceUsd": 2.30111111,
           "weight": 0.02,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
           "name": "Glock-18 | Shinobu (Minimal Wear)",
           "baseUsd": 6.45,
-          "priceUsd": 6.97,
+          "priceUsd": 7.18936651,
           "weight": 0.020833333333333332,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 6
         },
         {
           "name": "Glock-18 | Water Elemental (Minimal Wear)",
           "baseUsd": 17.6,
-          "priceUsd": 18.62724496,
+          "priceUsd": 18.9809851,
           "weight": 0.020833333333333332,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "Glove Case",
           "baseUsd": 8.209,
-          "priceUsd": 8.1675404,
+          "priceUsd": 8.56591304,
           "weight": 0.02,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
           "name": "M4A1-S | Blue Phosphor (Factory New)",
           "baseUsd": 445.46,
-          "priceUsd": 510.708062,
+          "priceUsd": 514.44761904,
           "weight": 0.02,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "M4A1-S | Fade (Factory New)",
           "baseUsd": 139.57,
-          "priceUsd": 155.77718459,
+          "priceUsd": 158.43307162,
           "weight": 0.02,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "M4A1-S | Nightmare (Minimal Wear)",
           "baseUsd": 17.674,
-          "priceUsd": 19.11960448,
+          "priceUsd": 19.28792829,
           "weight": 0.020833333333333332,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "M4A1-S | Printstream (Field-Tested)",
           "baseUsd": 137.814,
-          "priceUsd": 154.40448229,
+          "priceUsd": 155.5740974,
           "weight": 0.02,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "M4A1-S | Vaporwave (Field-Tested)",
           "baseUsd": 37.56,
-          "priceUsd": 42.57,
+          "priceUsd": 42.3,
           "weight": 0.020833333333333332,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "M4A4 | Falak (Minimal Wear)",
           "baseUsd": 62.21,
-          "priceUsd": 147.45236309,
+          "priceUsd": 137.78543743,
           "weight": 0.020833333333333332,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
@@ -263,23 +263,23 @@
           "baseUsd": 3845.04,
           "priceUsd": 4070.8,
           "weight": 0.02,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "M4A4 | Temukau (Field-Tested)",
           "baseUsd": 24.86,
-          "priceUsd": 29.9747933,
+          "priceUsd": 30.48617429,
           "weight": 0.020833333333333332,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "MP9 | Starlight Protector (Field-Tested)",
           "baseUsd": 47.935,
-          "priceUsd": 61.05650034,
+          "priceUsd": 60.42489283,
           "weight": 0.020833333333333332,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
@@ -287,143 +287,143 @@
           "baseUsd": 5.53,
           "priceUsd": 6.25,
           "weight": 0.02,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
           "name": "Operation Broken Fang Case",
           "baseUsd": 4.01,
-          "priceUsd": 4.26508905,
+          "priceUsd": 4.43,
           "weight": 0.02,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
           "name": "Operation Phoenix Weapon Case",
           "baseUsd": 2.55,
-          "priceUsd": 2.75816326,
+          "priceUsd": 2.76857142,
           "weight": 0.02,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
           "name": "Spectrum 2 Case",
           "baseUsd": 2.06,
-          "priceUsd": 2.18484848,
+          "priceUsd": 2.19,
           "weight": 0.02,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
           "name": "Spectrum Case",
           "baseUsd": 2.51,
-          "priceUsd": 2.64,
+          "priceUsd": 2.66007473,
           "weight": 0.02,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
           "name": "USP-S | Printstream (Field-Tested)",
           "baseUsd": 30.998,
-          "priceUsd": 33.0309793,
+          "priceUsd": 33.18063296,
           "weight": 0.020833333333333332,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Bayonet | Autotronic (Field-Tested)",
           "baseUsd": 201.7,
-          "priceUsd": 216.88741089,
+          "priceUsd": 218.46506435,
           "weight": 0.02,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Butterfly Knife | Marble Fade (Factory New)",
           "baseUsd": 1072.3,
-          "priceUsd": 1139.37084266,
+          "priceUsd": 1175.10273604,
           "weight": 0.02,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Butterfly Knife | Tiger Tooth (Factory New)",
           "baseUsd": 835.72,
-          "priceUsd": 929.52746595,
+          "priceUsd": 910.61881589,
           "weight": 0.02,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Driver Gloves | Imperial Plaid (Field-Tested)",
           "baseUsd": 117.58,
-          "priceUsd": 128.2690909,
+          "priceUsd": 128.31,
           "weight": 0.01875,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Driver Gloves | Snow Leopard (Field-Tested)",
           "baseUsd": 209.66,
-          "priceUsd": 236.50766131,
+          "priceUsd": 236.01904761,
           "weight": 0.01875,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Hand Wraps | Cobalt Skulls (Field-Tested)",
           "baseUsd": 156.36,
-          "priceUsd": 177.7045463,
+          "priceUsd": 174.10074122,
           "weight": 0.01875,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Karambit | Marble Fade (Factory New)",
           "baseUsd": 811.97,
-          "priceUsd": 886.40770326,
+          "priceUsd": 887.74312017,
           "weight": 0.02,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Karambit | Tiger Tooth (Factory New)",
           "baseUsd": 700.66,
-          "priceUsd": 777.35,
+          "priceUsd": 768.78,
           "weight": 0.02,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Kukri Knife | Fade (Factory New)",
           "baseUsd": 120.26,
-          "priceUsd": 131.04,
+          "priceUsd": 128.69047619,
           "weight": 0.02,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ M9 Bayonet",
           "baseUsd": 543.05,
-          "priceUsd": 615.23667661,
+          "priceUsd": 607.7387908,
           "weight": 0.02,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ M9 Bayonet | Fade (Factory New)",
           "baseUsd": 688.08,
-          "priceUsd": 800.83,
+          "priceUsd": 763.8724469,
           "weight": 0.02,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Moto Gloves | Polygon (Field-Tested)",
           "baseUsd": 77.77,
-          "priceUsd": 86.05836438,
+          "priceUsd": 87.00651917,
           "weight": 0.01875,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
@@ -431,87 +431,87 @@
           "baseUsd": 100.81,
           "priceUsd": 108.02931693,
           "weight": 0.02,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Nomad Knife | Fade (Factory New)",
           "baseUsd": 220.31,
-          "priceUsd": 247.55,
+          "priceUsd": 236.6430599,
           "weight": 0.02,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Skeleton Knife | Marble Fade (Factory New)",
           "baseUsd": 284.42,
-          "priceUsd": 325.82725886,
+          "priceUsd": 325.59995285,
           "weight": 0.02,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Skeleton Knife | Tiger Tooth (Factory New)",
           "baseUsd": 246.14,
-          "priceUsd": 264.77156881,
+          "priceUsd": 264.93923198,
           "weight": 0.02,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Specialist Gloves | Cloud Chaser (Field-Tested)",
           "baseUsd": 354.23,
-          "priceUsd": 419.18969712,
+          "priceUsd": 425.15890805,
           "weight": 0.01875,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Specialist Gloves | Fade (Field-Tested)",
           "baseUsd": 132.38,
-          "priceUsd": 147.40354604,
+          "priceUsd": 146.94275997,
           "weight": 0.01875,
-          "updatedAt": 1798038541,
-          "sources": 7
+          "updatedAt": 1798058162,
+          "sources": 6
         },
         {
           "name": "★ Sport Gloves | Nocts (Field-Tested)",
           "baseUsd": 463.27,
-          "priceUsd": 518.05579329,
+          "priceUsd": 518.27181587,
           "weight": 0.01875,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Sport Gloves | Vice (Field-Tested)",
           "baseUsd": 321.45,
-          "priceUsd": 364.32745114,
+          "priceUsd": 360.84927181,
           "weight": 0.01875,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Stiletto Knife",
           "baseUsd": 147.302,
-          "priceUsd": 170.97,
+          "priceUsd": 171.74586759,
           "weight": 0.02,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Talon Knife | Marble Fade (Factory New)",
           "baseUsd": 415.22,
-          "priceUsd": 460.06436315,
+          "priceUsd": 477.50295188,
           "weight": 0.02,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Talon Knife | Tiger Tooth (Factory New)",
           "baseUsd": 357.71,
-          "priceUsd": 390.47047265,
+          "priceUsd": 400.23223447,
           "weight": 0.02,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         }
       ],
@@ -603,6 +603,10 @@
         {
           "value": 1130.3019353,
           "observedAt": 1798038735
+        },
+        {
+          "value": 1128.59762773,
+          "observedAt": 1798058481
         }
       ],
       "prior": [
@@ -731,7 +735,7 @@
       "provenance": "INDICATIVE",
       "settlementEligible": false,
       "status": "OK",
-      "value": 1094.88104533,
+      "value": 1092.86494592,
       "daily": [
         {
           "day": 1796947200,
@@ -773,7 +777,7 @@
           "open": 1089.15220097,
           "high": 1101.04654421,
           "low": 1089.15220097,
-          "close": 1094.88104533
+          "close": 1092.86494592
         }
       ],
       "rebalances": [
@@ -784,42 +788,42 @@
         }
       ],
       "baseAt": 1797029449,
-      "observedAt": 1798038735,
+      "observedAt": 1798058481,
       "coverage": 20,
       "count": 20,
-      "confidenceBps": 9565,
+      "confidenceBps": 9574,
       "versionId": "0x08bc24e95bbcd160e131d105ce92ce02acfcb83e90e90e25e0a43f727dc70a18",
       "constituents": [
         {
           "name": "★ Bayonet | Autotronic (Field-Tested)",
           "baseUsd": 201.7,
-          "priceUsd": 216.88741089,
+          "priceUsd": 218.46506435,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Bayonet | Lore (Field-Tested)",
           "baseUsd": 186.66,
-          "priceUsd": 196.35984624,
+          "priceUsd": 197.82812896,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Butterfly Knife | Marble Fade (Factory New)",
           "baseUsd": 1072.3,
-          "priceUsd": 1139.37084266,
+          "priceUsd": 1175.10273604,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Butterfly Knife | Tiger Tooth (Factory New)",
           "baseUsd": 835.72,
-          "priceUsd": 929.52746595,
+          "priceUsd": 910.61881589,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
@@ -827,55 +831,55 @@
           "baseUsd": 205.437,
           "priceUsd": 223.39488304,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Karambit | Marble Fade (Factory New)",
           "baseUsd": 811.97,
-          "priceUsd": 886.40770326,
+          "priceUsd": 887.74312017,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Karambit | Tiger Tooth (Factory New)",
           "baseUsd": 700.66,
-          "priceUsd": 777.35,
+          "priceUsd": 768.78,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Kukri Knife | Fade (Factory New)",
           "baseUsd": 120.26,
-          "priceUsd": 131.04,
+          "priceUsd": 128.69047619,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Kukri Knife | Slaughter (Minimal Wear)",
           "baseUsd": 93.74,
-          "priceUsd": 95.21972403,
+          "priceUsd": 98.27003815,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ M9 Bayonet",
           "baseUsd": 543.05,
-          "priceUsd": 615.23667661,
+          "priceUsd": 607.7387908,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ M9 Bayonet | Fade (Factory New)",
           "baseUsd": 688.08,
-          "priceUsd": 800.83,
+          "priceUsd": 763.8724469,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
@@ -883,71 +887,71 @@
           "baseUsd": 100.81,
           "priceUsd": 108.02931693,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Nomad Knife | Fade (Factory New)",
           "baseUsd": 220.31,
-          "priceUsd": 247.55,
+          "priceUsd": 236.6430599,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Skeleton Knife | Marble Fade (Factory New)",
           "baseUsd": 284.42,
-          "priceUsd": 325.82725886,
+          "priceUsd": 325.59995285,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Skeleton Knife | Tiger Tooth (Factory New)",
           "baseUsd": 246.14,
-          "priceUsd": 264.77156881,
+          "priceUsd": 264.93923198,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Stiletto Knife",
           "baseUsd": 147.302,
-          "priceUsd": 170.97,
+          "priceUsd": 171.74586759,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Stiletto Knife | Rust Coat (Battle-Scarred)",
           "baseUsd": 103.5,
-          "priceUsd": 109.17550173,
+          "priceUsd": 108.81418092,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Survival Knife",
           "baseUsd": 41,
-          "priceUsd": 44,
+          "priceUsd": 43.05518737,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Talon Knife | Marble Fade (Factory New)",
           "baseUsd": 415.22,
-          "priceUsd": 460.06436315,
+          "priceUsd": 477.50295188,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Talon Knife | Tiger Tooth (Factory New)",
           "baseUsd": 357.71,
-          "priceUsd": 390.47047265,
+          "priceUsd": 400.23223447,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         }
       ],
@@ -1039,6 +1043,10 @@
         {
           "value": 1094.88104533,
           "observedAt": 1798038735
+        },
+        {
+          "value": 1092.86494592,
+          "observedAt": 1798058481
         }
       ],
       "prior": [
@@ -1167,7 +1175,7 @@
       "provenance": "INDICATIVE",
       "settlementEligible": false,
       "status": "OK",
-      "value": 1115.14359691,
+      "value": 1115.66111945,
       "daily": [
         {
           "day": 1796947200,
@@ -1207,9 +1215,9 @@
         {
           "day": 1797984000,
           "open": 1104.52758962,
-          "high": 1115.14359691,
+          "high": 1115.66111945,
           "low": 1104.52758962,
-          "close": 1115.14359691
+          "close": 1115.66111945
         }
       ],
       "rebalances": [
@@ -1220,90 +1228,90 @@
         }
       ],
       "baseAt": 1797029449,
-      "observedAt": 1798038735,
+      "observedAt": 1798058481,
       "coverage": 10,
       "count": 10,
-      "confidenceBps": 9579,
+      "confidenceBps": 9565,
       "versionId": "0x6a0c8459a68077366303f7f91dd8988c1476f36d487490adebfaf760c1e03bca",
       "constituents": [
         {
           "name": "★ Driver Gloves | Imperial Plaid (Field-Tested)",
           "baseUsd": 117.58,
-          "priceUsd": 128.2690909,
+          "priceUsd": 128.31,
           "weight": 0.1,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Driver Gloves | Snow Leopard (Field-Tested)",
           "baseUsd": 209.66,
-          "priceUsd": 236.50766131,
+          "priceUsd": 236.01904761,
           "weight": 0.1,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Hand Wraps | Cobalt Skulls (Field-Tested)",
           "baseUsd": 156.36,
-          "priceUsd": 177.7045463,
+          "priceUsd": 174.10074122,
           "weight": 0.1,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Hand Wraps | Duct Tape (Field-Tested)",
           "baseUsd": 35.013,
-          "priceUsd": 38.21039864,
+          "priceUsd": 38.39848091,
           "weight": 0.1,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Moto Gloves | Blood Pressure (Field-Tested)",
           "baseUsd": 93.361,
-          "priceUsd": 97.9871795,
+          "priceUsd": 98.88586337,
           "weight": 0.1,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Moto Gloves | Polygon (Field-Tested)",
           "baseUsd": 77.77,
-          "priceUsd": 86.05836438,
+          "priceUsd": 87.00651917,
           "weight": 0.1,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Specialist Gloves | Cloud Chaser (Field-Tested)",
           "baseUsd": 354.23,
-          "priceUsd": 419.18969712,
+          "priceUsd": 425.15890805,
           "weight": 0.1,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Specialist Gloves | Fade (Field-Tested)",
           "baseUsd": 132.38,
-          "priceUsd": 147.40354604,
+          "priceUsd": 146.94275997,
           "weight": 0.1,
-          "updatedAt": 1798038541,
-          "sources": 7
+          "updatedAt": 1798058162,
+          "sources": 6
         },
         {
           "name": "★ Sport Gloves | Nocts (Field-Tested)",
           "baseUsd": 463.27,
-          "priceUsd": 518.05579329,
+          "priceUsd": 518.27181587,
           "weight": 0.1,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "★ Sport Gloves | Vice (Field-Tested)",
           "baseUsd": 321.45,
-          "priceUsd": 364.32745114,
+          "priceUsd": 360.84927181,
           "weight": 0.1,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         }
       ],
@@ -1395,6 +1403,10 @@
         {
           "value": 1115.14359691,
           "observedAt": 1798038735
+        },
+        {
+          "value": 1115.66111945,
+          "observedAt": 1798058481
         }
       ],
       "prior": [
@@ -1523,7 +1535,7 @@
       "provenance": "INDICATIVE",
       "settlementEligible": false,
       "status": "OK",
-      "value": 1111.90857053,
+      "value": 1116.00214699,
       "daily": [
         {
           "day": 1796947200,
@@ -1563,9 +1575,9 @@
         {
           "day": 1797984000,
           "open": 1091.57602631,
-          "high": 1111.90857053,
+          "high": 1116.00214699,
           "low": 1091.57602631,
-          "close": 1111.90857053
+          "close": 1116.00214699
         }
       ],
       "rebalances": [
@@ -1576,130 +1588,130 @@
         }
       ],
       "baseAt": 1797029449,
-      "observedAt": 1798038735,
+      "observedAt": 1798058481,
       "coverage": 20,
       "count": 20,
-      "confidenceBps": 9306,
+      "confidenceBps": 9280,
       "versionId": "0x1665a09d029385f69fe6bdcac95f84adfd169c1be329f4711816f81c6a10b623",
       "constituents": [
         {
           "name": "AK-47 | Bloodsport (Minimal Wear)",
           "baseUsd": 104.17,
-          "priceUsd": 115.92881612,
+          "priceUsd": 115.41,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "AK-47 | Fire Serpent (Minimal Wear)",
           "baseUsd": 865.58,
-          "priceUsd": 984.72,
+          "priceUsd": 990,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "AK-47 | Gold Arabesque (Factory New)",
           "baseUsd": 1966.39,
-          "priceUsd": 1996.88,
+          "priceUsd": 2003.26507664,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "AK-47 | Vulcan (Minimal Wear)",
           "baseUsd": 275.37,
-          "priceUsd": 312.58,
+          "priceUsd": 307.55752331,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "AWP | Desert Hydra (Factory New)",
           "baseUsd": 1318.42,
-          "priceUsd": 1396.82644823,
+          "priceUsd": 1422.69,
           "weight": 0.05,
-          "updatedAt": 1798038541,
-          "sources": 6
+          "updatedAt": 1798058162,
+          "sources": 7
         },
         {
           "name": "AWP | Fade (Factory New)",
           "baseUsd": 570,
-          "priceUsd": 636.82438863,
+          "priceUsd": 654.76852252,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "AWP | Graphite (Factory New)",
           "baseUsd": 108.41,
-          "priceUsd": 127.26527256,
+          "priceUsd": 127.14,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 6
         },
         {
           "name": "AWP | Queen's Gambit (Factory New)",
           "baseUsd": 179.244,
-          "priceUsd": 233.5045209,
+          "priceUsd": 238.96906788,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 6
         },
         {
           "name": "Desert Eagle | Blaze (Factory New)",
           "baseUsd": 499.98,
-          "priceUsd": 547.85575629,
+          "priceUsd": 543.23565886,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "M4A1-S | Blue Phosphor (Factory New)",
           "baseUsd": 445.46,
-          "priceUsd": 510.708062,
+          "priceUsd": 514.44761904,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "M4A1-S | Fade (Factory New)",
           "baseUsd": 139.57,
-          "priceUsd": 155.77718459,
+          "priceUsd": 158.43307162,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "M4A1-S | Icarus Fell (Factory New)",
           "baseUsd": 408.81,
-          "priceUsd": 468.06,
+          "priceUsd": 465.38,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "M4A1-S | Printstream (Field-Tested)",
           "baseUsd": 137.814,
-          "priceUsd": 154.40448229,
+          "priceUsd": 155.5740974,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "M4A4 | Asiimov (Field-Tested)",
           "baseUsd": 235.97,
-          "priceUsd": 298.09486825,
+          "priceUsd": 309.16135025,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "M4A4 | Buzz Kill (Factory New)",
           "baseUsd": 491.83,
-          "priceUsd": 478.83136257,
+          "priceUsd": 479.61818806,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 6
         },
         {
@@ -1707,31 +1719,31 @@
           "baseUsd": 3845.04,
           "priceUsd": 4070.8,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "M4A4 | Poseidon (Factory New)",
           "baseUsd": 1594.98,
-          "priceUsd": 1705.5802651,
+          "priceUsd": 1602.14005153,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
           "name": "MP9 | Hot Rod (Factory New)",
           "baseUsd": 246.47,
-          "priceUsd": 281.43892734,
+          "priceUsd": 278.2618279,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 6
         },
         {
           "name": "P90 | Asiimov (Field-Tested)",
           "baseUsd": 148.14,
-          "priceUsd": 155.17847824,
+          "priceUsd": 158.8,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         },
         {
@@ -1739,7 +1751,7 @@
           "baseUsd": 240.16,
           "priceUsd": 241.53,
           "weight": 0.05,
-          "updatedAt": 1798038541,
+          "updatedAt": 1798058162,
           "sources": 7
         }
       ],
@@ -1831,6 +1843,10 @@
         {
           "value": 1111.90857053,
           "observedAt": 1798038735
+        },
+        {
+          "value": 1116.00214699,
+          "observedAt": 1798058481
         }
       ],
       "prior": [
@@ -1959,7 +1975,7 @@
       "provenance": "INDICATIVE",
       "settlementEligible": false,
       "status": "OK",
-      "value": 1069.08303587,
+      "value": 1075.33994386,
       "daily": [
         {
           "day": 1796947200,
@@ -1999,9 +2015,9 @@
         {
           "day": 1797984000,
           "open": 1063.30071117,
-          "high": 1069.08303587,
+          "high": 1075.33994386,
           "low": 1063.30071117,
-          "close": 1069.08303587
+          "close": 1075.33994386
         }
       ],
       "rebalances": [
@@ -2012,10 +2028,10 @@
         }
       ],
       "baseAt": 1797029449,
-      "observedAt": 1798038735,
+      "observedAt": 1798058481,
       "coverage": 20,
       "count": 20,
-      "confidenceBps": 9581,
+      "confidenceBps": 9517,
       "versionId": "0x55338c6c9342da2836cc6d7f186892b51705b3f75eef627014df9316e07ff558",
       "constituents": [
         {
@@ -2023,15 +2039,15 @@
           "baseUsd": 74.31,
           "priceUsd": 82.83556621,
           "weight": 0.05,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
           "name": "Chroma 2 Case",
           "baseUsd": 2.56,
-          "priceUsd": 2.66666666,
+          "priceUsd": 2.65216,
           "weight": 0.05,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
@@ -2039,7 +2055,7 @@
           "baseUsd": 2.28,
           "priceUsd": 2.38763948,
           "weight": 0.05,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
@@ -2047,7 +2063,7 @@
           "baseUsd": 3.28,
           "priceUsd": 3.4112,
           "weight": 0.05,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
@@ -2055,7 +2071,7 @@
           "baseUsd": 2.11,
           "priceUsd": 2.2205238,
           "weight": 0.05,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
@@ -2063,15 +2079,15 @@
           "baseUsd": 2.18,
           "priceUsd": 2.30111111,
           "weight": 0.05,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
           "name": "Glove Case",
           "baseUsd": 8.209,
-          "priceUsd": 8.1675404,
+          "priceUsd": 8.56591304,
           "weight": 0.05,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
@@ -2079,15 +2095,15 @@
           "baseUsd": 1.01,
           "priceUsd": 1.05080808,
           "weight": 0.05,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
           "name": "Operation Bravo Case",
           "baseUsd": 49.6,
-          "priceUsd": 49.19126493,
+          "priceUsd": 49.04820766,
           "weight": 0.05,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
@@ -2095,23 +2111,23 @@
           "baseUsd": 5.53,
           "priceUsd": 6.25,
           "weight": 0.05,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
           "name": "Operation Broken Fang Case",
           "baseUsd": 4.01,
-          "priceUsd": 4.26508905,
+          "priceUsd": 4.43,
           "weight": 0.05,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
           "name": "Operation Phoenix Weapon Case",
           "baseUsd": 2.55,
-          "priceUsd": 2.75816326,
+          "priceUsd": 2.76857142,
           "weight": 0.05,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
@@ -2119,7 +2135,7 @@
           "baseUsd": 5.38,
           "priceUsd": 7.05216216,
           "weight": 0.05,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
@@ -2127,31 +2143,31 @@
           "baseUsd": 1.86,
           "priceUsd": 2.263,
           "weight": 0.05,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
           "name": "Revolver Case",
           "baseUsd": 1.95,
-          "priceUsd": 1.91936671,
+          "priceUsd": 1.97680412,
           "weight": 0.05,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
           "name": "Spectrum 2 Case",
           "baseUsd": 2.06,
-          "priceUsd": 2.18484848,
+          "priceUsd": 2.19,
           "weight": 0.05,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
           "name": "Spectrum Case",
           "baseUsd": 2.51,
-          "priceUsd": 2.64,
+          "priceUsd": 2.66007473,
           "weight": 0.05,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
@@ -2159,7 +2175,7 @@
           "baseUsd": 8.22,
           "priceUsd": 8.23037878,
           "weight": 0.05,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
@@ -2167,7 +2183,7 @@
           "baseUsd": 8.71,
           "priceUsd": 8.79074159,
           "weight": 0.05,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         },
         {
@@ -2175,7 +2191,7 @@
           "baseUsd": 8.36,
           "priceUsd": 9.13631147,
           "weight": 0.05,
-          "updatedAt": 1798038613,
+          "updatedAt": 1798058205,
           "sources": 6
         }
       ],
@@ -2267,6 +2283,10 @@
         {
           "value": 1069.08303587,
           "observedAt": 1798038735
+        },
+        {
+          "value": 1075.33994386,
+          "observedAt": 1798058481
         }
       ],
       "prior": [
