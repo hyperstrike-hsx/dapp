@@ -100,7 +100,7 @@ export const RANGE_MAPS = [
     setting:"Outdoor · coral reef", light:"Tropical sun, refracted light",air:"Salt spray",sound:"Surf, wind, coastal birds",
   },
   {
-    id:"hospital",code:"20",name:"HOSPITAL",line:"Isolation ward · power failure",
+    id:"hospital",code:"20",name:"HOSPITAL",line:"Level 42 · isolation ward",
     brief:"The emergency circuit is failing. Watch the gurneys and the observation windows as screams carry down the ward.",
     setting:"Indoor · isolation unit", light:"Failing tubes, red beacons",air:"Cold haze",sound:"Failing relays, cries, ventilation",
   },
@@ -110,9 +110,9 @@ export const RANGE_MAPS = [
     setting:"Outdoor · jungle",light:"Sun through the canopy",air:"Humid mist",sound:"Tree frogs, insects and leaves",
   },
   {
-    id:"catacombs",code:"22",name:"CATACOMBS",line:"Paris · the ossuary",
-    brief:"Descend into the old quarries beneath Paris. Candlelight picks out rows of skulls and long bones under the limestone vaults.",
-    setting:"Underground · ossuary",light:"Flickering amber pools",air:"Cold limestone dust",sound:"Water drops, draughts and vaulted echoes",
+    id:"cathedral",code:"22",name:"CATHEDRAL",line:"Gothic nave · first light",
+    brief:"Walk the nave beneath soaring rib vaults. Light from the rose window spills over the aisles. Ring the bells from the west gallery.",
+    setting:"Indoor · cathedral",light:"Ruby and sapphire glass",air:"Incense and dust",sound:"Bells and vaulted echoes",
   },
 ] as const;
 
@@ -125,8 +125,10 @@ const known = (value: string | null): value is RangeMapId => RANGE_MAPS.some((ma
 export function storedRangeMap(): RangeMapId {
   try {
     const query = new URLSearchParams(window.location.search).get("map");
+    if (query === "catacombs") return "cathedral";
     if (known(query)) return query;
     const saved = window.localStorage.getItem(KEY);
+    if (saved === "catacombs") return "cathedral";
     if (known(saved)) return saved;
   } catch { /* storage can be blocked; fall through to the default */ }
   return "foundry";

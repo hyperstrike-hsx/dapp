@@ -11,11 +11,17 @@ import { createProps } from "../props";
 import { createWind } from "../wind";
 import { createTrees, type TreeItem } from "../trees";
 import { lagoon, reedBed } from "./shore";
-import { ward, ossuary } from "./underground";
+import { nightDistrict, nightLook } from "./city";
+import { ward } from "./underground";
+import { cathedral } from "./cathedral";
+import { createLife, type Life } from "../life";
+import { tideLife, jungleCamp } from "./fieldLife";
+import { actions } from "./switches";
+import type { Cue } from "../cues";
 
-type Site = "atoll" | "jungle" | "hospital" | "catacombs";
+type Site = "atoll" | "jungle" | "hospital" | "cathedral";
 type Vec = [number, number, number];
-export function scenery(kit: Kit, seed: number) {
+export function scenery(kit: Kit, seed: number, cue?: Cue) {
   function rand() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
@@ -107,7 +113,17 @@ export function scenery(kit: Kit, seed: number) {
     }
     shapes.clear();
   }
-  return { kit, mat, photo, box, put, label, flush, rand };
+  return {
+    kit,
+    mat,
+    photo,
+    box,
+    put,
+    label,
+    flush,
+    rand,
+    control: actions(kit, cue),
+  };
 }
 export type SetDress = ReturnType<typeof scenery>;
 
@@ -117,7 +133,11 @@ export function expedition(id: Site) {
       jungle = id === "jungle",
       wardRoom = id === "hospital",
       outside = beach || jungle;
-    const s = scenery(kit, beach ? 197 : jungle ? 429 : wardRoom ? 54 : 217);
+    const s = scenery(
+      kit,
+      beach ? 197 : jungle ? 429 : wardRoom ? 54 : 217,
+      options.cue,
+    );
     const { rand, box, photo, mat, put, label } = s;
     const sunward = new T.Vector3(-0.72, 1, 0.34).normalize();
     const sun = kit.sunLight({
@@ -127,7 +147,7 @@ export function expedition(id: Site) {
           ? 0xffe6a3
           : wardRoom
             ? 0xc0ebe8
-            : 0xffae77,
+            : 0xffde9b,
       intensity: beach ? 3.5 : jungle ? 2.7 : 0.38,
       toSun: sunward,
       extent: 25,
@@ -140,19 +160,33 @@ export function expedition(id: Site) {
           ? "grass_ground"
           : wardRoom
             ? "tiled_floor_001"
-            : "cobblestone_floor_04",
-      beach ? 0xffd998 : jungle ? 0x89724c : wardRoom ? 0xadbbb3 : 0x9e8771,
-      beach ? 17 : 24,
+            : "tiled_floor_001",
+      beach ? 0xffd998 : jungle ? 0x89724c : wardRoom ? 0xadbbb3 : 0x92878e,
+      beach ? 17 : wardRoom ? 8 : 24,
     );
     ground.normalScale.setScalar(beach ? 0.46 : 1);
     const reflection = kit.floor(
       ground,
-      { width: 80, depth: 80, z: -10 },
+      wardRoom
+        ? { width: 20.3, depth: 42, z: -10.3 }
+        : { width: 80, depth: 80, z: -10 },
       {
         lane: new T.Color(0xcfd4be),
         edge: new T.Color(0xda982c),
-        wet: beach ? -0.42 : jungle ? -0.21 : wardRoom ? 0.07 : 0.02,
-        markings: outside ? 0.04 : 0.28,
+        wet: beach ? -0.42 : jungle ? -0.21 : wardRoom ? 0.07 : -0.46,
+        markings: outside ? 0 : wardRoom ? 0.28 : 0,
+        surface: beach
+          ? `
+          float tide = slab.x - 1.18 - .58*sin(slab.y*.47) - .24*sin(slab.y*1.17);
+          float tidalWet = smoothstep(-1.16,.13,tide+.33*(chips-.5));
+          float shoal = smoothstep(.1,5.,tide);
+          float dune = sin(27.*tide + sin(5.*slab.y)+floorFbm(.84*slab)*11.);
+          diffuseColor.rgb *= mix(vec3(1.),vec3(.62,.54,.42),tidalWet);
+          diffuseColor.rgb *= mix(vec3(1.),vec3(.62,1.18,1.28),shoal);
+          diffuseColor.rgb *= .93+.12*chips+.055*dune*tidalWet;
+          roughnessFactor=mix(roughnessFactor,.41+.22*chips,tidalWet*(1.-shoal));
+        `
+          : undefined,
       },
       !outside && kit.high,
     );
@@ -173,13 +207,16 @@ export function expedition(id: Site) {
     };
     kit.scene.add(
       new T.HemisphereLight(
-        outside ? 0xcceaff : wardRoom ? 0xb5e0ee : 0xe9bf91,
+        outside ? 0xcceaff : wardRoom ? 0xb5e0ee : 0xc8cbff,
         outside ? 0xb59a67 : 0x413439,
         beach ? 1.15 : jungle ? 0.86 : wardRoom ? 0.64 : 0.42,
       ),
     );
     const props = createProps(kit, { seed: 64 });
+    let life: Life | undefined,
+      scare: ((p: T.Vector3, energy: number) => void) | undefined;
     let footfall: ((p: T.Vector3, energy: number) => void) | undefined;
+    const loader = new T.TextureLoader(options.loadingManager);
     if (outside) {
       const wind = createWind({
         heading: 1.75,
@@ -187,6 +224,7 @@ export function expedition(id: Site) {
         gustiness: 0.68,
       });
       kit.updates.push(wind.update);
+      life = createLife(kit, options, { wind, seed: beach ? 184 : 319 });
       const trees = createTrees(kit, { seed: 72, wind, sun: () => sun });
       const plants = (count: number, spread: number): TreeItem[] =>
         Array.from({ length: count }, (_, i) => ({
@@ -303,8 +341,53 @@ export function expedition(id: Site) {
           { detail: "mid", hit: false },
         );
         lagoon(s, sunward);
+        scare = tideLife(s, options.cue);
+        footfall = (p, e) => {
+          if (p.x > 0.05) scare?.(p, e * 0.65);
+        };
+        life.birds("gull", {
+          perches: Array.from(
+            { length: 8 },
+            (_, i): Vec => [12, 1.835, -26.8 + i * 3],
+          ),
+          count: 4,
+          roam: { x: [11, 29], y: [2.6, 9], z: [-27, 6] },
+        });
+        life.soaring("gull", {
+          centre: [17, 0, -8],
+          radius: 13,
+          height: 8,
+          count: 6,
+        });
+        life.soaring("swift", {
+          centre: [3, 0, -5],
+          radius: 9,
+          height: 6,
+          count: 4,
+        });
       } else {
         grove(s, trees);
+        life.soaring("swift", {
+          centre: [0, 0, -11],
+          radius: 13,
+          height: 13,
+          count: 8,
+        });
+        life.insects(
+          [
+            [-7, 1.42, 3],
+            [8, 1.38, 1],
+            [6, 1.72, -10],
+            [-5, 1.6, -17],
+          ],
+          { kind: "fireflies", count: 7, radius: 1.75, color: 0xdfef7e },
+        );
+        life.drift("leaves", {
+          volume: { x: [-9, 9], y: [0, 13], z: [-26, 9] },
+          falling: 0.72,
+          colors: [0x587831, 0xa88d26, 0x646722],
+          count: 47,
+        });
         trees.place("weeds", plants(125, 3), { hit: false });
         box(timber, 9.52, 2.7, 0.98, 0.18, 0.61, 3.23);
         for (const z of [-0.3, 2.26])
@@ -317,10 +400,13 @@ export function expedition(id: Site) {
           -Math.PI / 2,
           3,
         );
-        footfall = reedBed(s);
+        const camp = jungleCamp(s);
+        footfall = reedBed(s, camp);
       }
-    } else if (wardRoom) ward(s, light);
-    else ossuary(s, light);
+    } else if (wardRoom) {
+      nightDistrict(kit, options);
+      ward(s, light);
+    } else cathedral(s, light, loader);
     mounts(s, outside, beach);
     s.flush();
     props.place("crateSmall", [
@@ -352,7 +438,7 @@ export function expedition(id: Site) {
         ? 0x80977a
         : wardRoom
           ? 0x18272a
-          : 0x191311;
+          : 0x24203d;
     return {
       ...kit.finish({
         furnace,
@@ -368,16 +454,23 @@ export function expedition(id: Site) {
           skyClamp: 14,
           background: fog,
           fog,
-          fogDensity: beach ? 0.009 : jungle ? 0.038 : 0.031,
+          fogDensity: beach ? 0.005 : jungle ? 0.038 : wardRoom ? 0.024 : 0.018,
           haze: new T.Color(fog).multiplyScalar(0.25),
-          hazeDensity: outside ? 0.008 : 0.017,
+          hazeDensity: wardRoom ? 0.004 : outside ? 0.008 : 0.017,
           hazeCeiling: 13,
           hazeFade: 9,
           environmentIntensity: beach ? 0.95 : jungle ? 0.7 : 0.5,
           exposure: beach ? 0.96 : jungle ? 1.04 : 1.14,
-          far: 220,
+          far: wardRoom ? 700 : 220,
+          ...(wardRoom ? nightLook : {}),
         },
       }),
+      startle(at: T.Vector3, loudness: number) {
+        life?.startle(at, loudness);
+        scare?.(at, loudness);
+      },
+      struck: (obj: T.Object3D, at: T.Vector3) =>
+        life?.struck(obj, at) ?? false,
       footfall,
     };
   };

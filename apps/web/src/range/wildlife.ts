@@ -38,13 +38,31 @@ function forms() {
     m.userData.walkThrough = true;
     return m;
   }
-  return { oval, finish };
+  // Elliptical sections run along the animal's long axis. UVs follow
+  // the nap of the fur, with a warmer transition down the flanks.
+  function profile(rows:number[][],back:number,belly:number){
+    const g=new T.PlaneGeometry(1,1,24,rows.length-1);
+    const p=g.attributes.position,uv=g.attributes.uv;
+    const colour=new T.Float32BufferAttribute(new Float32Array(p.count*3),3);
+    const dark=new T.Color(back),pale=new T.Color(belly),c=new T.Color();
+    rows.forEach(([z,y,w,h],j)=>{
+      for(let k=0;k<=24;k++){
+        const a=-k*tau/24,i=j*25+k;
+        p.setXYZ(i,w*Math.cos(a),y+h*Math.sin(a),z);
+        uv.setXY(i,k/8,j/(rows.length-1)*1.6);
+        c.copy(dark).lerp(pale,T.MathUtils.smoothstep(-Math.sin(a),.21,.84));
+        colour.setXYZ(i,c.r,c.g,c.b);
+      }
+    });
+    g.setAttribute("color",colour);g.computeVertexNormals();parts.push(g);
+  }
+  return { oval, finish,profile };
 }
 
 function mallard(drake: boolean, map: T.Texture) {
   const plumage = new T.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.72 });
-  const { oval, finish } = forms();
-  oval(drake ? 0xb7b2a1 : 0x896146, [0, 0.047, -0.034], [0.139, 0.122, 0.291]);
+  const { oval, finish,profile } = forms();
+  profile([[-.32,.109,0,0],[-.26,.084,.085,.046],[-.19,.056,.117,.086],[-.025,.046,.138,.119],[.089,.053,.136,.128],[.179,.09,.11,.11],[.23,.09,.071,.081],[.258,.106,0,0]],drake?0x897d6d:0x684b32,drake?0xe1d7bc:0xc39163);
   oval(drake ? 0x643726 : 0xb38a5b, [0, 0.084, 0.128], [0.122, 0.13, 0.14]);
   const torso = finish(plumage);
   oval(0x282222, [0, 0.113, -0.256], [0.096, 0.037, 0.119], 0.23);
@@ -232,13 +250,21 @@ function butterflies(scene: T.Scene, count: number, tropical: boolean) {
     new T.MeshStandardMaterial({ map, side: T.DoubleSide, roughness: 0.56, vertexColors: true }),
     count * 2,
   );
+  wings.material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace("#include <color_fragment>",`
+      #include <color_fragment>
+      float rim=1.-abs(dot(normalize(vViewPosition),normalize(vNormal)));
+      diffuseColor.rgb*=1.+.42*rim;
+      diffuseColor.rgb+=.09*rim*rim*vec3(.18,.56,1.);
+    `);
+  };
   geo.addEventListener("dispose", () => wings.dispose());
   wings.userData.walkThrough = true;
   wings.frustumCulled = false;
   wings.name = "Garden butterflies";
   scene.add(wings);
   for (let i = 0; i < count * 2; i++)
-    wings.setColorAt(i, new T.Color((i >> 1) % 2 ? 0xffb337 : tropical ? 0x50caff : 0xfffaeb));
+    wings.setColorAt(i, new T.Color((tropical?[0x13cfff,0xff9836,0x47e9bc,0xffec6c,0x6763e4]:[0xffedb5,0xffb337,0xfffaeb,0xe27538,0xc0cdf4])[(i>>1)%5]));
   const joint = new T.Object3D();
   let flee = 0;
   return (dt: number, t: number, at: T.Vector3, alarm: boolean) => {
@@ -247,8 +273,9 @@ function butterflies(scene: T.Scene, count: number, tropical: boolean) {
     for (let i = 0; i < count; i++) {
       const phase = i * 2.39 + t * (0.57 + i * 0.026);
       const p = phase + 0.31 * Math.sin(3 * phase);
-      const x = 3.79 + Math.cos(p) * 1.13,
-        z = 2.52 + Math.sin(p) * 1.03;
+      const patch=i%3;
+      const x = [3.79,-4.76,6.12][patch] + Math.cos(p) * 1.13,
+        z = [2.52,-2.16,-12.84][patch] + Math.sin(p) * 1.03;
       const lift = Math.max(flee, 1 - T.MathUtils.smoothstep(Math.hypot(x - at.x, z - at.z), 0.65, 2.1));
       joint.position.set(
         x,
@@ -286,17 +313,14 @@ export function mouseRun(solids: Solids) {
 
 function fieldMouse(scene: T.Scene, path: NonNullable<ReturnType<typeof mouseRun>>, cue: Cue) {
   const map = coat("guard hairs");
-  const mat = new T.MeshStandardMaterial({ map, roughness: 0.84, vertexColors: true });
-  const { oval, finish } = forms();
-  oval(0x71523b, [0, 0.072, -0.021], [0.055, 0.061, 0.116]);
-  oval(0xcdb297, [0, 0.044, -0.008], [0.048, 0.036, 0.105]);
+  const mat = new T.MeshStandardMaterial({ map, bumpMap:map,bumpScale:.0013,roughness: 0.84, vertexColors: true });
+  const { oval, finish,profile } = forms();
+  profile([[-.137,.052,0,0],[-.123,.062,.032,.039],[-.095,.071,.048,.054],[-.058,.077,.055,.061],[-.012,.07,.052,.056],[.024,.065,.044,.049],[.049,.07,.04,.043],[.082,.071,.034,.033],[.094,.068,0,0]],0x684632,0xddc7a6);
   for (const s of [-1, 1]) oval(0x76513a, [s * 0.033, 0.057, -0.068], [0.028, 0.04, 0.055]);
   const body = finish(mat);
   body.name = "Field mouse";
   body.geometry.addEventListener("dispose", () => map.dispose());
-  oval(0x8e694a, [0, 0.008, 0.021], [0.043, 0.044, 0.051], 0.23);
-  oval(0x976e4d, [0, -0.005, 0.049], [0.032, 0.028, 0.043], 0.29);
-  oval(0xe4c6a9, [0, -0.019, 0.051], [0.03, 0.017, 0.036]);
+  profile([[-.027,.007,0,0],[-.011,.008,.035,.038],[.011,.012,.042,.044],[.033,.008,.041,.039],[.051,.002,.033,.031],[.068,-.007,.023,.023],[.081,-.012,.015,.013],[.09,-.014,.006,.005]],0x866044,0xe3c7a0);
   oval(0xd18875, [0, -0.014, 0.09], [0.009, 0.007, 0.006]);
   const whiskers: number[] = [];
   for (const s of [-1, 1]) {
@@ -398,6 +422,9 @@ function fieldMouse(scene: T.Scene, path: NonNullable<ReturnType<typeof mouseRun
       tail.rotation.y = 0.13 * Math.sin(t * 2);
     }
     const moving = progress > 0;
+    body.scale.z=moving?1+.046*Math.sin(t*54):1;
+    body.scale.x=moving?1-.035*Math.sin(t*54):1;
+    head.position.y=.065+.0025*Math.sin(t*(moving?54:15));
     for (let j = 0; j < 4; j++) {
       const gait = t * 54 + (j === 0 || j === 3 ? Math.PI : 0);
       paws[j].position.z = (j % 2 ? 0.056 : -0.08) + (moving ? 0.034 * Math.sin(gait) : 0);
@@ -425,9 +452,9 @@ function fieldMouse(scene: T.Scene, path: NonNullable<ReturnType<typeof mouseRun
 // become invisible obstacles, targets or baked silhouettes in the floor.
 export function localWildlife(scene: T.Scene, id: RangeMapId, solids: Solids | null, cue: Cue, high: boolean) {
   if (["glasshouse", "ruin", "jungle", "courtyard", "piazza", "bazaar"].includes(id)) {
-    return butterflies(scene, high ? 5 : 3, id === "glasshouse" || id === "ruin" || id === "jungle");
+    return butterflies(scene, high ? 10 : 6, id === "glasshouse" || id === "ruin" || id === "jungle");
   }
-  if (solids && ["foundry", "reactor", "metro", "hangar", "docks", "yard", "vault", "cinema", "office", "hospital", "catacombs"].includes(id)) {
+  if (solids && ["foundry", "reactor", "metro", "hangar", "docks", "yard", "vault", "cinema", "office", "hospital", "cathedral"].includes(id)) {
     const path = mouseRun(solids);
     if (path) return fieldMouse(scene, path, cue);
   }

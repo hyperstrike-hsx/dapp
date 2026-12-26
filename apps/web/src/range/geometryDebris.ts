@@ -1,5 +1,6 @@
 import * as T from "three";
-import { paneFracture } from "./paneFracture";
+import { glazeSurface } from "./glazing";
+import { paneFracture, glassDepth,paneFace,isSheet } from "./paneFracture";
 import { Body, Box, Plane, Vec3, World, SAPBroadphase } from "cannon-es";
 
 type Finish = "wood" | "glass" | "clay" | "solid";
@@ -190,7 +191,7 @@ export function geometryDebris(
     metalness: glass ? 0.08 : 0.05,
     envMapIntensity: glass ? 2.45 : 1,
     transparent: glass,
-    opacity: glass ? 0.46 : 1,
+    opacity: glass ? 0.69 : 1,
     depthWrite: !glass,
   });
   // Geometry groups share the moving vertex buffer. A palette entry owns
@@ -218,7 +219,7 @@ export function geometryDebris(
   function prepare(source: T.Mesh) {
     const cached = surfaces.get(source);
     if (cached) return cached;
-    const sourceGeo = source.geometry;
+    const sourceGeo = paneFace.get(source.geometry)??source.geometry;
     const materials = source.material;
     const groups = Array.isArray(materials) ? sourceGeo.groups : [null];
     const result = groups.flatMap((group) => {
@@ -248,6 +249,13 @@ export function geometryDebris(
       let index = variants.get(key);
       if (index === undefined) {
         const m = material.clone();
+        if(glass && source.userData.breakKind==="pane"){
+          m.side=T.FrontSide;
+          m.opacity=.56;
+          m.metalness=.24;
+          m.roughness=.064;
+          glazeSurface(m);
+        }
         if (mat instanceof T.MeshStandardMaterial) {
           m.map = mat.map;
           m.normalMap = mat.normalMap;
@@ -258,12 +266,12 @@ export function geometryDebris(
           m.aoMapIntensity = mat.aoMapIntensity;
           m.emissiveMap = mat.emissiveMap;
           m.emissive.copy(mat.emissive);
-          m.emissiveIntensity = mat.emissiveIntensity;
+          m.emissiveIntensity = glass && mat.emissiveMap ? .31 : mat.emissiveIntensity;
           m.envMap = mat.envMap;
-          m.envMapIntensity = mat.envMapIntensity;
+          m.envMapIntensity = glass ? Math.max(2.65, mat.envMapIntensity) : mat.envMapIntensity;
           m.bumpMap = mat.bumpMap;
           m.bumpScale = mat.bumpScale;
-          if (!glass || mat.map) {
+          if (!glass) {
             m.roughness = mat.roughness;
             m.metalness = mat.metalness;
           }
@@ -586,10 +594,11 @@ export function geometryDebris(
       }
       for (const part of prepare(source)) {
         let g = part.g;
-        if (glass && (g.index?.count ?? g.attributes.position.count) === 6) {
+        if (glass && (source.userData.breakKind==='pane'?isSheet(g):(g.index?.count??g.attributes.position.count)===6)) {
           const cut = paneFracture(
             g,
             impact.clone().applyMatrix4(frame.copy(world).invert()),
+            source.userData.breakKind === "pane" ? glassDepth : 0,
           );
           parts.push({
             ...part,

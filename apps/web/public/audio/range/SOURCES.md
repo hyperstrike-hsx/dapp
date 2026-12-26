@@ -56,4 +56,8 @@ These CC0 one-shots are cropped from HQ previews, high-pass filtered, equalized,
 
 ### Additional range mixes
 
-These loops use the CC0 takes credited above. [Atoll](atoll.mp3) blends Canal water and Quayside harbour. [Jungle](jungle.mp3) layers Canopy birds with Dust Court cicadas. [Catacombs](catacombs.mp3) combines filtered Matinée room tone and reverberant Canal water. [Hospital](hospital.mp3) uses After Hours ventilation with pitched, delayed vocal takes from horde/death-0, horde/death-3 and horde/snarl-2.
+These loops use the CC0 takes credited above. [Atoll](atoll.mp3) blends Canal water and Quayside harbour. [Jungle](jungle.mp3) layers Canopy birds with Dust Court cicadas. [Cathedral](cathedral.mp3) combines filtered Matinée room tone and reverberant Canal water. [Hospital](hospital.mp3) uses After Hours ventilation with pitched, delayed vocal takes from horde/death-0, horde/death-3 and horde/snarl-2.
+
+## Vehicle sound design
+
+The four original generated sound effects in `motors/` cover the floatplane, patrol boat, rigging and passing traffic. The runtime loops use a 250 ms crossfade, mono downmix and loudness normalization. The game positions each source relative to the listener.

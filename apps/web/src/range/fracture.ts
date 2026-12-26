@@ -1,3 +1,4 @@
+import {grains} from './grains';
 import { burnSurfaces } from "./burnSurface";
 import { fireScars } from "./fireScars";
 import { geometryDebris } from "./geometryDebris";
@@ -5,6 +6,7 @@ import { releaseFootprint } from "./solids";
 import { hazards, type Hazard } from "./hazards";
 import * as T from "three";
 import { propPhysics } from "./propPhysics";
+import { textile } from "./textile";
 import { beforeRemoval, removeInstance, timberParts } from "./breakables";
 import { impactSurface } from "./foundryFx";
 import type { Cue } from "./cues";
@@ -100,24 +102,30 @@ function looseDetail(mesh: T.Mesh) {
   if (mesh instanceof T.InstancedMesh) {
     if (!mesh.count || mesh.instanceMatrix.usage === T.DynamicDrawUsage)
       return false;
-    const matrix = new T.Matrix4();
+    const matrix = new T.Matrix4(),
+      world = new T.Vector3();
     for (let i = 0; i < mesh.count; i++) {
       mesh.getMatrixAt(i, matrix);
-      const world = size.clone().multiply(scale.setFromMatrixScale(matrix));
+      matrix.premultiply(mesh.matrixWorld);
       if (
-        Math.min(world.x, world.y, world.z) <= 0.008 ||
-        world.length() < 0.035 ||
-        world.length() > 1.12
+        smallSolid(
+          box.getSize(world).multiply(scale.setFromMatrixScale(matrix)),
+        )
       )
-        return false;
+        return true;
     }
-    return true;
+    return false;
   }
-  // Flat signs, decals, architectural spans and merged scenery stay intact.
+  return smallSolid(size);
+}
+
+// A draw call can include both an entire wall and its small fittings.
+// Test the actual pose again on impact since destruction swaps instance slots.
+function smallSolid(size: T.Vector3) {
   return (
-    Math.min(size.x, size.y, size.z) > 0.008 &&
-    size.length() >= 0.035 &&
-    size.length() <= 1.12
+    Math.min(size.x, size.y, size.z) > 0.006 &&
+    size.lengthSq() >= 0.035 ** 2 &&
+    size.lengthSq() <= 1.12 ** 2
   );
 }
 
@@ -132,6 +140,7 @@ export function destruction(
 ) {
   const eligible = new Set<T.Mesh>(),
     existing = new Set(range.shootable);
+  const looseBatches = new Set<T.Mesh>();
   const stacks = propPhysics(high);
   const tint = damageTint();
   scene.updateMatrixWorld(true);
@@ -172,6 +181,12 @@ export function destruction(
       }
     }
     const m = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+    if (m?.userData.cloth && mesh.geometry.attributes.position) {
+      mesh.userData.fabric = textile(m);
+      mesh.userData.penetrable = true;
+      if (!existing.has(mesh)) range.shootable.push(mesh);
+      return;
+    }
     if (
       mesh.userData.fragile ||
       !m ||
@@ -217,6 +232,14 @@ export function destruction(
       hazard !== "electric" &&
       hazard !== "pressure" &&
       !mesh.userData.disable;
+    if (
+      mesh instanceof T.InstancedMesh &&
+      mesh.userData.removable &&
+      !grouped &&
+      root === mesh &&
+      !hazard
+    )
+      looseBatches.add(mesh);
     eligible.add(mesh);
   });
   const combustible = new Set<T.Mesh>();
@@ -275,6 +298,7 @@ export function destruction(
   )
     ? fireScars(scene, eligible)
     : null;
+  const sand=Array.from(eligible).some(m=>m.userData.granular)?grains(scene,high):undefined;
   const fx = hazards(scene, cue, range.reflection, high);
   if (!high) range.mirrorHidden.push(fx.mesh);
   const matrix = new T.Matrix4(),
@@ -567,6 +591,15 @@ export function destruction(
           batch.getMatrixAt(slot, matrix);
           matrix.premultiply(batch.matrixWorld);
         } else matrix.copy(object.matrixWorld);
+        if (
+          looseBatches.has(object) &&
+          !smallSolid(
+            object.geometry
+              .boundingBox!.getSize(size)
+              .multiply(scale.setFromMatrixScale(matrix)),
+          )
+        )
+          continue;
         box.copy(object.geometry.boundingBox!).applyMatrix4(matrix);
         box.clampPoint(fire.point, nearest);
         const d = nearest.distanceTo(fire.point);
@@ -734,6 +767,7 @@ export function destruction(
       resolveBlasts(dt);
       const due =
         burning.size < 10 ? heat.findIndex((fire) => fire.delay <= 0) : -1;
+      sand?.update(dt);
       chips.update(dt);
       fx.update(dt, light);
       if (due >= 0) spread(heat.splice(due, 1)[0]);
@@ -746,6 +780,12 @@ export function destruction(
       depth = 0,
     ): boolean {
       const mesh = hit.object;
+      if (mesh.userData.fabric) {
+        mesh.userData.fabric.add(hit.point, damage);
+        range.struck?.(mesh, hit.point, hit);
+        cue?.("clothSnap", hit.point, { gain: 0.52 });
+        return true;
+      }
       if (mesh.userData.splitFragment) return mesh.userData.splitFragment(hit);
       // Resolve the normal before a shatter swaps the last instance into this slot.
       if (mesh.userData.hazard) {
@@ -827,6 +867,7 @@ export function destruction(
       } else matrix.copy(mesh.matrixWorld);
       scale.setFromMatrixScale(matrix);
       g.boundingBox!.getSize(size).multiply(scale);
+      if (looseBatches.has(mesh) && !smallSolid(size)) return false;
       const extent = Math.max(size.x, size.y, size.z);
       const hazard: Hazard | undefined =
         root.userData.hazard ?? key.userData.hazard;
@@ -848,6 +889,22 @@ export function destruction(
               ));
       const total =
         (hp.get(slot) ?? 0) + damage * (burningAt(key, slot) ? 3 : 1);
+      if(sand&&key.userData.granular&&key instanceof T.InstancedMesh){
+        const normal=hit.face?.normal.clone().transformDirection(matrix)??new T.Vector3(1,0,0);
+        below.ray.origin.copy(hit.point).addScaledVector(normal,.075);
+        below.far=Math.max(.5,hit.point.y+.5);
+        const support=trace?.(below,[]).find(h=>!part?.includes(h.object as T.InstancedMesh)&&h.point.y<hit.point.y-.015);
+        below.far=.5;
+        sand.puncture(key,slot,hit.point,normal,support?.point.y??0,total>=strength);
+        cue?.("clothSnap",hit.point,{gain:.52});
+        if(total>=strength){
+          if(burningAt(key,slot))stop(burningAt(key,slot)!);
+          retire(mesh,slot,erase,hit.point);
+          return true;
+        }
+        hp.set(slot,total);
+        return false;
+      }
       if (total < strength) {
         tint.darken(key, slot, Math.pow(0.58, damage / strength));
         hp.set(slot, total);
@@ -924,6 +981,7 @@ export function destruction(
       return true;
     },
     dispose() {
+      sand?.dispose();
       surfaces.dispose();
       burning.clear();
       shocks.clear();

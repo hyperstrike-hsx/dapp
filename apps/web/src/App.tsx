@@ -1,5 +1,7 @@
 import { MarketProgress } from "./MarketProgress";
 import { getCollection, subscribeFinishes } from "./range/families";
+import { DevicePanel } from "./DevicePanel";
+import type { Device } from "./range/instruments";
 import { FinishReveal, type FinishReward } from "./FinishReveal";
 import { useFinishWallet } from "./finishWallet";
 import { prepareModels } from "./range/prepare";
@@ -178,7 +180,7 @@ export default function App() {
   const [ticketSide, setTicketSide] = useState<VoteSide | undefined>();
   const [menuOpen, setMenuOpen] = useState(false);
   const [reward, setReward] = useState<FinishReward | null>(null);
-  const [rangePanel, setRangePanel] = useState<"foundry" | "chart" | null>(
+  const [rangePanel, setRangePanel] = useState<"foundry" | "chart" | Device | null>(
     null,
   );
   const [nearFurnace, setNearFurnace] = useState(false);
@@ -187,7 +189,16 @@ export default function App() {
   // A touch screen is a phone or a tablet: it plays with on-screen controls and starts on the lighter renderer.
   const [touch] = useState(touchControls);
   const worldControl = useRef<RangeControl | null>(null);
-  const [quality, setQuality] = useState<"HIGH" | "PERFORMANCE">(touch ? "PERFORMANCE" : "HIGH");
+  const [quality, setQuality] = useState<"HIGH" | "PERFORMANCE">(() => {
+    try {
+      const mode = localStorage.getItem("hyperstrike.range.quality");
+      if (mode === "HIGH" || mode === "PERFORMANCE") return mode;
+    } catch { /* Storage is optional in private windows. */ }
+    return touch ? "PERFORMANCE" : "HIGH";
+  });
+  useEffect(() => {
+    try { localStorage.setItem("hyperstrike.range.quality", quality); } catch { /* Session only */ }
+  }, [quality]);
   const [rangeMap, setRangeMap] = useState<RangeMapId>(storedRangeMap);
   const rangeMapInfo = RANGE_MAPS.find((entry) => entry.id === rangeMap) ?? RANGE_MAPS[0];
   const [view, setView] = useState<View>(routeView),
@@ -413,6 +424,10 @@ export default function App() {
   const openTokens = useCallback(() => {
     freePointer();
     setRangePanel("foundry");
+  }, [freePointer]);
+  const openDevice = useCallback((device:Device) => {
+    freePointer();
+    setRangePanel(device);
   }, [freePointer]);
   const openChart = useCallback(() => {
     freePointer();
@@ -690,6 +705,7 @@ export default function App() {
               onReward={setReward}
               onProximity={setNearby}
               onRoomAction={setRoomAction}
+              onDevice={openDevice}
               entered={entered}
               onEntered={onEntered}
               onLockChange={setLocked}
@@ -776,7 +792,7 @@ export default function App() {
           {rangePanel && (
             <RangeOverlay
               title={
-                rangePanel === "foundry" ? "STRIKE FOUNDRY" : "HSX MARKET TAPE"
+                rangePanel === "sound" ? "AUDIO MONITOR" : rangePanel === "optics" ? "SPOTTING SCOPE" : rangePanel === "finishes" ? "FINISH LAB" : rangePanel === "foundry" ? "STRIKE FOUNDRY" : "HSX MARKET TAPE"
               }
               onClose={() => {
                 setRangePanel(null);
@@ -791,7 +807,9 @@ export default function App() {
                 backToPlay();
               }}
             >
-              {rangePanel === "foundry" ? <StrikePanel /> : <HsxChartPanel />}
+              {rangePanel !== "foundry" && rangePanel !== "chart" ? <DevicePanel device={rangePanel} id={rangeMap} account={finishWallet}
+                connect={connect} ready={ready} quality={quality}
+                change={(mode) => { setReady(false); setQuality(mode); }} /> : rangePanel === "foundry" ? <StrikePanel /> : <HsxChartPanel />}
             </RangeOverlay>
           )}
           {ready && locked && !selected && (

@@ -25,8 +25,8 @@ export const families: Record<RangeMapId, Finish> = {
   office: ["Ticker tape", 0x0d292b, 0x39f38c, 0xff6863, 0.27],
   atoll:["Devil Ray",0x02384e,0x1ad9df,0xff6532,.22],
   hospital:["Flatline",0x012e2c,0xe72d38,0xc0f4db,.26],
-  jungle:["Bamboo Ghost",0x032b16,0xff8a15,0xffda73,.29],
-  catacombs:["Memento Mori",0x240618,0xf5dfb5,0xd1934c,.18],
+  jungle:["Thăng Long",0x032b16,0xff8a15,0xffda73,.29],
+  cathedral:["Seraphim",0x1c1552,0xf5dfb5,0xe29d35,.18],
 };
 type Collection = { owned: RangeMapId[]; equipped: RangeMapId | null };
 const key = "hyperstrike.range.finishes.v1";
@@ -34,6 +34,8 @@ function read(): Collection {
   try {
     const data = JSON.parse(localStorage.getItem(key) ?? "null");
     if (Array.isArray(data?.owned)) {
+      if (data.owned.includes("catacombs")) data.owned.push("cathedral");
+      if (data.equipped === "catacombs") data.equipped = "cathedral";
       const owned = Object.keys(families).filter((id) => data.owned.includes(id)) as RangeMapId[];
       return { owned, equipped: owned.includes(data.equipped) ? data.equipped : null };
     }

@@ -1,5 +1,6 @@
 import { hazardBody } from "../hazards";
 import * as THREE from "three";
+import { followSupports } from "../supportedDetails";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { paintedSteel, pbrMaterial, polymer } from "../pbr";
@@ -2855,10 +2856,23 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
   // weather reaches and fills the corners between one thing and the next. Nothing stands clean on the white.
   const CRATE = heightOf("crateLarge"), DRUM = heightOf("drum"), BOX = heightOf("crateAmmo"), BOTTLES = heightOf("cratePlastic"), sunk = -0.02;
   const DIESEL: Look = { tint: 0x8a2c1c, variant: 2 }, OIL: Look = { tint: 0xa9aba4, variant: 0 }, WASTE: Look = { tint: 0x22262a, variant: 3 }, SALT: Look = { variant: 3 };
+  const caps = new Map<PropItem, THREE.Mesh>();
+  function onLid(g:THREE.BufferGeometry,x:number,y:number,z:number,yaw=0,scaleY=1,owner?:PropItem){
+    const o=kit.place(new THREE.Mesh(track(g),snow),x,y,z,false);
+    o.rotation.y=yaw;o.scale.y=scaleY;o.userData.infrastructure=true;
+    if(owner){caps.set(owner,o);return;}
+    let best=.31, selected:PropItem|undefined;
+    for(const [kind,rows] of stock)for(const item of rows){
+      const [a,b,c]=item.position;
+      const d=Math.hypot(x-a,y-b-heightOf(kind),z-c);
+      if(d<best&&!caps.has(item)){selected=item;best=d;}
+    }
+    if(selected)caps.set(selected,o);
+  }
   /** Snow lying on a lid `w` by `d`. */
-  const lid = (x: number, top: number, z: number, yaw: number, w: number, d: number, deep = 0.1) => W(snow, pad(w, deep, d), x, top + deep / 2 - 0.02, z, [0, yaw, 0]);
+  const lid = (x: number, top: number, z: number, yaw: number, w: number, d: number, deep = 0.1) => onLid(pad(w, deep, d), x, top + deep / 2 - 0.02, z,yaw);
   /** Snow heaped inside the rim of a standing drum. */
-  const crown = (x: number, top: number, z: number, deep = 0.1, radius = 0.258) => W(snow, cap(radius, 14, 4), x, top - 0.027, z, null, [1, deep * 0.65 / radius, 1]);
+  const crown = (x: number, top: number, z: number, deep = 0.1, radius = 0.258) => onLid(cap(radius, 14, 4), x, top - 0.027, z,0,deep * 0.65 / radius);
   /** Snow banked against a face: a point at the foot of the face, the way the face looks, then the size of the bank. */
   const bank = (x: number, z: number, facing: number, length: number, width: number, height: number, crest = 0.88) => {
     const out = (crest - 0.5) * width - 0.04;
@@ -2873,7 +2887,7 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
   const felled = (x: number, z: number, yaw: number, spin: number, look: Look, flank: 1 | -1) => {
     const y = groundAt(x, z) + 0.24, side = yaw + flank * PI / 2;
     put("drum", x - Math.sin(yaw) * DRUM / 2, y, z - Math.cos(yaw) * DRUM / 2, tipped(yaw, PI / 2, 0, spin), look);
-    W(snow, snowSaddle(0.3, 0.84, 0.85, 0.07, Math.round(Math.abs(x * 7 + z * 3))), x, y, z, [0, yaw, 0]);
+    onLid(snowSaddle(0.3, 0.84, 0.85, 0.07, Math.round(Math.abs(x * 7 + z * 3))), x, y, z, yaw, 1, stock.get("drum")!.at(-1));
     bank(x + Math.sin(side) * 0.24, z + Math.cos(side) * 0.24, side, 1.3, 0.7, 0.24);
   };
   /** Four drums on two pallets, a tarpaulin roped down over three of them: the sheet takes the shape of what is under it. */
@@ -2958,7 +2972,7 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
   put("sack", 9.12, sunk / 2, -1.72, -PI / 2 + 0.12, SALT);
   put("sack", 9.1, sunk / 2, -1.14, -PI / 2 - 0.2, SALT);
   put("sackLying", 8.5, sunk / 2, -1.5, PI / 2 + 0.2, SALT);
-  for (const z of [-1.72, -1.14]) W(snow, cap(0.2, 10, 3), 9.13, 0.57, z, null, [0.8, 0.4, 1]);
+  for (const z of [-1.72, -1.14]) onLid(cap(0.2, 10, 3).scale(0.8, 0.4, 1), 9.13, 0.57, z);
   lid(8.5, heightOf("sackLying") - 0.03, -1.5, PI / 2 + 0.2, 0.56, 0.3, 0.06);
   drum(9.03, -0.42, -PI / 2 + 0.3, DIESEL);
   drum(9.05, 0.24, -PI / 2 - 0.5, OIL, 0.13);
@@ -2966,7 +2980,7 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
 
   // By the main door: salt under the notice board, empties and fuel cans in the corner by the fence.
   put("sack", 6.8, sunk / 2, 9.3, PI + 0.14, SALT);
-  W(snow, cap(0.2, 10, 3), 6.8, 0.57, 9.31, null, [1, 0.4, 0.8]);
+  onLid(cap(0.2, 10, 3).scale(1, 0.4, 0.8), 6.8, 0.57, 9.31, 0, 1, stock.get("sack")!.at(-1));
   put("sackOpen", 7.42, sunk / 2, 9.2, PI - 0.3, { variant: 3, tint2: 0xdfe4e6 });
   put("cratePlastic", 9.32, sunk / 2, 9.28, 0.1, { tint: 0x9c2a1e, variant: 0 });
   put("cratePlastic", 9.3, sunk / 2 + BOTTLES, 9.27, -0.2, { tint: 0x9c2a1e, variant: 0 });
@@ -3261,6 +3275,7 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
   const indoors: PropKind[] = ["tin", "jar", "carton", "cartonSmall", "cartonLarge", "cartonFlat", "cartonTall"];
   for (const [kind, items] of stock) {
     const inside = indoors.includes(kind), meshes = props.place(kind, items, inside ? { shadow: false, hit: false } : {});
+    if(items.some(i=>caps.has(i)) && meshes.length)followSupports(kit,meshes[0],items.map(i=>caps.get(i)),true);
     if (inside) kit.mirrorHidden.push(...meshes);
   }
   flush();

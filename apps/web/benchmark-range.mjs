@@ -14,6 +14,8 @@ if (ids.some((id) => !all.includes(id))) throw new Error("Unknown range ID");
 // FIRE_STRESS=1 adds a controlled chain reaction to each map and holds
 // the trigger through a reload. The fixture exists only in dev builds.
 const stress = process.env.FIRE_STRESS === "1";
+// Fast offline smoke test for scene edits, independent of GPU timing.
+const sightlines = process.env.SIGHTLINES === "1";
 // A visual or physics regression should always fail the run. Make timing
 // failures opt-in because shared CI machines vary in available GPU capacity.
 const checkBudget = process.env.FRAME_BUDGET === "1";
@@ -35,10 +37,12 @@ for (const preset of presets) {
   try {
     for (const map of ids) {
       const page = await browser.newPage({
-        viewport: stress
-          ? { width: 1440, height: 880 }
-          : { width: 1512, height: 982 },
-        deviceScaleFactor: stress ? 1 : 2,
+        viewport: sightlines
+          ? { width: 1024, height: 690 }
+          : stress
+            ? { width: 1440, height: 880 }
+            : { width: 1512, height: 982 },
+        deviceScaleFactor: stress || sightlines ? 1 : 2,
       });
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
@@ -77,6 +81,62 @@ for (const preset of presets) {
         const entryMs = Math.round(performance.now() - start);
         await deploy.click();
         await page.waitForTimeout(80);
+        if (sightlines) {
+          const result = await page.evaluate((preset) => {
+            const r = window.__hsRange;
+            if (!r || r.composer.passes[1].enabled !== (preset === "HIGH"))
+              throw Error("Missing range or wrong preset");
+            const blocked = r.blockedLanes(),
+              stations = r.stationSightlines();
+            const devices = [
+              "Spotting scope",
+              "Audio monitor",
+              "Finish bench",
+            ].filter((name) =>
+              r.scene
+                .getObjectByName(name)
+                ?.children.some((m) => m.userData.rangeAction),
+            );
+            const switches = new Set();
+            r.scene.traverse((o) => {
+              if (!o.parent?.userData.instrument && o.userData.rangeAction)
+                switches.add(o.userData.rangeAction);
+            });
+            for (const action of switches) {
+              action.use();
+              action.use();
+            }
+            const d = r.drill;
+            d.use();
+            let hits = 0;
+            for (let i = 0; i < 1400 && d.active(); i++) {
+              d.update(0.016);
+              if (d.target() && d.hit()) hits++;
+            }
+            return {
+              blocked,
+              stations,
+              devices,
+              switches: switches.size,
+              hits,
+              solid: r.hasSolids(),
+            };
+          }, preset);
+          await page.waitForTimeout(150);
+          console.log(JSON.stringify({ preset, map, ...result, errors }));
+          if (
+            errors.length ||
+            result.blocked.length ||
+            result.stations.length ||
+            result.devices.length !== 3 ||
+            !result.solid ||
+            result.hits !== 8 ||
+            (["atoll", "jungle", "cathedral", "hospital"].includes(map) &&
+              result.switches < 3)
+          )
+            process.exitCode = 1;
+          continue;
+        }
         if (stress) {
           const result = await page.evaluate(
             async ([preset, profile]) => {

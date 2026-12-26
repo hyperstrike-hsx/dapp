@@ -1,3 +1,5 @@
+import {vehicleSound} from './range/vehicleSound';
+import {instruments, type Device} from "./range/instruments";
 import { performanceWindow, type IndicativeIndex } from "@hyperstrike/market-types";
 import { lanes } from "../../../packages/range-drill/index";
 import { shotQuery, throughGlass } from "./range/shotQuery";
@@ -66,6 +68,7 @@ type Props = {
   quotes?: IndicativeIndex[];
   onSelect: (market: IndexMarket) => void;
   onReward: (event: FinishReward) => void;
+  onDevice?: (id:Device) => void;
   onRoomAction?: (label: string | null) => void;
   onProximity: (market: IndexMarket | null) => void;
   entered: boolean;
@@ -402,13 +405,14 @@ function smooth01(value: number) {
   return clamped * clamped * (3 - 2 * clamped);
 }
 
-export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect, onProximity, onRoomAction, onReward, entered, onEntered, onLockChange, onAmmoChange, onVote, votes, portfolio, onFurnace, onFurnaceProximity, onChart, onChartProximity, onReady, onProgress, control, onContextLost, onStartError }: Props) {
+export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect, onProximity, onDevice, onRoomAction, onReward, entered, onEntered, onLockChange, onAmmoChange, onVote, votes, portfolio, onFurnace, onFurnaceProximity, onChart, onChartProximity, onReady, onProgress, control, onContextLost, onStartError }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const scopeRef = useRef<HTMLDivElement>(null);
   const enteredRef = useRef(entered);
   const selectRef = useRef(onSelect);
   const proximityRef = useRef(onProximity);
   // A range can outlive its HUD during a hot reload or a map change.
+  const checkpoint = useRef<{map: RangeMapId; x:number; z:number; yaw:number; pitch:number} | null>(null);
   const roomPrompt = useRef<string | null>(null);
   const roomSink = useRef<Props["onRoomAction"]>(undefined);
   useEffect(() => {
@@ -636,6 +640,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     };
     const stress = import.meta.env.DEV && new URLSearchParams(location.search).has("fireStress")
       ? fireStress(scene, range) : undefined;
+    const motors=vehicleSound(scene,sound);
     const damage = destruction(scene,range,quality === "HIGH",ambience.cue,stress?.roll);
     const look = range.look;
     if (quality === "HIGH") localReflections(scene, range.probeAt, Math.max(6, Math.min(16, look.hazeCeiling)));
@@ -915,6 +920,19 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       parent.add(mesh);
       return mesh;
     };
+    const gear=instruments(scene,map,(id)=>{onDevice?.(id);release();});
+    const terminals: THREE.Mesh[] = [];
+    scene.traverse(o=>{
+      if(!(o instanceof THREE.Mesh) || !o.userData.rangeAction)return;
+      terminals.push(o);
+      if(!shootableObjects.includes(o))shootableObjects.push(o);
+    });
+    const controlHits: THREE.Intersection[]=[];
+    const terminalAction=():RoomAction|null=>{
+      controlHits.length=0;
+      const hit=raycaster.intersectObjects(terminals,false,controlHits).find(h=>!h.object.userData.broken && h.distance<4.4);
+      return hit?.object.userData.rangeAction ?? null;
+    };
     // Turned-steel plinth: stepped foot, waist and a chamfered deck.
     const plinthGeometry = new THREE.LatheGeometry([
       [0, 0], [1.96, 0], [1.98, 0.03], [1.98, 0.1], [1.9, 0.13], [1.72, 0.17], [1.66, 0.3],
@@ -1031,6 +1049,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       const dial = new THREE.Mesh(new THREE.CircleGeometry(0.29, 48), displayMaterial(dialTexture));
       dial.position.set(1.93, 1.3, 0.2);
       dial.userData.marketIndex = index;
+      dial.userData.marketDial = true;
       dial.userData.accent = accentCss;
       dial.userData.hitAt = -1000;
       dial.visible = list.length > 1;
@@ -1087,6 +1106,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     // the station displays and the furnace, and the near plane slices them open.
     const BODY = 0.4;
     const keepOut = (position: THREE.Vector3) => {
+      gear.collide(position);
       // The display and its stays reach 1.85 m from a station's centre.
       for (const station of marketPositions) {
         const dx = position.x - station.x, dz = position.z - station.z, reach = 1.85 + BODY, distance = Math.hypot(dx, dz);
@@ -1281,6 +1301,12 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     raycaster.far = 60;
     let yaw = 0;
     let pitch = 0.06;
+    if(checkpoint.current?.map === map) {
+      const pose=checkpoint.current;
+      camera.position.set(pose.x,1.62,pose.z);
+      yaw=pose.yaw;
+      pitch=pose.pitch;
+    }
     let lookKickX = 0;
     let lookKickY = 0;
     let muzzleEnergy = 0;
@@ -1612,6 +1638,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       // Taking the pointer follows a click or a tap, which is what lets a browser start audio.
       if (on && live) ambience.start();
       ambience.setActive(on && live);
+      motors.setActive(on && live);
       lockRef.current(on);
       if (!disposed) setPlaying(on && live);
     };
@@ -1754,7 +1781,8 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       wheelRun += event.deltaY * (event.deltaMode === 1 ? 33 : event.deltaMode === 2 ? 100 : 1);
       if (wheelSpent || Math.abs(wheelRun) < WHEEL_NOTCH || switchingTo >= 0) return;
       wheelSpent = true;
-      cycleWeapon(wheelRun > 0 ? 1 : -1);
+      if (roomAction?.adjust) roomAction.adjust(wheelRun > 0 ? -1 : 1);
+      else cycleWeapon(wheelRun > 0 ? 1 : -1);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       // Letters are matched by what the key prints, so B and A work on AZERTY and other layouts.
@@ -1930,6 +1958,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       // Wave mode restages the room: lamps fail, the sun turns blood red, alarms sweep.
       horde.update(now, dt, camera.position, yaw);
       ambience.update(now, camera.position, yaw);
+      motors.update(camera,dt);
       const dreadful = horde.mood();
       const dim = props.lowLight() && !horde.active;
       if (dreadful > 0.002 || moodApplied > 0 || dim || darkness > 0) {
@@ -2202,7 +2231,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
         range.reflection.bake(scene, quality === "HIGH");
         refreshShadows = true;
       }
-      torch.update(dt, renderer.shadowMap.needsUpdate || horde.active);
+      torch.update(dt, renderer.shadowMap.needsUpdate || horde.active, traceRoom);
       animals?.(dt, now * .001, camera.position, alarm);
       alarm = false;
       ballistics.update(now, dt);
@@ -2222,7 +2251,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       bounce?.(camera.position, inverseView, dreadful);
       raycaster.setFromCamera(reticle, camera);
       props.listen(camera, playing() && !horde.active);
-      roomAction = acting() && !horde.active ? (drill.active() ? drill : props.focus(raycaster)) : null;
+      roomAction = acting() && !horde.active ? (drill.active() ? drill : terminalAction() ?? props.focus(raycaster)) : null;
       setRoomPrompt(roomAction?.label() ?? null);
       raycaster.far = 22;
       focusHits.length = 0;
@@ -2306,6 +2335,22 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
         horde, toggleHorde,
         reload: () => startReload(),
         scene, viewModelScene, camera, renderer, range, composer,
+        // Isolate aiming from market settlement. The same room query as a
+        // live round must reach each control at standing and crouch height.
+        stationSightlines: () => {
+          scene.updateMatrixWorld(true);
+          const blocked:string[]=[];
+          for (const mesh of [...voteMeshes,...dialMeshes.filter(d=>d.visible)]) {
+            const point=mesh.getWorldPosition(new THREE.Vector3());
+            for(const h of [.72,1.62]){
+              const origin=new THREE.Vector3(point.x,h,point.z+2.85);
+              const ray=new THREE.Raycaster(origin,point.clone().sub(origin).normalize(),0,5);
+              const first=traceRoom(ray,ray.intersectObjects([...interactiveMeshes,...voteMeshes,...dialMeshes.filter(d=>d.visible)],false))[0];
+              if(first?.object!==mesh)blocked.push([mesh.userData.marketIndex,mesh.userData.voteSide??"dial",h,first?.object.name || first?.object.type].join("/"));
+            }
+          }
+          return blocked;
+        },
         blockedLanes: () => {
           const test = new THREE.Raycaster(), blocked: string[] = [];
           for (let lane = 1; lane <= 8; lane++) {
@@ -2559,6 +2604,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     window.addEventListener("resize", onResize);
 
     return () => {
+      checkpoint.current = {map,x:camera.position.x,z:camera.position.z,yaw,pitch};
       disposed = true;
       surfaces.dispose();
       restoreLights();
@@ -2591,6 +2637,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       furnaceProximityRef.current(false);
       setRoomPrompt(null);
       offVolume();
+      motors.dispose();
       ambience.dispose();
       sound.dispose();
       releaseHardware();
@@ -2617,6 +2664,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       backdrop?.dispose();
       drill.dispose();
       damage.dispose();
+      gear.dispose();
       torch.dispose();
       range.dispose();
       muzzleBurst.material.dispose();

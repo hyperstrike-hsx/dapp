@@ -21,7 +21,7 @@ export const finishIds = [
   "atoll",
   "hospital",
   "jungle",
-  "catacombs",
+  "cathedral",
 ] as const;
 export type FinishId = (typeof finishIds)[number];
 export const tokenId = (id: FinishId) => finishIds.indexOf(id) + 1;

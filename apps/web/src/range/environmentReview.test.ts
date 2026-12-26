@@ -25,7 +25,16 @@ it("keeps all three Nightline bodies grounded with glass, tyres and separate lam
     geo.computeBoundingBox();
     expect(geo.boundingBox!.min.y).toBeCloseTo(0);
     sizes.add(geo.boundingBox!.max.y);
-    expect(new Set(geo.attributes.finish.array)).toEqual(new Set([0, 1, 2, 3, 4, 5]));
+    expect(new Set(geo.attributes.finish.array)).toEqual(new Set([0, 1, 2, 3, 4, 5, 6]));
+    const {radial,finish}=geo.attributes;
+    expect(radial.count).toBe(finish.count);
+    let rim=0;
+    for(let i=0;i<radial.count;i++){
+      const radius=Math.hypot(radial.getX(i),radial.getY(i));
+      if(finish.getX(i)===6)rim=Math.max(radius,rim);
+      else if(radius!==0)throw Error("Non-wheel geometry rotates");
+    }
+    expect(rim).toBeCloseTo(.202,4);
     expect(geo.attributes.position.array.every(Number.isFinite)).toBe(true);
     geo.dispose();
   }

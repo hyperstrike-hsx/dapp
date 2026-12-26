@@ -1287,7 +1287,7 @@ const details: Record<RangeMapId, EventSpec> = {
   atoll:{cue:"reedWash",where:spot([6,-4],[7,4]),every:[6,14]},
   hospital:{cue:"tubeFlicker",where:spot([0,1,4],[0,-7,4]),every:[5,13]},
   jungle:{cue:"treeFrog",where:spot([-7,3],[8,-13]),every:[6,18],group:"life"},
-  catacombs:{cue:"drip",where:spot([7,3],[-7,-6],[2,-11]),every:[3,9]},
+  cathedral:{cue:"drip",where:spot([7,3],[-7,-6],[2,-11]),every:[3,9]},
   office: {cue:"actuator",where:spot([8,-9],[-8,-17]),every:[19,39],pitch:[1.12,1.34]},
 };
 
@@ -1612,7 +1612,7 @@ const MAPS: Record<RangeMapId, MapSpec> = {
   hospital:{ground:["tile"],wind:.02,own:["tubeFlicker"],beds:[
     {src:"hum",db:-35,sway:2,group:"machine"},{src:"fan",at:[8,-8],reach:6,db:-29,sway:2,group:"machine"}],
     events:[{cue:"doorSlamFar",every:[18,39],where:beyond("left",5,15)},{cue:"relayClack",every:[9,17],where:spot([7,1],[-6,-15])}]},
-  catacombs:{ground:["cobble"],wind:.08,beds:[
+  cathedral:{ground:["cobble"],wind:.08,beds:[
     {src:"brown",bands:[{f:107,q:4,roam:.28}],db:-32,sway:4,wide:true}],
     events:[{cue:"chainRattle",every:[18,37],where:spot([-8,3],[8,-16]),pitch:[.55,.72]}]},
   office: {

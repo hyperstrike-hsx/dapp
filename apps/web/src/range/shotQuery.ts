@@ -106,10 +106,19 @@ export function shotQuery(objects: T.Object3D[]) {
     return count;
   }
   const query = (caster: T.Raycaster, hits: T.Intersection[]) => {
+    // A round aimed at a station can pass through the lagoon. Other
+    // cover still competes for the closest hit, including submerged props.
+    const station = hits.some(
+      (h) => h.object.userData.voteSide || h.object.userData.marketDial,
+    );
     let limit = caster.far * caster.far;
     for (const entry of entries) {
       const { object, boxes } = entry;
-      if (object.userData.broken || !caster.layers.test(object.layers))
+      if (
+        object.userData.broken ||
+        (station && object.userData.lagoon) ||
+        !caster.layers.test(object.layers)
+      )
         continue;
       if (
         !boxes ||
@@ -169,6 +178,8 @@ export function shotQuery(objects: T.Object3D[]) {
       }
       for (const hit of scratch) {
         if (first && hit.distance >= first.distance) continue;
+        if (object.userData.fabric?.open(hit.point)) continue;
+        if (object.userData.wet && !object.userData.wet(hit.point)) continue;
         if (burnedThrough(object, slot, mesh.matrixWorld, hit.point)) continue;
         hit.object = object;
         if (batch) hit.instanceId = slot;
@@ -203,7 +214,11 @@ export function throughGlass(
     if (!front?.object.userData.penetrable) break;
     if (!strike(Object.assign(front, { direction: ray.ray.direction }), damage))
       break;
-    damage *= front.object.userData.breakKind === "pane" ? 0.82 : 0.68;
+    damage *= front.object.userData.fabric
+      ? 0.96
+      : front.object.userData.breakKind === "pane"
+        ? 0.82
+        : 0.68;
     hits.length = 0;
     hits.push(...direct);
     trace(ray, hits);

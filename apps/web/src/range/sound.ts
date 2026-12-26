@@ -64,7 +64,7 @@ const ROOMS: Record<RangeMapId, { seconds: number; damping: number; wet: number 
   atoll:{seconds:.37,damping:.55,wet:.24},
   hospital:{seconds:1.46,damping:.76,wet:.83},
   jungle:{seconds:.78,damping:.93,wet:.52},
-  catacombs:{seconds:2.22,damping:.81,wet:.96},
+  cathedral:{seconds:2.22,damping:.81,wet:.96},
   office: { seconds: 0.55, damping: 0.9, wet: 0.5 },
 };
 

@@ -256,7 +256,7 @@ export function RangeLobby({ account, connect, current, entered, touch, onDeploy
 
         <div className="lobby-maps-head">
           <strong>{touch ? "TAP A RANGE TO DEPLOY" : "CLICK A RANGE TO DEPLOY"}</strong>
-          <span>Same lanes, stations and targets everywhere. The place, the light and the sound change.</span>
+          <span>Behind spawn, use the scope for FOV and graphics, speakers for volume and the finish bench for skins and minting.</span>
         </div>
         <div
           className="lobby-maps"

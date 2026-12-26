@@ -68,8 +68,8 @@ contract RangeFinishes is ERC1155, ReentrancyGuard {
             "Ticker Tape",
             "Devil Ray",
             "Flatline",
-            "Bamboo Ghost",
-            "Memento Mori"
+            unicode"Thăng Long",
+            "Seraphim"
         ];
         string[22] memory colors = [
             "ff5414",

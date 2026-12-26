@@ -1,7 +1,10 @@
+import { wardPower, alarmBox, shadeChain } from "./switches";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { uniteParts } from "../fracture";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { SetDress } from "./expedition";
-type Light = (
+export type Light = (
   color: number,
   x: number,
   y: number,
@@ -14,8 +17,8 @@ function enclosure(s: SetDress, brick: T.Material) {
   const { box } = s;
   box(brick, 4, -0.01, -35, 32, 0.05, 12);
   for (const side of [-1, 1])
-    box(brick, 4, 4, side === 1 ? 10.3 : -31, 36, 9, 0.48);
-  box(brick, 8.6, 7.5, -10, 40, 0.35, 44);
+    box(brick, -1.1, 4, side === 1 ? 10.3 : -31, 23.8, 9, 0.48);
+  box(brick, -1.1, 7.5, -10, 23.8, 0.35, 44);
 }
 export function ward(s: SetDress, light: Light) {
   const { kit, box, put, photo, mat, label, rand } = s;
@@ -27,6 +30,69 @@ export function ward(s: SetDress, light: Light) {
     red = mat(0x923120);
   const cloth = photo("fabric_pattern_07", 0xaebbaa);
   enclosure(s, plaster);
+  const curtainWall = kit.instances(
+    kit.track(new T.PlaneGeometry(1.96, 4.84)),
+    kit.track(
+      new T.MeshStandardMaterial({
+        color: 0xb9cbd5,
+        transparent: true,
+        opacity: 0.135,
+        metalness: 0.37,
+        roughness: 0.08,
+        envMapIntensity: 1.9,
+        side: T.DoubleSide,
+        depthWrite: false,
+      }),
+    ),
+    Array.from({ length: 20 }, (_, i) => ({
+      position: [9.92, 3.05, 9 - 2 * i],
+      rotation: [0, -Math.PI / 2, 0],
+    })),
+    true,
+    false,
+  );
+  curtainWall.name = "Skyline glazing";
+  kit.targets.push({ parts: [curtainWall], kind: "pane" });
+  const blinds = kit.instances(
+    kit.track(new T.BoxGeometry(0.046, 4.83, 1.96)),
+    metal,
+    Array.from({ length: 20 }, (_, i) => ({
+      position: [9.76, 3.05, 9 - 2 * i],
+    })),
+    false,
+    false,
+  );
+  blinds.frustumCulled = false;
+  blinds.userData.infrastructure = true;
+  let closed = false,
+    emergency = false,
+    stable = false,
+    shutter = 0.001;
+  s.control(
+    wardPower(kit),
+    ["RESTORE WARD POWER", "CUT BACKUP POWER"],
+    "generatorCough",
+    (v) => (stable = v),
+  );
+  s.control(
+    alarmBox(kit),
+    ["LOCK DOWN WARD", "END LOCKDOWN"],
+    "alarmBlip",
+    (v) => {
+      emergency = v;
+      closed = v;
+    },
+  );
+  const shade = s.control(
+    shadeChain(kit),
+    ["PULL SHUTTERS CLOSED", "RAISE SHUTTERS"],
+    "shutterCreak",
+    () => {
+      closed = !closed;
+    },
+  );
+  shade.label = () => (closed ? "RAISE SHUTTERS" : "PULL SHUTTERS CLOSED");
+  const blindPose = new T.Matrix4();
   const pane = new T.PlaneGeometry(1.13, 0.91),
     windows = [];
   const glass = kit.track(
@@ -51,6 +117,20 @@ export function ward(s: SetDress, light: Light) {
   for (const side of [-1, 1]) {
     const x = side * 9.85,
       yaw = (-side * Math.PI) / 2;
+    if (side > 0) {
+      box(tile, x, 0.31, -10, 0.4, 0.62, 41);
+      box(plaster, x, 6.45, -10, 0.42, 1.94, 41);
+      for (const h of [0.65, 1.16, 5.46])
+        box(steel, x, h, -10, 0.26, 0.085, 41);
+      for (let j = 0; j <= 20; j++)
+        box(steel, x, 3, -30 + 2 * j, 0.23, 5.51, 0.067);
+      for (let j = 0; j < 20; j++) {
+        const z = 8.96 - 2 * j;
+        box(steel, 11.44, 0.32, z, 3.04, 0.21, 2.01);
+        box(steel, 10.39, 6.46, z, 1.04, 0.21, 2.01);
+      }
+      continue;
+    }
     box(metal, x + side * 2.7, 3, -10, 0.18, 6, 42);
     box(tile, x, 0.63, -10, 0.38, 1.26, 41);
     box(plaster, x, 4.8, -10, 0.38, 5.16, 41);
@@ -90,39 +170,87 @@ export function ward(s: SetDress, light: Light) {
       for (let k = 0; k < 8; k++)
         box(steel, x + side * 0.37, 1.4 + k * 0.11, z + 2, 0.07, 0.029, 2.27);
     }
-    for (const z of [-25, -15, -9.5, 3, 7]) {
-      const bx = side * (8.4 + rand() * 0.32);
-      box(steel, bx, 0.67, z, 0.94, 0.11, 2.12);
-      put(gurney, cloth, [bx, 0.81, z], [0.91, 0.22, 2.04]);
-      put(
-        gurney,
-        plaster,
-        [bx, 0.98, z - 0.69],
-        [0.69, 0.16, 0.44],
-        [0.12, 0.16, 0],
-      );
-      for (const dx of [-0.42, 0.42]) {
-        for (const dz of [-0.84, 0.84]) {
-          box(steel, bx + dx, 0.61, z + dz, 0.052, 1, 0.052);
-          put(wheel, rubber, [bx + dx, 0.11, z + dz]);
-        }
-        box(steel, bx + dx, 1.1, z, 0.05, 0.05, 1.73);
-        box(steel, bx + dx, 0.36, z, 0.051, 0.056, 1.78);
-      }
-      box(steel, bx, 0.42, z, 0.73, 0.053, 1.7);
-      box(steel, bx - 0.4, 1.59, z - 0.85, 0.024, 1.38, 0.024);
-      box(steel, bx - 0.4, 2.25, z - 0.85, 0.43, 0.018, 0.018);
-      put(gurney, cloth, [bx - 0.25, 2.06, z - 0.85], [0.16, 0.27, 0.08]);
+  }
+  // One matching slot per bed on each material. The wheels, frame and
+  // mattress always leave together, even after earlier beds are compacted.
+  const beds = [-25, -15, -9.5, 3, 7].map((z) => ({
+    position: [-(8.4 + rand() * 0.32), 0, z] as [number, number, number],
+  }));
+  {
+    const bx = 0,
+      z = 0;
+    const groups = new Map<T.Material, T.BufferGeometry[]>();
+    const frame = new T.BoxGeometry();
+    function put(
+      g: T.BufferGeometry,
+      m: T.Material,
+      at: [number, number, number],
+      scale: [number, number, number] = [1, 1, 1],
+      turn: [number, number, number] = [0, 0, 0],
+    ) {
+      const group = groups.get(m) ?? [];
+      const geometry = g.index ? g.toNonIndexed() : g.clone();
+      geometry
+        .scale(...scale)
+        .applyQuaternion(new T.Quaternion().setFromEuler(new T.Euler(...turn)))
+        .translate(...at);
+      group.push(geometry);
+      groups.set(m, group);
     }
+    function box(
+      m: T.Material,
+      x: number,
+      y: number,
+      z: number,
+      w: number,
+      h: number,
+      d: number,
+    ) {
+      put(frame, m, [x, y, z], [w, h, d]);
+    }
+
+    box(steel, bx, 0.67, z, 0.94, 0.11, 2.12);
+    put(gurney, cloth, [bx, 0.81, z], [0.91, 0.22, 2.04]);
+    put(
+      gurney,
+      plaster,
+      [bx, 0.98, z - 0.69],
+      [0.69, 0.16, 0.44],
+      [0.12, 0.16, 0],
+    );
+    for (const dx of [-0.42, 0.42]) {
+      for (const dz of [-0.84, 0.84]) {
+        box(steel, bx + dx, 0.61, z + dz, 0.052, 1, 0.052);
+        put(wheel, rubber, [bx + dx, 0.11, z + dz]);
+      }
+      box(steel, bx + dx, 1.1, z, 0.05, 0.05, 1.73);
+      box(steel, bx + dx, 0.36, z, 0.051, 0.056, 1.78);
+    }
+    box(steel, bx, 0.42, z, 0.73, 0.053, 1.7);
+    box(steel, bx - 0.4, 1.59, z - 0.85, 0.024, 1.38, 0.024);
+    box(steel, bx - 0.4, 2.25, z - 0.85, 0.43, 0.018, 0.018);
+    put(gurney, cloth, [bx - 0.25, 2.06, z - 0.85], [0.16, 0.27, 0.08]);
+    const parts = Array.from(groups, ([m, pieces]) => {
+      const g = kit.track(mergeGeometries(pieces));
+      pieces.forEach((p) => p.dispose());
+      const batch = kit.track(kit.instances(g, m, beds, true, true));
+      batch.name = "Ward gurney";
+      batch.userData.strength = 122;
+      return batch;
+    });
+    frame.dispose();
+    gurney.dispose();
+    uniteParts(parts);
   }
   // Hospital service rails, porcelain insulators and return-air louvres.
   const teal = mat(0x275958);
   const duct = photo("metal_plate", 0x67807c);
   for (const side of [-1, 1]) {
     const x = side * 9.56;
-    box(teal, x, 3.33, -10, 0.16, 0.41, 40.5);
+    if (side < 0) box(teal, x, 3.33, -10, 0.16, 0.41, 40.5);
     for (let i = 0; i < 10; i++) {
       const z = 8 - i * 4;
+      if (side > 0) continue;
       box(steel, x, 4.39, z, 0.22, 0.59, 2.14);
       box(rubber, x - side * 0.115, 4.39, z, 0.026, 0.55, 2.06);
       for (let j = -3; j <= 3; j++)
@@ -150,6 +278,7 @@ export function ward(s: SetDress, light: Light) {
     }
     drape.computeVertexNormals();
     const sheet = photo("fabric_pattern_07", 0x54a497);
+    sheet.userData.cloth = true;
     sheet.side = T.DoubleSide;
     for (const z of [5.1, -12.58, -21.5]) {
       const bx = side * 8.46;
@@ -171,7 +300,7 @@ export function ward(s: SetDress, light: Light) {
     }
     box(exit, rear, 3.5, 9.89, 1.22, 0.39, 0.39);
     label(
-      side < 0 ? "SORTIE  01" : "SORTIE  02",
+      side < 0 ? "EXIT  01" : "EXIT  02",
       "#e4f6e8",
       "#983b28",
       [rear, 3.5, 9.683],
@@ -208,7 +337,7 @@ export function ward(s: SetDress, light: Light) {
     }
   }
   label(
-    "← URGENCES    +    ISOLEMENT →",
+    "← TRAUMA   +   ISOLATION →",
     "#f4f2dc",
     "#184343",
     [0, 4.25, -8],
@@ -218,7 +347,7 @@ export function ward(s: SetDress, light: Light) {
   box(steel, 0, 4.25, -8.066, 6.12, 1.14, 0.12);
   for (const x of [-2.7, 2.7]) box(steel, x, 6, -8, 0.033, 2.7, 0.03);
   const failing = light(0xadfff2, 0, 4.85, 0.85, 72, 11);
-  light(0xff2811, -7, 2, -7, 25, 9);
+  const alarm = light(0xff2811, -7, 2, -7, 25, 9);
   light(0x94daca, 6.6, 3.3, 3.2, 30, 9);
   light(0x99dbee, 3, 4, -17, 69, 13);
   let next = 0,
@@ -234,219 +363,22 @@ export function ward(s: SetDress, light: Light) {
           ? 0.04
           : 0.82
         : 1;
-    fault.emissiveIntensity = power * 2.8;
-    failing.intensity = 72 * power;
-  });
-}
-
-export function ossuary(s: SetDress, light: Light) {
-  const { kit, box, put, photo, mat, label, rand } = s;
-  const chalk = photo("sandstone_cracks", 0xafa187),
-    brick = photo("brick_wall_001", 0x8b8076);
-  const bone = mat(0xc8ad85),
-    dark = mat(0x170f0b),
-    iron = mat(0x453531, 0.47, 0.56);
-  enclosure(s, brick);
-  const arch = new T.TorusGeometry(3.1, 0.32, 9, 38, Math.PI);
-  const skull = new T.SphereGeometry(1, 12, 9),
-    socket = new T.SphereGeometry(1, 7, 5),
-    jaw = new RoundedBoxGeometry(1, 1, 1, 1, 0.2);
-  const femur = new T.CylinderGeometry(0.039, 0.032, 0.47, 7).rotateX(
-    Math.PI / 2,
-  );
-  const newCandle = new T.CylinderGeometry(0.87, 1, 1, 9);
-  const candle = mat(0xc08d45),
-    flame = mat(0xffc15c);
-  flame.emissive.set(0xff8114);
-  flame.emissiveIntensity = 5;
-  for (const side of [-1, 1]) {
-    const x = side * 10.1;
-    box(brick, x, 3, -10, 0.35, 6.4, 42);
-    for (const y of [0.35, 1.35, 2.37, 3.35]) {
-      box(chalk, x - side * 0.3, y, -10, 0.55, 0.19, 41);
-      for (let i = 0; i < 125; i++) {
-        const z = 9.6 - i * 0.321 + (rand() - 0.5) * 0.045;
-        const h = y + 0.25 + rand() * 0.054,
-          yaw = (-side * Math.PI) / 2;
-        const cx = x - side * (0.48 + rand() * 0.061);
-        // Recesses for the wall displays. Keep bones and shelf faces out of the glass.
-        if (
-          y > 1 &&
-          y < 3.4 &&
-          (Math.abs(z + 17) < 2.62 || Math.abs(z + (side < 0 ? 11 : 23)) < 2.66)
-        )
-          continue;
-        if (rand() > 0.21) {
-          put(
-            skull,
-            bone,
-            [cx, h, z],
-            [0.14, 0.136, 0.112],
-            [rand() * 0.35, 0, rand() * 0.19],
-          );
-          put(
-            jaw,
-            bone,
-            [cx - side * 0.069, h - 0.078, z],
-            [0.114, 0.106, 0.161],
-          );
-          for (const d of [-0.046, 0.046]) {
-            put(
-              socket,
-              dark,
-              [cx - side * 0.126, h - 0.011, z + d],
-              [0.02, 0.042, 0.037],
-            );
-            for (let j = 0; j < 2; j++)
-              put(
-                jaw,
-                bone,
-                [cx - side * 0.13, h - 0.13, z + d + j * 0.024 - 0.012],
-                [0.035, 0.037, 0.019],
-              );
-          }
-          put(
-            socket,
-            dark,
-            [cx - side * 0.14, h - 0.063, z],
-            [0.012, 0.025, 0.014],
-          );
-        } else {
-          for (let k = 0; k < 4; k++)
-            put(
-              femur,
-              bone,
-              [cx, h - 0.096 + k * 0.057, z],
-              [1, 1, 0.75],
-              [rand() * 0.35, 0.27, 0],
-            );
-        }
-        for (let j = 0; j < 7; j++) {
-          const by = y + 0.46 + Math.floor(j / 3) * 0.14 + rand() * 0.062,
-            bz = z + ((j % 3) - 1) * 0.103 + rand() * 0.042;
-          put(
-            femur,
-            bone,
-            [x - side * 0.37, by, bz],
-            [1, 1, 1],
-            [rand() * 0.13, yaw, 0.12],
-          );
-          put(
-            socket,
-            bone,
-            [x - side * (0.587 + rand() * 0.041), by, bz],
-            [0.059, 0.063, 0.058],
-          );
-        }
-      }
-    }
-    for (let i = 0; i < 10; i++) {
-      const z = 8 - i * 4.05;
-      if (Math.abs(z + 17) < 3.05 || Math.abs(z + (side < 0 ? 11 : 23)) < 3.12)
-        continue;
-      box(chalk, x - side * 0.53, 2.32, z, 0.88, 4.64, 0.77);
-      box(chalk, x - side * 0.53, 4.45, z, 1.2, 0.35, 1.1);
-      box(chalk, x - side * 0.78, 1.23, z, 1.25, 0.25, 1.14);
-      for (let j = 0; j < 5; j++) {
-        const h = 0.14 + rand() * 0.22;
-        put(
-          newCandle,
-          candle,
-          [x - side * 1.28, 1.35 + h / 2, z + (j - 2) * 0.19],
-          [0.06, h, 0.06],
+    const q = stable ? 1 : power;
+    fault.emissiveIntensity = q * 2.8;
+    failing.intensity = (emergency ? 16 : 72) * q;
+    alarm.intensity = emergency ? 130 + 110 * Math.sin(now * 0.009) : 25;
+    lit.emissive.setHex(emergency ? 0xff3820 : 0xaefffd);
+    const target = closed ? 1 : 0.04;
+    if (Math.abs(shutter - target) > 0.0005) {
+      shutter += (target - shutter) * 0.04;
+      for (let i = 0; i < 20; i++)
+        blinds.setMatrixAt(
+          i,
+          blindPose
+            .makeScale(1, shutter, 1)
+            .setPosition(9.76, 5.47 - 2.415 * shutter, 9 - 2 * i),
         );
-        put(
-          socket,
-          flame,
-          [x - side * 1.28, 1.38 + h, z + (j - 2) * 0.19],
-          [0.02, 0.066, 0.02],
-        );
-      }
-      for (const y of [4.1, 4.28]) box(iron, side * 9, y, z, 0.16, 0.11, 4.1);
+      blinds.instanceMatrix.needsUpdate = true;
     }
-  }
-  for (const x of [-6.4, 0, 6.4]) {
-    const vault = new T.CylinderGeometry(
-      3.1,
-      3.1,
-      30,
-      36,
-      1,
-      true,
-      -Math.PI / 2,
-      Math.PI,
-    ).rotateX(-Math.PI / 2);
-    // Half cylinder open below. The visible faces point into the passage.
-    const lining = brick.clone();
-    lining.side = T.DoubleSide;
-    kit.track(lining);
-    put(vault, lining, [x, 4.2, -10]);
-    for (let i = 0; i < 8; i++) put(arch, chalk, [x, 4.16, 5 - i * 4]);
-  }
-  for (const x of [-3.2, 3.2]) {
-    box(chalk, x, 4.19, -9, 0.7, 0.51, 28);
-    {
-      const z = -23;
-      box(chalk, x, 2.04, z, 0.59, 4.15, 0.62);
-      box(chalk, x, 3.95, z, 0.91, 0.32, 0.94);
-    }
-  }
-  label(
-    "ARRÊTE !  C’EST ICI L’EMPIRE DE LA MORT",
-    "#c8b58c",
-    "#25211c",
-    [0, 4.14, -7],
-    0,
-    6,
-  );
-  box(iron, 0, 4.14, -7.07, 6.14, 1.12, 0.13);
-  for (const x of [-2.6, 2.6]) box(iron, x, 5.22, -7, 0.038, 1.26, 0.038);
-  // Spring the arches from a pair of transitional galleries at the ends.
-  for (const z of [-24.95, 5.02]) {
-    box(chalk, 0, 7.14, z, 19.65, 0.53, 0.77);
-    // Transfer the loads over the entrance lanes to the outer piers.
-    if (z > 0) box(chalk, 0, 4.23, z, 15.51, 0.52, 0.73);
-    for (const x of [-7.65, 7.65]) {
-      box(chalk, x, 3.54, z, 0.51, 7.08, 0.61);
-      for (const y of [0.42, 6.69]) box(chalk, x, y, z, 0.92, 0.72, 0.92);
-    }
-  }
-  for (const side of [-1, 1]) {
-    const x = side * 7.91;
-    const gold = mat(0xb78a47, 0.4, 0.59);
-    box(chalk, x, 3.41, 9.76, 3.15, 6.81, 0.48);
-    box(dark, x, 2.38, 9.496, 2.54, 4.76, 0.08);
-    for (let i = -5; i <= 5; i++) {
-      box(iron, x + i * 0.226, 2.39, 9.426, 0.043, 4.77, 0.061);
-      box(gold, x + i * 0.226, 3.93, 9.382, 0.102, 0.107, 0.041);
-    }
-    for (const y of [0.47, 1.68, 3.93, 4.6])
-      box(iron, x, y, 9.39, 2.59, 0.094, 0.084);
-    label(
-      side < 0 ? "GALERIE  •  1786" : "RUE DE LA TOMBE",
-      "#d1b987",
-      "#292622",
-      [x, 5.1, 9.49],
-      Math.PI,
-      2.57,
-    );
-    for (let i = 0; i < 5; i++) {
-      const dx = x + (i - 2) * 0.21,
-        h = 0.22 + 0.22 * rand();
-      put(newCandle, candle, [dx, h / 2, 9.17], [0.065, h, 0.065]);
-      put(socket, flame, [dx, h + 0.03, 9.17], [0.018, 0.067, 0.018]);
-    }
-  }
-  const lamps = [
-    light(0xffa65e, -7.6, 2, 4, 38, 12),
-    light(0xffae54, 7.6, 2, -4, 45, 12),
-    light(0xf76629, -6.7, 2, -16, 48, 13),
-  ];
-  kit.updates.push((now) => {
-    const pulse = Math.sin(now * 0.009) * 0.05 + Math.cos(now * 0.031) * 0.03;
-    flame.emissiveIntensity = 5 + 9 * pulse;
-    lamps.forEach(
-      (l, i) => (l.intensity = 45 * (1 + pulse * Math.sin(i + now * 0.003))),
-    );
   });
 }

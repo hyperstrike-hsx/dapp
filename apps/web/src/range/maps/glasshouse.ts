@@ -856,6 +856,12 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
 
   // Keep the drawn pane and its shot surface identical. One instanced draw
   // per cut of glass, including all the curved vault's individual lights.
+  function customPane(name:string,g:THREE.BufferGeometry,position:V3,rotation:V3=[0,0,0]){
+    const panel=kit.instances(track(g),glass,[{position,rotation}],true,false);
+    panel.name=name;
+    kit.targets.push({parts:[panel],kind:"pane"});
+    return panel;
+  }
   function glaze(name: string, w: number, h: number, tiles: P2, at: {position: V3; rotation: V3}[]) {
     const mesh = kit.instances(scaleUv(new THREE.PlaneGeometry(w, h), ...tiles), glass, at, true, false);
     mesh.name = name;
@@ -933,7 +939,7 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
     pane.moveTo(edge[0][0], edge[0][1]);
     edge.slice(1).forEach(([x, y]) => pane.lineTo(x, y));
     pane.closePath();
-    add(glass, scaleUv(new THREE.ShapeGeometry(pane), 1 / 0.9, 1 / 1.4));
+    customPane("End rose glass", scaleUv(new THREE.ShapeGeometry(pane), 1 / 0.9, 1 / 1.4),[0,0,z]);
   };
   lunette(Z_BACK);
   lunette(Z_END);
@@ -1089,7 +1095,7 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
       edge.forEach(([px, py]) => pane.lineTo(px, py));
       const sill = z > 0 ? EAVE : 0.95;
       pane.closePath();
-      end(glass, scaleUv(new THREE.ShapeGeometry(pane), 1 / 0.9, 1 / 1.4));
+      customPane("Aisle fan glass", scaleUv(new THREE.ShapeGeometry(pane), 1 / 0.9, 1 / 1.4),[0,0,z]);
       for (let k = 1; k < 6; k += 1) { const px = side * (COL_X + k * 1.22); end(iron, box(0.05, aisleY(px) - sill, 0.05), [px, (aisleY(px) + sill) / 2, 0]); }
       if (z < 0) {
         solid(brick, worldBox(AISLE_A + 0.3, 0.9, 0.3, 1.15), [side * (COL_X + AISLE_A / 2), 0.45, z]);
@@ -1558,7 +1564,7 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
   for (const [s, lines] of [[-1, [7, -11, -20]], [1, [1, -8, -17, -26]]] as Array<[number, number[]]>) for (const line of lines) {
     const add = maker({ shadow: true }, mat4(sashHinge(s, line), [0, 0, -s * (SASH.mid - SASH.open)])), parts = sashParts(s);
     parts.iron.forEach((part) => add(iron, part));
-    add(glass, parts.glass);
+    customPane("Roof vent glass",parts.glass,sashHinge(s,line),[0,0,-s*(SASH.mid-SASH.open)]);
     add(iron, cyl(0.008, 0.41, "y", 4), [s * (SASH.long - 0.034), -0.2, 0], [0, 0, -s * 0.17]);
   }
   // One of them is loose on its stay and works in the draught.
@@ -1566,7 +1572,7 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
   {
     const parts = sashParts(-1), frame = mergeGeometries(parts.iron);
     if (frame) flap.add(new THREE.Mesh(track(frame), iron));
-    flap.add(new THREE.Mesh(track(parts.glass), glass));
+    flap.add(customPane("Swinging vent glass",parts.glass,[0,0,0]));
     flap.position.copy(flapAt);
     flap.rotation.z = SASH.mid - SASH.open;
     scene.add(flap);

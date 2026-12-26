@@ -132,18 +132,30 @@ Open each preview by map name. Use `?map=<id>` to play it. [Venue settings](../a
 | [Vault](../apps/web/public/maps/vault.jpg) · `vault` | Warm brass against cool veined stone | Shatter the two sides of the bullion case separately. Check the bars behind them. |
 | [Backwater](../apps/web/public/maps/canal.jpg) · `canal` | Dawn mist and wet masonry | Break delivery crates independently. Check the wake below the quay. |
 | [Canopy](../apps/web/public/maps/ruin.jpg) · `ruin` | Dappled light, green glaze and stone | Shoot offering jars on stepped altars and splash the trough. |
-| [Glasshouse](../apps/web/public/maps/glasshouse.jpg) · `glasshouse` | Pale sky, iron ribs and irrigation | Break pots and individual clerestory panes. Inspect the jagged perimeter from below. |
+| [Glasshouse](../apps/web/public/maps/glasshouse.jpg) · `glasshouse` | Pale sky, iron ribs and irrigation | Shoot through a low palm house pane, a clerestory pane and a vault pane. Inspect the jagged perimeter, then shoot through the same opening again. |
 | [Spillway](../apps/web/public/maps/dam.jpg) · `dam` | Blue spray, concrete and safety orange | Shoot the lens beside the sluice wheel and fire over the kerb into the river. |
 | [Matinee](../apps/web/public/maps/cinema.jpg) · `cinema` | Projector beam, red enamel and carpet | Shatter the concessions case and hit bottles inside. Check carpet dust. |
 | [After Hours](../apps/web/public/maps/office.jpg) · `office` | Amber dusk, dark desks and cool screens | Destroy a demo chart screen. The adjacent screen and trading stations stay live. |
-| [Atoll](../apps/web/public/maps/atoll.jpg) · `atoll` | Reef caustics, a timber jetty and an island horizon | Walk into the lagoon. Check that the seaward buttons stay above the wave crests and follow the sign supports down to the jetty. |
-| [Hospital](../apps/web/public/maps/hospital.jpg) · `hospital` | Failing fluorescents and reflections on wet tile | Inspect the wall brackets, curtain rails and pipes from below. Check the visibility of the targets during a flicker. |
-| [Jungle](../apps/web/public/maps/jungle.jpg) · `jungle` | Filtered sun through bamboo and layered canopy | Crouch in the reeds and walk back to a console. Check that the leaves clear the controls and the grass responds to movement. |
-| [Catacombs](../apps/web/public/maps/catacombs.jpg) · `catacombs` | Warm pools of light beneath limestone vaults | Look past the iron grilles from both aisles. Check that no arch crosses the rear chart or the silhouettes. |
+| [Atoll](../apps/web/public/maps/atoll.jpg) · `atoll` | Reef caustics, a timber jetty and an island horizon | Feed the reef, recall the skiff and signal the pilot. Shoot both sides of each market and its dial from standing and crouched positions near the surf. |
+| [Hospital](../apps/web/public/maps/hospital.jpg) · `hospital` | Failing fluorescents and reflections on wet tile | Switch to backup power, cycle the city shutters and trigger lockdown. Fire through a curtain twice and break a gurney and a skyline window. |
+| [Jungle](../apps/web/public/maps/jungle.jpg) · `jungle` | Filtered sun through bamboo and layered canopy | Crouch in the reeds and walk back to a console. Start the fan, lower the reeds and light the beacons. |
+| [Cathedral](../apps/web/public/maps/cathedral.jpg) · `cathedral` | Stained glass, a backlit rose and jewel-coloured light on the nave floor | Ring the bell, close the sun blind and douse the votives. Check the light cast across the aisle and break a lit candle. |
 
 When there is no wall, give each display a physical support and follow its load down to the floor. Check the base from behind and at crouch height. Place the controls above moving water or vegetation and test all eight sightlines after changing the height.
 
 Open water uses its own mesh height and shader clock. [Water materials](../apps/web/src/range/water.ts) reserve five projectile wakes on High and two on Performance, independent of ambient rings. The spray pool stores the impact elevation per droplet. Check the fountain in Piazza at 0.64 m and Backwater at −1.6 m. Floor splashes use the shared wet mask and local drainage instead.
+
+### Range equipment and lighting checks
+
+Face back toward the chart at spawn. Aim at the spotting scope to adjust FOV and at the speakers to adjust volume. Turn the wheel and check the readout changes without cycling weapons. Press **E** on the scope to select the graphics preset or on the monitor for precise audio controls. Touch players can tap the device prompt. Changing quality rebuilds the scene and clears temporary damage. Check that the player returns to the same position. Select a family at the finish bench, equip it and verify that the print updates. Open the mint review and stop before signing.
+
+Attach local actions to their working props. In Cathedral, ring the bell by its rope, pull the blind winch and extinguish the candles. Check that lowering the blinds dims the side light. Fire through a lit west lancet and look for the unfiltered light on the stone. In Hospital, restore power at the backup unit, engage lockdown at the alarm and raise the shutters by the chain. Walk along the windows to check parallax between traffic and towers. In Atoll, use the feed pail, marine radio and rescue beacon. In Jungle, use the fan, grass sickle and trail lamps.
+
+Nightline and Hospital share [one city](../apps/web/src/range/maps/city.ts). Edit building geometry, window interiors, sky and haze there. Check both views after changing the district. The ward sits 69.6 m above the Nightline viewpoint, so a change to the expressway must move the road, traffic and lights together. Refresh both reflection probes.
+
+On Atoll, watch a full 56-second cycle from shore. Dolphins should breach one at a time with quiet water between passes. Watch the whale surface, breathe and dive. Scatter feed and follow the pellets from the pail to their splash rings before checking the fish response.
+
+Use **L** near a coloured wall, move the beam onto a prop and destroy it. Check the return light follows the new surface. The flashlight samples one diffuse bounce from the live scene. High also renders a shadow map from the bounce point. Glass uses the range reflection probe for reflection and refraction. Refresh the probes after editing geometry or lighting.
 
 ### Walk up and use the scenery
 
@@ -275,5 +287,9 @@ Choose the physical assembly first. A material determines the chip, mark and sou
 See the [22-map fire and traversal report](RANGE_FIRE_CHECK.md) for the sustained-fire scenario, separate turn measurements and strict frame budget checks. The default benchmark below covers lamp damage and sightlines.
 
 With local Vite and Playwright set up as for probe baking, close other GPU workloads and run `RANGE_URL=http://127.0.0.1:5147 node apps/web/benchmark-range.mjs` from the repository root. Append IDs such as `foundry metro` for a subset. Set `PRESET=HIGH` or `PRESET=PERFORMANCE` to measure one preset. This needs the development camera hooks. The script blocks external requests and runs uncapped Chrome with full assets on both presets.
+
+Run `node apps/web/check-instruments.mjs` to exercise the scope and monitor with actual keyboard and wheel events, switch rendering presets, equip a test unlock and open the mint review. The script uses a new browser session, blocks external requests and exits before wallet connection.
+
+For an offline gameplay check run `SIGHTLINES=1 PRESET=PERFORMANCE node apps/web/benchmark-range.mjs`. It traces to the market buttons and visible dials from both crouch and standing height, checks all eight drill lanes, runs the drill hit logic, checks for all three devices and cycles the local interactions. This mode skips timing. Omit the preset to run both.
 
 Each JSON line covers one fresh page. Entry time runs from opening the range to the deploy button. Browser, OS and driver caches can remain warm. Before timing the sweep, the script tests sightlines to all eight silhouettes from three points behind the orange line. This also warms the shot query. The script then shoots the lamp and sweeps through the room, attempting up to 30 shots at 10 Hz. It checks the failed lamp, active effects, collision survey and WebGL status. Review the 95th percentile, worst frame and frames over 16.67 ms on High or 8.33 ms on Performance. Compare runs at the same drawing buffer size. Also test a cold browser launch, real controls, repeat loads and longer firefights at display refresh.

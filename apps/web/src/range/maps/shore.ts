@@ -76,7 +76,7 @@ export function lagoon({ kit, rand, mat, put }: SetDress, sun: T.Vector3) {
    float lace=wNoise(p*6.+t*.32);
    float lip=1.-smoothstep(.0,.13+.24*lace,shore);
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.95,1.,1.),lip);
-   diffuseColor.a=clamp(.29+.085*depth+.49*foam+.45*lip+.51*(1.-toEye.y),.32,1.);
+   diffuseColor.a=smoothstep(0.,.065,shore)*clamp(.15+.085*depth+.49*foam+.4*lip+.41*(1.-toEye.y),.21,1.);
   `,
     }),
   );
@@ -91,7 +91,7 @@ export function lagoon({ kit, rand, mat, put }: SetDress, sun: T.Vector3) {
         "#include <begin_vertex>",
         `#include <begin_vertex>
    float swell=sin(position.x*1.64+waterTime*1.84+position.z*.24);
-   transformed.y+=smoothstep(.0,.48,position.y)*(.066*swell+.027*sin(position.z*1.6-position.x*.81+waterTime*2.2));`,
+   transformed.y+=smoothstep(.03,.48,position.y)*(.066*swell+.027*sin(position.z*1.6-position.x*.81+waterTime*2.2));`,
       );
   };
   // Mesh and shot query share the same shoal profile. The smaller capillary
@@ -103,12 +103,42 @@ export function lagoon({ kit, rand, mat, put }: SetDress, sun: T.Vector3) {
       v = pos.getZ(i) * 2;
     const x = -0.6 + u * 12 + Math.pow(u, 10) * 136,
       z = -10 + v * 35 + Math.pow(v, 9) * 105;
-    pos.setXYZ(i, x, waterLine(x, z), z);
+    pos.setXYZ(i, x, 0.024 + waterLine(x, z), z);
   }
   sea.computeVertexNormals();
   const surface = kit.place(new T.Mesh(sea, water), 0, 0, 0, false, true);
   surface.userData.walkThrough = true;
+  surface.userData.lagoon = true;
+  // Match the visible wet edge, including the shader's discard.
+  surface.userData.wet = (p: T.Vector3) =>
+    shoreDistance(p.x, p.z) +
+      0.21 * Math.sin(p.z * 0.88 + time.value * 1.74) +
+      0.12 * Math.sin(time.value * 2.7 + p.z * 0.27) >
+    0.001;
   kit.mirrorHidden.push(surface);
+  // Fluted scallops along the high-water mark, each crest catching the sun.
+  const shell = new T.PlaneGeometry(1, 1, 32, 6),
+    ribs = shell.attributes.position;
+  for (let i = 0; i < ribs.count; i++) {
+    const a = 2.14 * ribs.getX(i),
+      r = 0.51 - ribs.getY(i);
+    const lip = Math.cos(a * 47);
+    ribs.setXYZ(
+      i,
+      r * Math.sin(a),
+      0.31 * (1 - r * r) + 0.034 * lip * r,
+      -r * Math.cos(a),
+    );
+  }
+  shell.computeVertexNormals();
+  const nacre = mat(0xffdfae, 0.4);
+  nacre.side = T.DoubleSide;
+  for (let i = 0; i < 192; i++) {
+    const z = 9 - 39 * rand(),
+      x = -shoreDistance(0, z) + 2.5 * rand() ** 2 - 0.86,
+      size = 0.019 + rand() ** 3 * 0.068;
+    put(shell, nacre, [x, 0.004, z], [size, size, size], [0, 6.28 * rand(), 0]);
+  }
   // Branching staghorn fans with light tips and flat shelves of plate coral.
   const twigs: T.BufferGeometry[] = [];
   function branch(p: T.Vector3, dir: T.Vector3, w: number, n: number) {
@@ -153,6 +183,12 @@ export function lagoon({ kit, rand, mat, put }: SetDress, sun: T.Vector3) {
     const x = 4.4 + rand() * 8,
       z = 12 - rand() * 45,
       size = 0.49 + rand() * 0.53;
+    // Leave room for the ray's wings as it turns in the reef channel.
+    if (Math.abs(x - 6.88) < 2.65 && Math.abs(z - 1) < 5) {
+      // Keep downstream prop placement deterministic.
+      for (let j = 0; j < 6; j++) rand();
+      continue;
+    }
     put(
       base,
       reef,
@@ -178,13 +214,17 @@ export function lagoon({ kit, rand, mat, put }: SetDress, sun: T.Vector3) {
   }
 }
 
-export function reedBed({ kit, rand }: SetDress) {
+export function reedBed(
+  { kit, rand }: SetDress,
+  camp: { gust: number; clear: number },
+) {
   // A single instanced draw. The last six footfalls push blades away and
   // leave a short recovering trail independent of the ambient wind.
   const count = 34000,
     time = { value: 0 },
     bounds = new T.Vector4(1, 1, -1, -1),
     trail = Array.from({ length: 6 }, () => new T.Vector4(0, 0, -10, 0));
+  const force = new T.Vector2(1, 0);
   const geo = new T.PlaneGeometry(1, 1, 1, 3).translate(0, 0.5, 0);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++)
@@ -194,10 +234,11 @@ export function reedBed({ kit, rand }: SetDress) {
   );
   material.onBeforeCompile = (shader) => {
     shader.uniforms.reedTime = time;
+    shader.uniforms.force = { value: force };
     shader.uniforms.trail = { value: trail };
     shader.uniforms.trailBounds = { value: bounds };
     shader.vertexShader =
-      "uniform float reedTime; uniform vec4 trail[6]; uniform vec4 trailBounds;\n" +
+      "uniform vec2 force; uniform float reedTime; uniform vec4 trail[6]; uniform vec4 trailBounds;\n" +
       shader.vertexShader.replace(
         "#include <project_vertex>",
         `
@@ -212,6 +253,9 @@ export function reedBed({ kit, rand }: SetDress) {
        float strength=(1.-smoothstep(.08,.98,age))*(1.-smoothstep(.0,.88,length(delta)));
        bend+=delta*strength*trail[i].w*3.1;
      }
+     bend*=force.x;
+     float path=1.-smoothstep(.75,2.,abs(root.x));
+     grass.y*=1.-force.y*path*.85;
      grass.xz+=bend*f;
      grass.y-=min(.6,dot(bend,bend)*.64)*f;
      vColor*=.31+.78*position.y;
@@ -264,6 +308,7 @@ export function reedBed({ kit, rand }: SetDress) {
   kit.scene.add(mesh);
   kit.mirrorHidden.push(mesh);
   kit.probeHidden.push(mesh);
+  kit.updates.push(() => force.set(camp.gust, camp.clear));
   let next = 0;
   kit.updates.push((now) => (time.value = now * 0.001));
   return (p: T.Vector3, e: number) => {

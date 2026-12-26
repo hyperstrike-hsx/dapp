@@ -1840,6 +1840,7 @@ export function buildCanal(options: RangeOptions, kit = createKit(options)): Ran
         return { rope, cleat: new THREE.Vector3(...cleat), ring: new THREE.Vector3(...ring) };
       }),
     };
+    if(boats.length<2)group.userData.motor='rigging';
     boats.push(boat);
     return { group, add: rig(group) };
   };

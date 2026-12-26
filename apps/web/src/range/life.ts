@@ -870,6 +870,9 @@ const AVIAN_FRAGMENT = /* glsl */ `
   float facing = abs(dot(normalize(vViewPosition), normalize(vNormal)));
   vec3 shine = mix(vec3(0.11, 0.05, 0.17), vec3(0.03, 0.19, 0.12), smoothstep(0.35, 0.85, facing + 0.25 * sin(g.y * 1.7)));
   colour = mix(colour, colour * 0.6 + shine * (0.45 + 0.55 * rim), vAvianLook.x * 0.75);
+  // Feather edges catch grazing skylight. Reduce high frequencies in flight.
+  float fine = 1.-smoothstep(.15,.55,length(fwidth(g)));
+  colour += vAvian.a * (colour+.06) * (.27*pow(1.-clamp(facing,0.,1.),3.)+.057*fine*shaft);
   diffuseColor.rgb *= colour;
 }
 `;
@@ -1085,7 +1088,7 @@ function wings(form: Form, shoulder: V3, shape: WingShape, ns: number, nc: numbe
     const chord = shape.chord * (1 - 0.18 * t) * Math.max(taper, 0.03), lead = shape.chord * 0.32 - shape.sweep * shape.chord * 1.7 * t * t;
     for (let j = 0; j <= nc; j += 1) {
       const c = j / nc, [tint, sheen] = colour(t, c);
-      const notch = (i%2===1 ? 0.116 : 0)*THREE.MathUtils.smoothstep(t,0.35,1)*Math.pow(c,4);
+      const notch = .18*THREE.MathUtils.smoothstep(t,.38,.8)*Math.pow(c,4);
       const q: V3 = [t * shape.span, shape.camber * shape.chord * 4 * c * (1 - c) - 0.04 * shape.span * t * t, lead - (c-notch) * chord];
       form.add(0, 0, 0, { colour: tint, sheen, part: WING, w: t, w2: rest.length / shape.span, pivot: shoulder, aux: q, u: (t * shape.span) / cell, v: (c * shape.chord) / cell });
       // Folded: the span runs back along the flank, the chord wraps up round the body toward the spine.
@@ -1096,6 +1099,28 @@ function wings(form: Form, shoulder: V3, shape: WingShape, ns: number, nc: numbe
   for (let i = 0; i < ns; i += 1) for (let j = 0; j < nc; j += 1) {
     const a = from + i * (nc + 1) + j, b = a + nc + 1;
     form.quad(a, b, b + 1, a + 1);
+  }
+  // Lay individual primaries over the trailing edge. The same vertices
+  // follow the folded mantle on landing, including a raised central shaft.
+  const blades=ns>20?11:8;
+  for(let f=0;f<blades;f++){
+    const start=form.count,root=.32+.608*f/blades;
+    for(let row=0;row<=5;row++){
+      const u=row/5;
+      for(let j=0;j<3;j++){
+        const s=j-1,spread=.35+.65*Math.sin(u*Math.PI);
+        const t=Math.min(.997,root+u*.068+s*.35/blades*spread);
+        const chord=shape.chord*(1-.18*t)*Math.max(.06,t<knee?1:Math.pow(1-Math.pow((t-knee)/(1-knee),2.2),.7));
+        const c=.56+(.55+.043*Math.sin(2.24*f))*u-.067*Math.abs(s)*u;
+        const lead=shape.chord*(.32-shape.sweep*1.7*t*t);
+        const [tint,sheen]=colour(t,Math.min(c,1));
+        const q:V3=[shape.span*t,shape.chord*(shape.camber*4*c*(1-c)+.019-.011*Math.abs(s))-.04*shape.span*t*t,lead-c*chord];
+        form.add(0,0,0,{colour:blend(tint,s===0?paint(0xcebea4):paint(0x171415),s===0?.077:.15),sheen,part:WING,w:t,w2:rest.length/shape.span,pivot:shoulder,aux:q,u:t*shape.span/cell,v:c*shape.chord/cell});
+        const r=1.017-rest.taper*Math.pow(t,2.5),theta=Math.min(1.45,rest.from+rest.lift*t*t+c*chord/shape.chord*(rest.to-rest.from));
+        shut.push([rest.rx*r*Math.cos(theta),rest.y0+(rest.y1-rest.y0)*t+rest.ry*r*Math.sin(theta),rest.z0-t*rest.length]);
+        if(row&&j){const k=start+row*3+j;form.quad(k-4,k-3,k,k-1)}
+      }
+    }
   }
   form.shade(from, indexFrom, true);
   const count = form.count - from, indexTo = form.index.length;
@@ -1725,6 +1750,7 @@ export function createLife(kit: Kit, options: RangeOptions, config: { seed?: num
     const shape = new THREE.Vector4(o.amplitude ?? 0.06, o.frequency ?? 1, o.lean ?? 0.5, o.flutter ?? 1);
     const hold = new THREE.Vector4(byHeight ? 8 : CLOTH_PINS[pin], byHeight ? pin.height : 0, byHeight ? Math.max(0.01, pin.reach) : 1, o.tieHeight ?? -1e4);
     for (const item of Array.isArray(material) ? material : [material]) {
+      item.userData.cloth = true;
       const before = item.onBeforeCompile, ownKey = Object.prototype.hasOwnProperty.call(item, "customProgramCacheKey") ? item.customProgramCacheKey.bind(item) : null, source = before.toString();
       item.onBeforeCompile = (shader, renderer) => {
         before.call(item, shader, renderer);

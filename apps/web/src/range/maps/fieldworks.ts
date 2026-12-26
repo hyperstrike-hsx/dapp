@@ -98,6 +98,9 @@ export function islands(s: SetDress, trees: Trees) {
     bushes: TreeItem[] = [];
   for (const [x, z, rx, rz, h, yaw] of [
     [45, -54, 23, 11, 9.2, 0.36],
+    [64, -18, 18, 11, 14, 0.63],
+    [86, -5, 25, 15, 20, -0.61],
+    [51, 19, 15, 6, 6, 0.2],
     [39, 50, 21, 10, 6.1, -0.28],
     [75, 41, 12, 6, 3, -0.48],
     [15, -53, 7, 9, 2.4, -0.78],
@@ -126,14 +129,20 @@ export function islands(s: SetDress, trees: Trees) {
           0.16 * Math.sin(7 * u + v) +
           0.15 * Math.sin(11 * u - 2 * v + yaw) +
           0.08 * Math.sin(21 * u + 7 * v) +
-          0.06 * Math.cos(23 * v);
-        const y = 0.32 + h * (1 - Math.pow(t, 6)) * ridge - 1.42 * t ** 10;
+          0.06 * Math.cos(23 * v) +
+          0.048 * Math.sin(61 * u + 3 * v) * Math.cos(49 * v) +
+          0.03 * Math.sin(134 * u + 8 * v);
+        const y =
+          1.08 +
+          h * (1 - T.MathUtils.smoothstep(t, 0.53, 0.94)) * ridge -
+          1.05 * t ** 14 +
+          0.18 * Math.sin(a * 19) * t;
         const k = j * (sides + 1) + i;
         p.setXYZ(k, rx * u, y, rz * v);
-        uv.setXY(k, (i * 18) / sides, t * 2.9 - y * 0.15);
+        uv.setXY(k, (i * 18) / sides, t * 4.1 - y * 0.31);
         const cap = y > 1.3 && t < 0.84 + Math.sin(a * 17) * 0.062;
         c.setHex(
-          cap ? 0x477341 : y < 1.38 ? 0x876b56 : 0xc2b7a0,
+          cap ? 0x477341 : y < 1.38 ? 0xffe6ad : 0x727d66,
         ).multiplyScalar(0.64 + 0.6 * rand());
         cols.push(c.r, c.g, c.b);
         if (cap && k % 23 === 0) {
@@ -159,76 +168,6 @@ export function islands(s: SetDress, trees: Trees) {
     mesh.userData.infrastructure = true;
     kit.mirrorHidden.push(mesh);
   }
-  // A lateen-rigged fishing canoe anchored off the reef. Use one moving
-  // group so both outriggers and the taut lines ride the swell with the hull.
-  const boat = new T.Group();
-  kit.scene.add(boat);
-  boat.name = "Lagoon outrigger";
-  boat.userData.infrastructure = true;
-  const hull = s.mat(0x086673),
-    trim = s.mat(0x894722),
-    canvas = s.mat(0xffedc1),
-    red = s.mat(0xe14c1b);
-  canvas.side = red.side = T.DoubleSide;
-  function part(g: T.BufferGeometry, m: T.Material, x = 0, y = 0, z = 0) {
-    const mesh = new T.Mesh(kit.track(g), m);
-    mesh.position.set(x, y, z);
-    boat.add(mesh);
-  }
-  function spar(a: T.Vector3, b: T.Vector3, w: number) {
-    const c = a.clone().lerp(b, 0.5);
-    const pole = new T.CylinderGeometry(w, w, a.distanceTo(b), 7);
-    pole.applyQuaternion(
-      new T.Quaternion().setFromUnitVectors(
-        new T.Vector3(0, 1, 0),
-        b.clone().sub(a).normalize(),
-      ),
-    );
-    part(pole, trim, c.x, c.y, c.z);
-  }
-  const V = (x: number, y: number, z = 0) => new T.Vector3(x, y, z);
-  for (const side of [-1, 0, 1]) {
-    const g = new T.SphereGeometry(1, 28, 12);
-    const pos = g.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const u = pos.getX(i);
-      pos.setXYZ(
-        i,
-        4 * u,
-        0.38 * pos.getY(i) + 0.51 * u ** 4,
-        0.78 * pos.getZ(i),
-      );
-    }
-    g.computeVertexNormals();
-    g.scale(1, side ? 0.32 : 1, side ? 0.28 : 1);
-    part(g, side ? trim : hull, 0, side ? 0.015 : 0.09, side * 1.78);
-  }
-  for (const x of [-1.52, 1.52])
-    spar(V(x, 0.24, -1.96), V(x, 0.24, 1.96), 0.088);
-  spar(V(-0.93, 0.26), V(-0.93, 6.55), 0.087);
-  spar(V(-3.52, 0.46), V(0.11, 7.11), 0.056);
-  spar(V(-0.93, 6.2), V(3.69, 0.55), 0.022);
-  const top = V(0.07, 7.05),
-    left = V(-3.46, 0.65),
-    right = V(3.43, 1.06);
-  for (let i = 0; i < 12; i++) {
-    const sail = new T.PlaneGeometry(1, 1, 12, 1),
-      p = sail.attributes.position;
-    for (let j = 0; j < p.count; j++) {
-      const f = (i + (j < 13 ? 0 : 1)) / 12,
-        u = (j % 13) / 12;
-      const a = left.clone().lerp(right, u).lerp(top, f);
-      p.setXYZ(j, a.x, a.y, 0.47 * Math.sin(u * Math.PI) * (1 - f));
-    }
-    sail.computeVertexNormals();
-    part(sail, i === 1 || i === 3 || i > 9 ? red : canvas);
-  }
-  boat.position.set(33, 0.86, -4);
-  boat.rotation.y = 1.15;
-  kit.updates.push((now) => {
-    boat.position.y = 0.86 + 0.063 * Math.sin(now * 0.0018);
-    boat.rotation.z = 0.027 * Math.sin(now * 0.0013);
-  });
   trees.place("datePalm", palms, { detail: "far", hit: false });
   trees.place("shrub", bushes, { detail: "far", hit: false });
 }

@@ -81,6 +81,23 @@ it("keeps the slab and walls intact under sustained fire", () => {
   expect(damage.changed()).toBe(false);
   damage.dispose();
 });
+it("breaks small fittings in a shared batch without removing the wall swapped into that slot", () => {
+  const scene = new T.Scene();
+  const range = { furnace: new T.Group(), shootable: [], mirrorHidden: [] } as unknown as RangeEnvironment;
+  const object = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshStandardMaterial(), 2);
+  object.setMatrixAt(0, new T.Matrix4().makeScale(.13, .04, .25));
+  object.setMatrixAt(1, new T.Matrix4().makeScale(12, 4, .25));
+  scene.add(object);
+  const damage = destruction(scene, range, true);
+  const shot = (instanceId: number) => damage.strike({ object, instanceId, point: new T.Vector3(), distance: 2 }, 150, vi.fn());
+  expect(shot(1)).toBe(false);
+  expect(shot(0)).toBe(true);
+  expect(object.count).toBe(1);
+  expect(shot(0)).toBe(false);
+  expect(object.count).toBe(1);
+  damage.dispose();
+});
+
 it("breaks all pieces of a prop together and keeps damage with the swapped neighbour", () => {
   const scene = new T.Scene(),
     m = new T.Matrix4();

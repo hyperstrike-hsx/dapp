@@ -34,7 +34,7 @@ const designs: Record<RangeMapId, Design> = {
   atoll:["radar",0x157c87,0xffdb9c,"REEF  WATCH"],
   hospital:["fan",0xbfcfcc,0xff4141,"ISOLATION"],
   jungle:["flywheel",0x596331,0xffb550,"TRẠM  21"],
-  catacombs:["orrery",0x422f32,0xffb652,"OSSUAIRE"],
+  cathedral:["orrery",0x422f32,0xffb652,"CELESTIAL"],
   office: ["turntable", 0x192f44, 0xffb487, "AFTER  HOURS"],
 };
 const PI = Math.PI,
@@ -116,7 +116,7 @@ class Assembly {
   }
 }
 
-export type RoomAction = { label: () => string; use: () => void };
+export type RoomAction = { label: () => string; use: () => void; adjust?: (step: number) => void };
 export type Workshop = {
   listen: (eye: T.Camera, active: boolean) => void;
   lowLight: () => boolean;

@@ -1,3 +1,5 @@
+import { isSheet, laminate } from "./paneFracture";
+import { glazeSurface } from "./glazing";
 import { geometryDebris } from "./geometryDebris";
 import * as THREE from "three";
 import type { Kit } from "./kit";
@@ -41,6 +43,16 @@ function fracturedEdges(kit: Kit, source: THREE.InstancedMesh) {
         0.009,
       );
       colors.push(0.23, 0.36, 0.4, 0.45, 0.56, 0.58, 1.8, 2.1, 2.2);
+      // A broken edge exposes the green laminated core between the faces.
+      const start = points.length - 9;
+      for(const [j,k] of [[0,6],[6,3]]){
+        for(const [off,dz] of [[j,0],[k,0],[k,-.024],[j,0],[k,-.024],[j,-.024]]){
+          const q=start+off;
+          points.push(points[q],points[q+1],points[q+2]+dz);
+          if(dz) colors.push(.06,.46,.39);
+          else colors.push(.79,1.39,1.21);
+        }
+      }
     }
   }
   const geo = new THREE.BufferGeometry();
@@ -134,11 +146,12 @@ export function createBreakables(kit: Kit, cue?: Cue) {
       if (!parts.length) return;
       if (kind === "ceramic") clay ??= fragments("clay");
 
+      if(kind==="pane" && !parts[0].geometry.boundingBox) parts[0].geometry.computeBoundingBox();
       const batch = {
         parts,
         kind,
         health: Array(parts[0].count).fill(kind === "timber" ? 2 : 1),
-        remnants: kind === "pane" && !(parts[0].geometry instanceof THREE.ShapeGeometry) ? fracturedEdges(kit, parts[0]) : undefined,
+        remnants: kind === "pane" && !(parts[0].geometry instanceof THREE.ShapeGeometry || parts[0].geometry instanceof THREE.CircleGeometry) && (parts[0].geometry.boundingBox?.max.y ?? 0) > .001 ? fracturedEdges(kit, parts[0]) : undefined,
       };
       if (batch.remnants) edgeBatches.set(parts[0], batch.remnants);
       // Burnout and bullets both compact the batch. Health must follow the
@@ -153,6 +166,15 @@ export function createBreakables(kit: Kit, cue?: Cue) {
         if (kind === "timber") timberParts.set(mesh, parts);
         if (!kit.shootable?.includes(mesh)) kit.shootable?.push(mesh);
         mesh.userData.breakKind = kind;
+        if(kind==="pane"){
+          if(isSheet(mesh.geometry)) {
+            mesh.geometry=kit.track(laminate(mesh.geometry));
+            // Each side now has its own face. Drawing both surfaces twice
+            // over-darkens the view through clear curtain walls.
+            if(mesh.material instanceof THREE.MeshStandardMaterial)mesh.material.side=THREE.FrontSide;
+          }
+          if(mesh.material instanceof THREE.MeshStandardMaterial) glazeSurface(mesh.material);
+        }
         mesh.userData.penetrable = kind === "glass" || kind === "pane" || kind === "bulb";
         kit.track(mesh);
         (kind === "timber" ? boards : kind === "ceramic" ? clay! : glass).prepare(mesh);

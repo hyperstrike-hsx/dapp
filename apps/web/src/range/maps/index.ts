@@ -43,7 +43,7 @@ const BUILDERS: Record<Exclude<RangeMapId, "foundry">, (options: RangeOptions, k
   atoll: expedition("atoll"),
   hospital: expedition("hospital"),
   jungle: expedition("jungle"),
-  catacombs: expedition("catacombs"),
+  cathedral: expedition("cathedral"),
 };
 
 export function buildMap(id: RangeMapId, options: RangeOptions): RangeEnvironment {

@@ -111,12 +111,12 @@ export function vehicle(model: Model) {
     for (const z of [-l * 0.64, l * 0.635]) {
       for (const [radius, depth, offset, finish] of [
         [0.365, 0.218, 0, 0],
-        [0.222, 0.026, 0.113, 3],
-        [0.137, 0.02, 0.133, 0],
+        [0.244, 0.026, 0.113, 3],
+        [0.202, 0.02, 0.133, 6],
         [0.067, 0.02, 0.146, 3],
       ]) {
         part(
-          new T.CylinderGeometry(radius, radius, depth, 12).rotateZ(Math.PI / 2).translate(x + side * offset, 0.365, z),
+          new T.CylinderGeometry(radius, radius, depth, 20).rotateZ(Math.PI / 2).translate(x + side * offset, 0.365, z),
           finish,
         );
       }
@@ -167,7 +167,20 @@ export function vehicle(model: Model) {
   box(3, 0, 0.43, l + 0.022, 0.416, 0.105, 0.031);
   box(0, 0, h - 0.245, l, 0.74, 0.116, 0.024);
   box(3, 0, 0.535, -l - 0.015, 0.438, 0.133, 0.034);
+  for(let i=0;i<5;i++) box(3,0,h-.291+i*.021,l+.013,.71,.006,.014);
+  for(const d of [-1,1]){
+    box(4,d*.69,h-.162,l+.006,.43,.018,.052);
+    box(5,d*.62,h-.099,-l-.011,.51,.02,.031);
+    part(new T.CylinderGeometry(.053,.054,.149,12).rotateX(Math.PI/2).translate(d*.637,.298,-l),3);
+  }
   const merged = mergeGeometries(parts);
+  const pos=merged.attributes.position;
+  const radial=new T.Float32BufferAttribute(new Float32Array(pos.count*2),2);
+  for(let j=0;j<pos.count;j++)if(merged.attributes.finish.getX(j)===6){
+    const z=pos.getZ(j);
+    radial.setXY(j,pos.getY(j)-.365,z-(z>0?.635:-.64)*l);
+  }
+  merged.setAttribute("radial",radial);
   parts.forEach((p) => p.dispose());
   return merged;
 }
@@ -181,12 +194,16 @@ function lacquer() {
     vertexShader: `
       #include <fog_pars_vertex>
       attribute float finish;
+      attribute vec2 radial;
+      attribute float spin;
       varying vec3 paint,N,P;
       varying float surface;
+      varying vec2 rotor;
       void main(){
         vec4 world=modelMatrix*instanceMatrix*vec4(position,1.);
         P=world.xyz; N=mat3(modelMatrix*instanceMatrix)*normal;
         paint=instanceColor; surface=finish;
+        rotor=mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*radial;
         vec4 mvPosition=viewMatrix*world;
         gl_Position=projectionMatrix*mvPosition;
         #include <fog_vertex>
@@ -195,6 +212,7 @@ function lacquer() {
       #include <fog_pars_fragment>
       varying vec3 paint,N,P;
       varying float surface;
+      varying vec2 rotor;
       void main(){
         vec3 n=normalize(N), eye=normalize(cameraPosition-P);
         vec3 r=reflect(-eye,n);
@@ -212,6 +230,10 @@ function lacquer() {
         if(surface>2.5)colour=.13+sun*.47+sheen*1.6;
         if(surface>3.5)colour=vec3(9.,8.5,7.);
         if(surface>4.5)colour=vec3(5.,.054,.016);
+        if(surface>5.5) {
+          float spoke=abs(sin(4.*atan(rotor.y,rotor.x+.00001)));
+          colour=mix(.013+.13*sheen,.18+sun*.4+sheen*1.68,1.-smoothstep(.19,.36,spoke));
+        }
         // Zero paint marks a wreck, including soot over the lamp lenses.
         if (dot(paint,paint)<.000001) colour=.009+sheen*.11;
         gl_FragColor=vec4(colour,1.);
@@ -291,6 +313,8 @@ export function expressway(kit: Kit, y: number, pick: () => number, cue?: Cue) {
     const row = fleet.filter((c) => c.model === model);
     if (!row.length) continue;
     const cars = track(new T.InstancedMesh(track(vehicle(model)), enamel, row.length));
+    const spin=new T.InstancedBufferAttribute(new Float32Array(row.length),1);
+    cars.geometry.setAttribute("spin",spin);
     const lights = track(new T.InstancedMesh(pools, roadLight, row.length));
     const dark = new T.Matrix4().makeScale(0, 0, 0);
     cars.userData.hazard = "vehicle";
@@ -310,10 +334,16 @@ export function expressway(kit: Kit, y: number, pick: () => number, cue?: Cue) {
       kit.mirrorHidden.push(m);
       kit.probeHidden.push(m);
     }
+    const motor=new T.Object3D();motor.userData.motor="traffic";scene.add(motor);
     kit.updates.push((now) => {
+      let nearest=Infinity;
       row.forEach((car, i) => {
         const along = (car.distance % loop) - loop / 2;
         const k = car.scale;
+        spin.setX(i,-car.distance/(.365*k));
+        if(car.moving&&Math.abs(along)<nearest){
+          nearest=Math.abs(along);motor.position.set(car.x,y+1,along*car.way);
+        }
         transform.makeScale(car.way * k, k, car.way * k).setPosition(car.x, y, along * car.way);
         cars.setMatrixAt(i, transform);
         lights.setMatrixAt(i, car.wreck ? dark : transform);
@@ -326,6 +356,8 @@ export function expressway(kit: Kit, y: number, pick: () => number, cue?: Cue) {
           });
         }
       });
+      motor.visible=Number.isFinite(nearest);
+      spin.needsUpdate=true;
       cars.instanceMatrix.needsUpdate = lights.instanceMatrix.needsUpdate = true;
     });
   }

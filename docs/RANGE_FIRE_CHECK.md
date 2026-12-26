@@ -1,5 +1,7 @@
 # Frame times and destruction checks
 
+These measurements predate the replacement of Catacombs with Cathedral. Repeat the run before comparing the current maps.
+
 ## Reproduce
 
 With Playwright on the Node module path and Chrome installed, start the Vite server in a separate terminal.
