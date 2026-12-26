@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { paintedSteel, pbrMaterial, polymer } from "../pbr";
 import {
-  archedWall, canvasTexture, createKit, hazardTexture, projectUv, softBox, softDiscTexture, sunlitFromBoxes, worldBox,
+  archedWall, canvasTexture, createKit, indexedPart, hazardTexture, projectUv, softBox, softDiscTexture, sunlitFromBoxes, worldBox,
   type RangeEnvironment, type RangeOptions, type Transform,
 } from "../kit";
 import { createProps, type PropItem, type PropKind } from "../props";
@@ -1072,8 +1072,7 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
   const baked = { matrix: new THREE.Matrix4(), turn: new THREE.Quaternion(), euler: new THREE.Euler(), at: new THREE.Vector3(), size: new THREE.Vector3() };
   type Put = (material: THREE.Material, geometry: THREE.BufferGeometry, x: number, y: number, z: number, r?: V3 | null, s?: V3 | number | null, flags?: Flags) => void;
   const mk = (parent: THREE.Matrix4 | null = null, base: Flags = {}): Put => (material, geometry, x, y, z, r, s, flags) => {
-    const part = geometry.index ? geometry.toNonIndexed() : geometry.clone();
-    for (const name of Object.keys(part.attributes)) if (name !== "position" && name !== "normal" && name !== "uv") part.deleteAttribute(name);
+    const part = indexedPart(geometry);
     baked.euler.set(r?.[0] ?? 0, r?.[1] ?? 0, r?.[2] ?? 0, "YXZ");
     if (typeof s === "number") baked.size.setScalar(s); else baked.size.set(s?.[0] ?? 1, s?.[1] ?? 1, s?.[2] ?? 1);
     baked.matrix.compose(baked.at.set(x, y, z), baked.turn.setFromEuler(baked.euler), baked.size);

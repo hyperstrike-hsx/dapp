@@ -154,7 +154,7 @@ try {
     );
     assert.match(meta.image, /^data:image\/svg\+xml;base64,/);
   }
-  const family = 4;
+  const family = finishIds.length;
   const args = [family, { value: price }];
   await collection.mint.staticCall(...args);
   const before = await rpc.getBalance(treasury);
@@ -186,7 +186,7 @@ try {
   );
   assert.equal(await restored.familyCount(player.address), 1n);
   console.log(
-    "Local rehearsal passed. All 18 IDs checked, direct mint, simulated 1 HYPE payment, event, duplicate rejection and wallet restore. Gas used",
+    "Local rehearsal passed. All 22 IDs checked, direct mint, simulated 1 HYPE payment, event, duplicate rejection and wallet restore. Gas used",
     { deployment: String(creation!.gasUsed), mint: String(receipt.gasUsed) },
   );
 } finally {

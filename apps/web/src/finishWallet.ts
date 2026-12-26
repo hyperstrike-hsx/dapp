@@ -11,6 +11,7 @@ type WalletProvider = Eip1193Provider & {
 const injected = () => (window as Window & { ethereum?: WalletProvider }).ethereum;
 const abi = [
   "function balanceOfBatch(address[],uint256[]) view returns(uint256[])",
+  "function FAMILIES() view returns(uint256)",
   "function PRICE() view returns(uint256)",
   "function treasury() view returns(address)",
   "function mint(uint256) payable",
@@ -41,11 +42,13 @@ async function submit(player: string, id: FinishId) {
     address = getAddress(finishAddress);
   const p = await providerFor(player);
   const contract = new Contract(address, abi, p);
-  const [price, treasury, owned] = await Promise.all([
+  const [price, treasury, owned, count] = await Promise.all([
     contract.PRICE(),
     contract.treasury(),
     contract.balanceOfBatch([player], [family]),
+    contract.FAMILIES(),
   ]);
+  if (BigInt(family) > count) throw Error("This collection does not include that family.");
   if (owned[0] !== 0n) throw Error("This wallet already owns the family.");
   if (price !== parseEther("1")) throw Error("Unexpected mint price. Transaction stopped.");
   if (treasury !== finishTreasury) throw Error("Unexpected mint treasury. Transaction stopped.");

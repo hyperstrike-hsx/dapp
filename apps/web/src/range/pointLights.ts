@@ -20,6 +20,11 @@ const guarded = original
       pointLight = pointLights[lightIndex];
       vec3 offsetToLight = pointLight.position - geometryPosition;
       if (pointLight.distance > 0. && dot(offsetToLight, offsetToLight) >= pointLight.distance * pointLight.distance) continue;
+      // Skip the half-vector, GGX and attenuation when the source lies
+      // behind the shading normal. Clearcoat may have a different normal.
+      #if defined(STANDARD) && !defined(USE_CLEARCOAT) && !defined(HS_TRANSLUCENT_LEAF)
+        if (dot(offsetToLight, geometryNormal) <= 0.) continue;
+      #endif
       getPointLightInfo(pointLight, geometryPosition, directLight);
       if (directLight.visible) {
         RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);

@@ -98,6 +98,10 @@ export const compositions: Record<RangeMapId, Composition> = {
     motif: [495, 155, 181],
     contour: "M402 155 C470 227 493 106 586 147 L584 177 C479 132 470 244 402 155Z M445 131 L534 80 481 129Z",
   },
+  atoll:{focal:[342,102,1.14,.04],motif:[104,117,129],contour:"M42 110 Q78 122 95 92 L83 89 108 90 110 61 117 86 136 69 121 101 Q93 117 150 141 Q88 106 42 110Z"},
+  hospital:{focal:[299,99,1.06,0],motif:[143,103,116],contour:"M80 111 H125 L132 103 136 109 141 87 146 120 152 108 158 111 H197 L155 114 146 127 141 104 136 117 130 111 Z"},
+  jungle:{focal:[185,100,1.12,-.05],motif:[477,86,117],contour:"M472 89 Q441 88 448 64 Q456 49 472 77 Q476 40 501 67 L482 84 Q525 85 499 105 L476 92 Q493 128 463 114 L467 95 Q434 113 441 89 Z"},
+  catacombs:{focal:[300,106,1.06,.02],motif:[137,78,143],contour:"M68 57 Q145 101 199 36 L186 68 209 55 Q164 117 117 105 L132 100 94 85 109 86Z"},
   office: {
     focal: [229, 94, 1.015, .105],
     motif: [86, 112, 82],
@@ -117,6 +121,7 @@ export const fits: Record<WeaponId, Partial<Record<RangeMapId, Fit>>> = {
     outpost: [26, 10, .85], yard: [-26, 7, .91], vault: [22, 10, .93],
     canal: [26, 14, .91], ruin: [-4, 6, .92], glasshouse: [21, 4, .94],
     dam: [14, 10, .92], cinema: [20, 15, .85], office: [15, 5, .94],
+    atoll: [9,7,.91], hospital: [18,6,.96], jungle: [14,8,.95], catacombs: [16,9,.93],
   },
   // Work around the selector and keep the open jaws on the magazine well.
   m4: {
@@ -126,6 +131,7 @@ export const fits: Record<WeaponId, Partial<Record<RangeMapId, Fit>>> = {
     outpost: [-14, -2, .88], yard: [21, -1, .89], vault: [-13, 1, .9],
     canal: [18, 6, .86], ruin: [-6, -2, .91], glasshouse: [9, -3, .92],
     dam: [7, 5, .91], cinema: [30, -2, .87], office: [8, 2, .94],
+    atoll: [5,4,.9], hospital: [10,1,.95], jungle: [7,2,.97], catacombs: [6,4,.93],
   },
   // Move snouts away from the vent slots, below the folded bipod.
   famas: {
@@ -135,6 +141,7 @@ export const fits: Record<WeaponId, Partial<Record<RangeMapId, Fit>>> = {
     outpost: [38, 0, .87], yard: [36, -3, .91], vault: [24, 0, .92],
     canal: [54, -1, .9], ruin: [28, 1, .88], glasshouse: [18, 0, .95],
     dam: [34, 2, .93], cinema: [34, -3, .86], office: [39, -2, .89],
+    atoll: [31,2,.85], hospital: [35,-1,.88], jungle: [39,1,.88], catacombs: [37,0,.9],
   },
   // The foregrip steps over the bottom of the receiver ahead of the thumb.
   uzi: {
@@ -144,6 +151,7 @@ export const fits: Record<WeaponId, Partial<Record<RangeMapId, Fit>>> = {
     outpost: [4, 6, .81], yard: [-9, 4, .86], vault: [-4, 7, .85],
     canal: [-3, 4, .85], ruin: [-4, 5, .81], glasshouse: [-8, 3, .91],
     dam: [-13, 6, .84], cinema: [-8, 4, .82], office: [-9, 4, .86],
+    atoll: [-14,3,.8], hospital: [-9,5,.85], jungle: [-8,5,.86], catacombs: [-11,6,.83],
   },
   // Keep the jaw inside the magazine, with the brow below the bolt.
   rifle: {
@@ -153,6 +161,7 @@ export const fits: Record<WeaponId, Partial<Record<RangeMapId, Fit>>> = {
     outpost: [5, 0, .88], yard: [1, -1, .87], vault: [2, -1, .89],
     canal: [-2, 3, .87, -.065], ruin: [2, 0, .85], glasshouse: [-7, 0, .92],
     dam: [-5, 0, .88], cinema: [0, -2, .85], office: [11, 0, .86],
+    atoll: [1,2,.86], hospital: [5,0,.91], jungle: [8,2,.88], catacombs: [6,1,.89],
   },
   // Give the muzzle ornament space. Keep the crown below the slide bevel.
   deagle: {
@@ -162,5 +171,6 @@ export const fits: Record<WeaponId, Partial<Record<RangeMapId, Fit>>> = {
     outpost: [13, -1, .86], yard: [16, -2, .89], vault: [12, -1, .88],
     canal: [16, -1, .88], ruin: [10, -1, .85], glasshouse: [12, -1, .92],
     dam: [9, 0, .88], cinema: [7, -2, .83], office: [16, -2, .89],
+    atoll: [11,-2,.81], hospital: [12,0,.87], jungle: [14,0,.9], catacombs: [13,-2,.87],
   },
 };

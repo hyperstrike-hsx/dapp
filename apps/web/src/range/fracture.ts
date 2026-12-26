@@ -128,6 +128,7 @@ export function destruction(
   range: RangeEnvironment,
   high: boolean,
   cue?: Cue,
+  roll = Math.random,
 ) {
   const eligible = new Set<T.Mesh>(),
     existing = new Set(range.shootable);
@@ -212,7 +213,7 @@ export function destruction(
     mesh.userData.removable =
       (grouped || root !== mesh || looseDetail(mesh)) &&
       !root.userData.fixed &&
-      !root.userData.retain &&
+      (!root.userData.retain || root.userData.barrel) &&
       hazard !== "electric" &&
       hazard !== "pressure" &&
       !mesh.userData.disable;
@@ -430,8 +431,9 @@ export function destruction(
       .applyMatrix4(pose(mesh, slot))
       .getSize(corner)
       .length();
-    const duration =
-      (mesh.userData.cardboard ? 3.2 : 6.1) + Math.min(2, extent) * 0.78;
+    const duration = mesh.userData.cardboard
+      ? 2.8 + Math.min(2, extent) * 0.64
+      : 13 + Math.min(2, extent) * 3;
     const travel = 0.25 + distance * 0.27;
     const scale = T.MathUtils.clamp(extent * 0.58, 0.32, 1.3);
     const extinguish = fx.spread(
@@ -488,7 +490,7 @@ export function destruction(
         );
         continue;
       }
-      if (!burn.spread && u > 0.2) {
+      if (!burn.spread && age > Math.min(2.4, duration * 0.2)) {
         burn.spread = true;
         ignite(mesh, point, from.depth + 1, from.erase, from.trace, burn);
       }
@@ -596,6 +598,126 @@ export function destruction(
       heat.push(fire);
     }
   }
+  // One fuse per drum. Jobs follow the live slot when removal compacts
+  // a batch. Spread the pressure wave over ticks rather than recursing.
+  type Fuse = {
+    mesh: T.Mesh;
+    slot: number;
+    delay: number;
+    erase: Erase;
+    trace?: Trace;
+  };
+  type Shock = Fuse & { origin: T.Vector3 };
+  const fuses = new Set<Fuse>(),
+    shocks = new Set<Shock>();
+  const targets = new Set<T.Mesh>();
+  for (const mesh of range.shootable) {
+    if (!(mesh instanceof T.Mesh) || mesh.geometry.attributes.treeVary)
+      continue;
+    const first = members(mesh)[0];
+    const d = first.userData;
+    if (
+      targets.has(first) ||
+      d.fixed ||
+      !(d.barrel || d.removable || d.fragile)
+    )
+      continue;
+    targets.add(first);
+    if (!(first instanceof T.InstancedMesh)) continue;
+    const previous = beforeRemoval.get(first);
+    beforeRemoval.set(first, (slot) => {
+      previous?.(slot);
+      for (const queue of [fuses, shocks])
+        for (const entry of queue) {
+          if (entry.mesh !== first) continue;
+          if (entry.slot === slot) entry.slot = -1;
+          else if (entry.slot === first.count - 1) entry.slot = slot;
+        }
+    });
+  }
+  function bounds(mesh: T.Mesh, slot: number) {
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    return box.copy(mesh.geometry.boundingBox!).applyMatrix4(pose(mesh, slot));
+  }
+  function detonate({ mesh, slot, erase, trace }: Fuse) {
+    const origin = bounds(mesh, slot).getCenter(new T.Vector3());
+    chips.burst(members(mesh), slot, origin, undefined, 7);
+    retire(mesh, slot, erase, origin);
+    fx.start("fuel", origin, 1.65);
+    const wave: Shock[] = [];
+    for (const target of targets) {
+      if (!target.parent || target.userData.broken || !target.visible) continue;
+      for (
+        let i = 0;
+        i < (target instanceof T.InstancedMesh ? target.count : 1);
+        i++
+      ) {
+        const d = bounds(target, i).distanceToPoint(origin);
+        if (d < 3.6)
+          wave.push({
+            mesh: target,
+            slot: i,
+            delay: d / 22,
+            erase,
+            trace,
+            origin,
+          });
+      }
+    }
+    wave.sort((a, b) => a.delay - b.delay);
+    for (const entry of wave.slice(0, 32)) shocks.add(entry);
+  }
+  function shock({ mesh, slot, origin, erase, trace }: Shock) {
+    if (!mesh.parent || !mesh.visible || mesh.userData.broken) return;
+    const point = bounds(mesh, slot).getCenter(new T.Vector3());
+    const direction = point.clone().sub(origin);
+    const distance = direction.length();
+    const blast = 8 - 1.65 * box.distanceToPoint(origin);
+    if (blast < 2) return;
+    direction.normalize();
+    if (trace && distance > 0.1) {
+      probe.set(origin, direction);
+      probe.near = 0.02;
+      probe.far = distance - 0.02;
+      const blocker = trace(probe, []).find(
+        (hit) =>
+          !hit.object.userData.penetrable && !hit.object.userData.splitFragment,
+      );
+      if (
+        blocker &&
+        !members(mesh).some((m) => m === blocker.object) &&
+        !blocker.object.userData.removable
+      )
+        return;
+    }
+    const hit = {
+      object: mesh,
+      instanceId: slot,
+      point,
+      distance,
+      direction,
+      blast,
+    };
+    api.strike(hit, 1e6, erase, trace);
+  }
+  function resolveBlasts(dt: number) {
+    for (const fuse of fuses) fuse.delay -= dt;
+    for (const fuse of fuses)
+      if (fuse.delay <= 0) {
+        fuses.delete(fuse);
+        if (fuse.slot >= 0) detonate(fuse);
+        break;
+      }
+    let budget = 1;
+    for (const entry of shocks) {
+      entry.delay -= dt;
+      if (entry.delay > 0 || !budget) continue;
+      shocks.delete(entry);
+      if (entry.slot < 0) continue;
+      shock(entry);
+      budget--;
+    }
+  }
   const api = {
     toss: stacks.toss,
     transient: [chips.mesh, fx.mesh],
@@ -609,6 +731,7 @@ export function destruction(
       // Resolve one delayed ignition per tick. No recursive blast traversal.
       for (const fire of heat) fire.delay -= dt;
       consume(dt);
+      resolveBlasts(dt);
       const due =
         burning.size < 10 ? heat.findIndex((fire) => fire.delay <= 0) : -1;
       chips.update(dt);
@@ -616,7 +739,7 @@ export function destruction(
       if (due >= 0) spread(heat.splice(due, 1)[0]);
     },
     strike(
-      hit: T.Intersection,
+      hit: T.Intersection & { direction?: T.Vector3; blast?: number },
       damage: number,
       erase: Erase,
       trace?: Trace,
@@ -741,6 +864,8 @@ export function destruction(
         );
       if (hazard === "fuel" || hazard === "vehicle")
         ignite(key, hit.point, depth, erase, trace);
+      if (key.userData.barrel && key instanceof T.Mesh && roll() < 0.25)
+        fuses.add({ mesh: key, slot, delay: 1.6 + roll() * 1.9, erase, trace });
       if (hazard) {
         const flow = hit.face?.normal.clone().transformDirection(matrix);
         fx.start(
@@ -753,6 +878,8 @@ export function destruction(
               : 1,
           flow,
           key.userData.contents,
+          undefined,
+          !!key.userData.barrel,
         );
       }
       if (
@@ -776,13 +903,13 @@ export function destruction(
         // A late hit collapses embers instead of recreating an intact crate.
         stop(burn);
       } else if (mesh instanceof T.InstancedMesh) {
-        chips.burst(part ?? [mesh], slot, hit.point);
+        chips.burst(part ?? [mesh], slot, hit.point, hit.direction, hit.blast);
       } else {
         const parts: T.Mesh[] = [];
         root.traverseVisible((obj) => {
           if (obj instanceof T.Mesh) parts.push(obj);
         });
-        chips.burst(parts, slot, hit.point);
+        chips.burst(parts, slot, hit.point, hit.direction, hit.blast);
       }
       if (burn && burning.has(burn)) stop(burn);
       retire(mesh, slot, erase, hit.point);
@@ -799,6 +926,8 @@ export function destruction(
     dispose() {
       surfaces.dispose();
       burning.clear();
+      shocks.clear();
+      fuses.clear();
       scars?.dispose();
       heat.length = 0;
       tint.dispose();

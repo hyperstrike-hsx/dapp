@@ -339,6 +339,7 @@ export function geometryDebris(
   type Target = Pick<Piece, "start" | "end" | "bounds" | "depth">;
   const targets = new Set<Target>();
   const active = new Set<Piece>();
+  const latest: Piece[] = [];
   const stored: { start: number; end: number; index: number }[] = [];
   let cursor = 0;
   const center = new T.Vector3(),
@@ -437,6 +438,7 @@ export function geometryDebris(
     depth: number,
     leaves = false,
     direction?: T.Vector3,
+    blast = 0,
   ) {
     // Keep fragments from the same blast out of each other's broadphase:
     // their colliders overlap while separating from the intact surface.
@@ -463,13 +465,19 @@ export function geometryDebris(
     body.previousQuaternion.copy(body.quaternion);
     const kick = glass ? 1.2 / (0.5 + center.distanceTo(impact)) : 1.04;
     point.copy(center).sub(impact).normalize().multiplyScalar(kick);
-    if (glass && direction)
+    if (blast) {
+      point.multiplyScalar(2);
+      if (direction)
+        point.addScaledVector(direction, blast * (0.7 + Math.random() * 0.6));
+    } else if (glass && direction)
       point.addScaledVector(direction, kick * (0.45 + Math.random()));
     body.velocity.set(
       point.x + Math.random() - 0.5,
-      glass
-        ? point.y * 0.52 + Math.random() * 0.52
-        : 0.45 + Math.random() * 1.25,
+      blast
+        ? blast * (0.35 + Math.random() * 0.42) + Math.max(0, point.y)
+        : glass
+          ? point.y * 0.52 + Math.random() * 0.52
+          : 0.45 + Math.random() * 1.25,
       point.z + Math.random() - 0.5,
     );
     body.angularVelocity.set(
@@ -564,6 +572,7 @@ export function geometryDebris(
     slot: number,
     impact: T.Vector3,
     direction?: T.Vector3,
+    blast = 0,
   ) {
     const parts: Section[] = [];
     const at = impact.clone();
@@ -631,9 +640,9 @@ export function geometryDebris(
     }
     // Bound the deferred work under continuous, overlapping canopy hits.
     if (pending.length > 64) pending.splice(0, pending.length - 64);
-    if (parts.length) emit(parts, direction);
+    if (parts.length) emit(parts, direction, blast);
   }
-  function emit(parts: Section[], direction?: T.Vector3) {
+  function emit(parts: Section[], direction?: T.Vector3, blast = 0) {
     let required = 0;
     for (const part of parts)
       for (const patch of part.patches) required += patch.vertices.length;
@@ -777,6 +786,7 @@ export function geometryDebris(
           0,
           g.userData.treePart === "foliage",
           direction,
+          blast,
         );
       }
       for (const attr of [colours, uv, ...extra.values()]) {
@@ -812,12 +822,16 @@ export function geometryDebris(
       // fragments settle into the persistent buffer instead of disappearing.
       let remaining = high ? 128 : 88;
       let corners = high ? 126000 : 90000;
-      for (const piece of Array.from(active).reverse()) {
+      latest.length = 0;
+      for (const piece of active) latest.push(piece);
+      for (let i = latest.length - 1; i >= 0; i--) {
+        const piece = latest[i];
         if (remaining-- > 0 && (corners -= piece.end - piece.start) >= 0)
           continue;
         write(piece, true);
         stop(piece);
       }
+      latest.length = 0;
       world.step(1 / 90, Math.min(dt, 0.05), 5);
       for (const piece of active) {
         const { body } = piece;

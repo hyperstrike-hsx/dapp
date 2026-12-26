@@ -131,9 +131,9 @@ contract NativeProtocolTest {
 
     function testWalletFeeTiersAndExecution() public {
         NativeBinaryMarket m = createMarket();
-        vm.deal(alice, 18 ether);
-        uint8[19] memory rates = [20,19,19,18,18,18,16,16,16,16,14,14,14,14,12,12,12,12,10];
-        for (uint256 i; i <= 18; i++) {
+        vm.deal(alice, 22 ether);
+        uint8[23] memory rates = [20,19,19,18,18,18,16,16,16,16,14,14,14,14,12,12,12,12,10,10,10,10,10];
+        for (uint256 i; i <= 22; i++) {
             if (i != 0) mintFamily(i);
             (,, uint256 fee, uint256 bps, uint256 count, bool enabled) = m.quoteFor(alice, true, 1, 10001);
             require(enabled && count == i && bps == rates[i] && fee == bps + 1, "tier/rounding");

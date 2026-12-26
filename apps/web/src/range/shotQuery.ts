@@ -68,6 +68,9 @@ export function shotQuery(objects: T.Object3D[]) {
       geometry,
       batch,
       boxes,
+      // Broad phase for static instanced detail (e.g. vault glazing).
+      // Reject entire batches before testing hundreds of local slabs.
+      envelope: boxes.length >= 8 ? new T.Box3() : null,
       world: new T.Matrix4(),
       version: -1,
       count: -1,
@@ -91,11 +94,13 @@ export function shotQuery(objects: T.Object3D[]) {
       entry.world.copy(object.matrixWorld);
       entry.count = count;
       entry.version = version;
+      entry.envelope?.makeEmpty();
       for (let i = 0; i < count; i++) {
         if (batch) batch.getMatrixAt(i, matrix);
         boxes[i].bounds
           .copy(entry.geometry.boundingBox)
           .applyMatrix4(batch ? matrix.premultiply(entry.world) : entry.world);
+        entry.envelope?.union(boxes[i].bounds);
       }
     }
     return count;
@@ -115,6 +120,11 @@ export function shotQuery(objects: T.Object3D[]) {
         continue;
       }
       const count = refresh(entry);
+      if (
+        !count ||
+        (entry.envelope && !caster.ray.intersectsBox(entry.envelope))
+      )
+        continue;
       for (let i = 0; i < count; i++) {
         const item = boxes[i],
           box = item.bounds;

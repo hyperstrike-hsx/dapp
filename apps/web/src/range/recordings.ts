@@ -34,6 +34,7 @@ const fieldMix: Record<RangeMapId, [number, "machine" | "air" | "life"]> = {
   glasshouse: [0.21, "life"],
   dam: [0.52, "air"],
   cinema: [0.2, "machine"],
+  atoll:[.46,"air"],hospital:[.56,"machine"],jungle:[.38,"life"],catacombs:[.31,"air"],
   office: [0.21, "machine"],
 };
 

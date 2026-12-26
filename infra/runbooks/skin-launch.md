@@ -4,11 +4,11 @@ The static game uses simulated prediction balances. Only skin purchases use real
 
 ## Prepare and deploy
 
-1. Run `pnpm test` and `pnpm skins:rehearse`. The rehearsal uses a temporary local chain with fresh test wallets. It checks all 18 IDs, a direct mint, payment forwarding, duplicate rejection and balance recovery.
+1. Run `pnpm test` and `pnpm skins:rehearse`. The rehearsal uses a temporary local chain with fresh test wallets. It checks all 22 IDs, a direct mint, payment forwarding, duplicate rejection and balance recovery.
 2. Run `pnpm skins:rehearse --remix` to flatten, compile and rehearse `output/skin-launch/RangeFinishes.sol`. Set `SOLC` to the path of Solidity 0.8.26 if the compiler is outside the standard Foundry locations. For a read-only gas quote, set `RANGE_FINISH_DEPLOYER` and `RANGE_FINISH_TREASURY` to the public addresses and run `pnpm skins:plan --remix`.
 3. Open that file as `RangeFinishes.sol` in [Remix](https://remix.ethereum.org/). Compile with Solidity 0.8.26, optimizer enabled for 200 runs, Cancun, via IR off. Select **RangeFinishes**. Preserve this exact source and compiler settings for verification.
 4. Connect the browser wallet on [HyperEVM mainnet](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm) (999). Confirm the recipient can accept HYPE. The single constructor argument `recipient` is permanently set to `0xaFD8F66359E9Ed128405D4D4BB55C3Aedad10D28`. Set deployment value to **0**. Check the estimated gas and sign in the funded deployer wallet. Record the deployment transaction and collection address.
-5. Verify the source and deployed runtime against the compiled contract with the treasury immutable resolved. Record the reviewed runtime hash. Check `treasury()`, `FAMILIES() == 18`, `PRICE() == 1000000000000000000` and `familyCount` for a new wallet. Never use a private key in Vercel.
+5. Verify the source and deployed runtime against the compiled contract with the treasury immutable resolved. Record the reviewed runtime hash. Check `treasury()`, `FAMILIES() == 22`, `PRICE() == 1000000000000000000` and `familyCount` for a new wallet. Never use a private key in Vercel.
 
 ## Activate on Vercel
 

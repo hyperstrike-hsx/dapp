@@ -68,6 +68,20 @@ function fracturedEdges(kit: Kit, source: THREE.InstancedMesh) {
   return edges;
 }
 
+const edgeBatches = new WeakMap<THREE.InstancedMesh, THREE.InstancedMesh>();
+// Remove both freshly fractured rims and older ones when a case loses its frame.
+export function clearPaneEdges(mesh: THREE.InstancedMesh, origin: THREE.Vector3, radius: number) {
+  const edges = edgeBatches.get(mesh);
+  if (!edges) return;
+  const transform = new THREE.Matrix4(), point = new THREE.Vector3();
+  for (let i = edges.count - 1; i >= 0; i--) {
+    edges.getMatrixAt(i, transform);
+    point.setFromMatrixPosition(transform);
+    if (Math.hypot(point.x - origin.x, point.z - origin.z) <= radius) removeInstance([edges], i);
+  }
+  edges.visible = edges.count > 0;
+}
+
 export const timberParts = new WeakMap<THREE.InstancedMesh, THREE.InstancedMesh[]>();
 export const beforeRemoval = new WeakMap<THREE.InstancedMesh, (slot: number) => void>();
 
@@ -124,8 +138,9 @@ export function createBreakables(kit: Kit, cue?: Cue) {
         parts,
         kind,
         health: Array(parts[0].count).fill(kind === "timber" ? 2 : 1),
-        remnants: kind === "pane" ? fracturedEdges(kit, parts[0]) : undefined,
+        remnants: kind === "pane" && !(parts[0].geometry instanceof THREE.ShapeGeometry) ? fracturedEdges(kit, parts[0]) : undefined,
       };
+      if (batch.remnants) edgeBatches.set(parts[0], batch.remnants);
       // Burnout and bullets both compact the batch. Health must follow the
       // surviving instance even when no bullet shatters the missing case.
       const previous = beforeRemoval.get(parts[0]);
@@ -148,7 +163,7 @@ export function createBreakables(kit: Kit, cue?: Cue) {
         batches.set(mesh, batch);
       }
     },
-    strike(hit: THREE.Intersection & {direction?: THREE.Vector3}) {
+    strike(hit: THREE.Intersection & {direction?: THREE.Vector3; blast?: number}) {
       const batch = batches.get(hit.object),
         index = hit.instanceId;
       if (!batch || index === undefined || index >= batch.health.length) return false;
@@ -169,7 +184,7 @@ export function createBreakables(kit: Kit, cue?: Cue) {
           pitch: 0.87 + Math.random() * 0.24,
         },
       );
-      if (--health[index] === 0) {
+      if (hit.blast || --health[index] === 0) {
         const edges = batch.remnants;
         if (edges) {
           edges.setMatrixAt(edges.count++, matrix.premultiply(body.matrixWorld));
@@ -184,7 +199,7 @@ export function createBreakables(kit: Kit, cue?: Cue) {
           shells.length ? shells : parts,
           index,
           hit.point,
-          hit.object.userData.penetrable ? hit.direction : undefined,
+          hit.direction, hit.blast,
         );
         removeInstance(parts, index);
       } else {

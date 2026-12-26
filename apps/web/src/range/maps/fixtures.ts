@@ -1,3 +1,4 @@
+import { clearPaneEdges } from "../breakables";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -521,7 +522,7 @@ export function buildFixtures(
   frames[0].userData.collapse = (slot: number, spill?: (kind: "liquid", at: THREE.Vector3, scale: number, normal?: THREE.Vector3, drink?: "water" | "beer" | "wine") => void) => {
     frames[0].getMatrixAt(slot, transform);
     origin.setFromMatrixPosition(transform);
-    for (const mesh of contents)
+    for (const mesh of contents) {
       for (let i = mesh.count - 1; i >= 0; i--) {
         mesh.getMatrixAt(i, transform);
         point.setFromMatrixPosition(transform);
@@ -533,6 +534,8 @@ export function buildFixtures(
         if (mesh.count === before) range.struck?.(mesh, point, hit);
         if (mesh.count < before && mesh.userData.hazard === "liquid") spill?.("liquid", point, 0.54, undefined, mesh.userData.contents);
       }
+      clearPaneEdges(mesh, origin, 1.65);
+    }
   };
   let emitter: THREE.InstancedMesh | undefined;
   const lamp = new THREE.PointLight(light, 0, 3.8, 2);

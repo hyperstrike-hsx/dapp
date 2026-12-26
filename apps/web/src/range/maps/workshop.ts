@@ -31,6 +31,10 @@ const designs: Record<RangeMapId, Design> = {
   glasshouse: ["fan", 0x28654a, 0xffdda7, "NURSERY"],
   dam: ["flywheel", 0x246079, 0x9cdbff, "PUMP  HOUSE"],
   cinema: ["projector", 0x89302a, 0xffbc63, "PROJECTION"],
+  atoll:["radar",0x157c87,0xffdb9c,"REEF  WATCH"],
+  hospital:["fan",0xbfcfcc,0xff4141,"ISOLATION"],
+  jungle:["flywheel",0x596331,0xffb550,"TRẠM  21"],
+  catacombs:["orrery",0x422f32,0xffb652,"OSSUAIRE"],
   office: ["turntable", 0x192f44, 0xffb487, "AFTER  HOURS"],
 };
 const PI = Math.PI,

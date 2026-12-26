@@ -108,7 +108,9 @@ export const fragmentShader = /* glsl */ `
     float crown=.96+.13*sin(tick*4.+phase)+.08*cos(phase*3.+tick*6.7);
     float width=.47+.07*sin(phase*1.7);
     for(int i=0;i<FIRE_STEPS;i++,p+=ray*stride){
+      // Skip turbulence samples wherever the coverage masks below are exactly zero.
       float y=p.y+.89;
+      if(blast ? dot(p,p)>=1. : (y<=-.215 || y>=1.98 || dot(p.xz,p.xz)>=.9409)) continue;
       float rise=clamp(y*.57,0.,1.);
       vec3 q=p;
       if(!blast)q.xz-=breeze*rise*(1.+rise);
@@ -141,6 +143,7 @@ export const fragmentShader = /* glsl */ `
         mask=1.-smoothstep(.72,1.,length(p));
       }
       float thickness=smoothstep(-.065,.228,shape)*mask;
+      if(thickness==0.)continue;
       float heat=clamp(.11+1.8*shape-.18*rise+n*.42,0.,1.);
       if(blast) heat=clamp(.36+shape-1.6*t+n,0.,1.);
       vec3 emission=mix(vec3(.86,.031,.003),vec3(3.15,.42,.015),smoothstep(.04,.44,heat));
@@ -228,6 +231,7 @@ export const fragmentShader = /* glsl */ `
   void main(){
     float k=fx.x,t=fx.y,s=fx.z,r=length(v);
     vec3 tint=liquid>1.5 ? vec3(.32,.006,.026) : liquid>.5 ? vec3(.76,.255,.016) : vec3(.084,.19,.24);
+    if((k==0. || k==7. || k==8.) && r>=1.) discard;
     if((k==4. || k==8.) && cameraPosition.y<0.) discard;
     vec4 colour;
     float absorption=1.;

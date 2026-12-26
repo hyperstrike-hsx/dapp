@@ -1,3 +1,4 @@
+import { waterLine } from "./shore";
 import * as THREE from "three";
 import { createBreakables } from "../breakables";
 import { surfaceWater } from "../puddles";
@@ -312,6 +313,10 @@ export const directions: Record<Venue, Direction> = {
       [-6.7, -17.2, 0.46],
     ],
   },
+  atoll: {key:0xffe6c1,rim:0x69ede0,bloom:.106,scatter:.89,fill:1,shadow:0x75aabe,sun:1,floor:"sand",fixture:"mooring spool",enamel:0x008d91,practical:0xff9f58,sites:[[-6.3,1,.6],[-6.4,-17,.3]]},
+  hospital: {key:0xbce7ed,rim:0xed3f2a,bloom:.19,scatter:1.28,fill:1,shadow:0x517697,sun:1,floor:"stone",fixture:"tool trolley",enamel:0xc2cec7,practical:0xf54837,sites:[[-5.9,1,.45],[6.5,-1,-.38],[-6.5,-16,.28]]},
+  jungle: {key:0xffeca1,rim:0xb1de72,bloom:.128,scatter:1.28,fill:1,shadow:0x638d76,sun:1,floor:"sand",fixture:"delivery rack",enamel:0x495234,practical:0xffaf41,sites:[[-6.3,.5,.5],[6.6,-1.7,-.45],[-6.5,-17,.35]]},
+  catacombs: {key:0xffb76a,rim:0xab4551,bloom:.19,scatter:1.12,fill:1,shadow:0x665c82,sun:1,floor:"stone",fixture:"offering altar",enamel:0x694331,practical:0xff952d,sites:[[-6,.3,.43],[6.6,-1.7,-.54],[-6.7,-17,.41]]},
   office: {
     key: 0xc3e1ff,
     rim: 0xff9358,
@@ -345,10 +350,20 @@ export function dressVenue(id: Venue, kit: Kit, range: RangeEnvironment, cue?: C
   const water = wet ? surfaceWater(kit, cue, null, paint.wet, paint.drainage) : null;
   if (water) {
     paint.water = water;
-    range.footfall = water.splash;
+    const step = range.footfall;
+    range.footfall = (p, energy) => {
+      step?.(p,energy);
+      const level=id==="atoll"?waterLine(p.x,p.z):0;
+      if(level>.015){
+        water.sprayAt(p,energy,level);
+        sea?.(p);
+      } else water.splash(p,energy);
+    };
+    let sea: ((p:THREE.Vector3)=>void)|undefined;
     // Fountain bowls, canals and tailraces have their own plane and clock.
     kit.scene.traverse((object) => {
       if (!(object instanceof THREE.Mesh) || !object.material.userData?.waterStrike) return;
+      if(id==="atoll")sea=object.material.userData.waterStrike;
       object.userData.walkThrough = true;
       if (!kit.shootable.includes(object)) kit.shootable.push(object);
     });
@@ -356,9 +371,10 @@ export function dressVenue(id: Venue, kit: Kit, range: RangeEnvironment, cue?: C
   const previous = range.struck;
   range.struck = (object, point, hit) => {
     if (water && object instanceof THREE.Mesh) {
-      if (object.material === material && water.splash(point, 1)) return true;
+      if (object.material === material && id !== "atoll" && water.splash(point, 1)) return true;
       const wake = object.material.userData?.waterStrike;
       if (wake) {
+        if (id === "atoll" && waterLine(point.x, point.z) < 0.01) return false;
         wake(point);
         water.sprayAt(point, 1.12);
         return true;

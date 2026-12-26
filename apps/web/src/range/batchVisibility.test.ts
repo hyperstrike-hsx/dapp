@@ -68,3 +68,69 @@ it("leaves shader-deformed, dynamic and mixed visibility batches alone", () => {
   batchVisibility(scene).cull(camera);
   expect(scene.children.every((mesh) => mesh.visible)).toBe(true);
 });
+
+it("packs large rigid batches for drawing, then restores every original shot slot", () => {
+  const mesh = new T.InstancedMesh(
+    new T.SphereGeometry(0.5, 16, 10),
+    new T.MeshStandardMaterial(),
+    20,
+  );
+  const scene = new T.Scene();
+  scene.add(mesh);
+  const camera = new T.PerspectiveCamera(60, 1, 0.1, 100);
+  const m = new T.Matrix4();
+  const original = mesh.instanceMatrix;
+  for (let i = 0; i < 20; i++)
+    mesh.setMatrixAt(i, m.makeTranslation(i === 11 ? 0 : 20, 0, -6));
+  const visibility = batchVisibility(scene);
+  const trace = shotQuery([mesh]);
+  const ray = new T.Raycaster(new T.Vector3(), new T.Vector3(0, 0, -1));
+  visibility.cull(camera);
+  expect(mesh.count).toBe(1);
+  expect(mesh.boundingSphere?.containsPoint(new T.Vector3(20, 0, -6))).toBe(true);
+  mesh.getMatrixAt(0, m);
+  expect(m.elements[12]).toBe(0);
+  const packed = mesh.instanceMatrix;
+  const version = packed.version;
+  visibility.restore();
+  expect(mesh.count).toBe(20);
+  expect(mesh.instanceMatrix).toBe(original);
+  expect(trace(ray, [])[0].instanceId).toBe(11);
+  visibility.cull(camera);
+  expect(mesh.instanceMatrix.version).toBe(version);
+  visibility.restore();
+  mesh.setMatrixAt(11, m.makeTranslation(0, 0, -9));
+  original.needsUpdate = true;
+  visibility.cull(camera);
+  mesh.getMatrixAt(0, m);
+  expect(m.elements[14]).toBe(-9);
+  visibility.restore();
+  mesh.count = 10;
+  visibility.cull(camera);
+  expect(mesh.visible).toBe(false);
+  visibility.restore();
+  expect(mesh.count).toBe(10);
+  expect(mesh.visible).toBe(true);
+});
+
+it("leaves per-instance variations aligned even when most instances are offscreen", () => {
+  const mesh = new T.InstancedMesh(
+    new T.SphereGeometry(0.5, 16, 10),
+    new T.MeshStandardMaterial(),
+    20,
+  );
+  const scene = new T.Scene();
+  scene.add(mesh);
+  const m = new T.Matrix4();
+  for (let i = 0; i < 20; i++)
+    mesh.setMatrixAt(i, m.makeTranslation(i === 11 ? 0 : 20, 0, -6));
+  mesh.geometry.setAttribute(
+    "propShift",
+    new T.InstancedBufferAttribute(new Float32Array(80), 4),
+  );
+  const visibility = batchVisibility(scene);
+  visibility.cull(new T.PerspectiveCamera(60, 1, 0.1, 100));
+  expect(mesh.count).toBe(20);
+  expect(mesh.visible).toBe(true);
+  visibility.restore();
+});

@@ -32,16 +32,16 @@ contract RangeFinishesTest {
     }
 
     function testAllFamiliesPermanent() public {
-        for (uint256 id = 1; id <= 18; id++) {
+        for (uint256 id = 1; id <= 22; id++) {
             attempt(A, id, 1 ether, 0);
             require(collection.familyCount(A) == id);
             require(bytes(collection.uri(id)).length > 100);
         }
         vm.warp(block.timestamp + 3650 days);
-        for (uint256 id = 1; id <= 18; id++) {
+        for (uint256 id = 1; id <= 22; id++) {
             require(collection.balanceOf(A, id) == 1);
         }
-        require(TREASURY.balance == 18 ether);
+        require(TREASURY.balance == 22 ether);
     }
 
     function testExactPaymentAndWalletBound() public {
@@ -58,7 +58,7 @@ contract RangeFinishesTest {
 
     function testDirectMintIndependentWalletsAndBounds() public {
         attempt(A, 0, 1 ether, RangeFinishes.InvalidFamily.selector);
-        attempt(A, 19, 1 ether, RangeFinishes.InvalidFamily.selector);
+        attempt(A, 23, 1 ether, RangeFinishes.InvalidFamily.selector);
         attempt(A, 1, 1 ether, 0);
         attempt(B, 1, 1 ether, 0);
         require(collection.familyCount(A) == 1 && collection.familyCount(B) == 1);

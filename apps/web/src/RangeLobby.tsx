@@ -147,7 +147,7 @@ export function RangeLobby({ account, connect, current, entered, touch, onDeploy
           <section className="brief-skins" aria-label="Weapon skins">
             <div className="brief-swatch" style={{ background: finishPattern(feature) }} aria-hidden="true" />
             <div className="brief-family">
-              <span>SKIN COLLECTION &nbsp; / &nbsp; {finishes.owned.length} OF 18</span>
+              <span>SKIN COLLECTION &nbsp; / &nbsp; {finishes.owned.length} OF {RANGE_MAPS.length}</span>
               <strong>{families[feature][0]}</strong>
             </div>
             <p>
@@ -169,7 +169,7 @@ export function RangeLobby({ account, connect, current, entered, touch, onDeploy
                 onChange={(event) => selectFinish((event.target.value || null) as RangeMapId | null)}
               >
                 <option value="">
-                  {issue[0]} · {finishes.owned.length}/18
+                  {issue[0]} · {finishes.owned.length}/{RANGE_MAPS.length}
                 </option>
                 {RANGE_MAPS.map(({ id, name }) => (
                   <option key={id} value={id} disabled={!finishes.owned.includes(id)}>

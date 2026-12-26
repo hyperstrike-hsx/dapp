@@ -7,13 +7,21 @@ export function batchVisibility(scene: T.Scene) {
   const view = new T.Frustum(),
     lens = new T.Matrix4(),
     matrix = new T.Matrix4();
-  const batches: {
+  type Batch = {
     mesh: T.InstancedMesh;
     boxes: T.Box3[];
     version: number;
     world: T.Matrix4;
     bounds: T.Box3;
-  }[] = [];
+    matrices?: T.InstancedBufferAttribute;
+    packed?: T.InstancedBufferAttribute;
+    slots?: Uint32Array;
+    savedCount: number;
+    changed: boolean;
+    packedCount?: number;
+  };
+  const batches: Batch[] = [];
+  const compacted: Batch[] = [];
   const skipped: T.InstancedMesh[] = [];
   scene.traverse((mesh) => {
     if (
@@ -25,13 +33,41 @@ export function batchVisibility(scene: T.Scene) {
       !(mesh.material instanceof T.MeshStandardMaterial) ||
       mesh.morphTexture ||
       mesh.material.displacementMap ||
-      mesh.material.onBeforeCompile !== T.Material.prototype.onBeforeCompile
+      (mesh.material.onBeforeCompile !== T.Material.prototype.onBeforeCompile &&
+        mesh.material.customProgramCacheKey() !== "range-room-reflection")
     )
       return;
     if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
     const bounds = mesh.geometry.boundingBox;
     if (!bounds || bounds.isEmpty()) return;
+    // Large rigid batches pay vertex and normal-pass costs for every
+    // instance if even one is visible. Pack the visible transforms for
+    // those draws only. Any per-instance data would require matching
+    // remapping, so leave those (including foliage and burns) intact.
+    const compact =
+      mesh.count >= 12 &&
+      (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) *
+        mesh.count >=
+        6000 &&
+      !mesh.instanceColor &&
+      !mesh.material.transparent &&
+      !Object.values(mesh.geometry.attributes).some(
+        (a) =>
+          a instanceof T.InstancedBufferAttribute ||
+          a instanceof T.InterleavedBufferAttribute,
+      );
     batches.push({
+      packed: compact
+        ? new T.InstancedBufferAttribute(
+            new Float32Array(mesh.instanceMatrix.array.length),
+            16,
+          ).setUsage(T.DynamicDrawUsage)
+        : undefined,
+      slots: compact
+        ? new Uint32Array(mesh.instanceMatrix.count).fill(0xffffffff)
+        : undefined,
+      savedCount: 0,
+      changed: true,
       mesh,
       bounds,
       boxes: Array.from(
@@ -63,6 +99,7 @@ export function batchVisibility(scene: T.Scene) {
           entry.version !== mesh.instanceMatrix.version ||
           !entry.world.equals(mesh.matrixWorld)
         ) {
+          entry.changed = true;
           entry.version = mesh.instanceMatrix.version;
           entry.world.copy(mesh.matrixWorld);
           for (let i = 0; i < boxes.length; i++) {
@@ -75,12 +112,43 @@ export function batchVisibility(scene: T.Scene) {
         if (i === mesh.count) {
           mesh.visible = false;
           skipped.push(mesh);
+        } else if (entry.packed && entry.slots && !mesh.instanceColor) {
+          const { slots, packed } = entry;
+          let n = 0;
+          for (; i < mesh.count; i++) {
+            if (!view.intersectsBox(boxes[i])) continue;
+            if (slots[n] !== i) entry.changed = true;
+            slots[n++] = i;
+          }
+          if (n === mesh.count || mesh.count - n < mesh.count / 8) continue;
+          if (entry.changed || n !== entry.packedCount) {
+            for (let j = 0; j < n; j++)
+              packed.copyAt(j, mesh.instanceMatrix, slots[j]);
+            packed.clearUpdateRanges();
+            packed.addUpdateRange(0, n * 16);
+            packed.needsUpdate = true;
+            entry.packedCount = n;
+            entry.changed = false;
+          }
+          // Three caches the sphere on the mesh, including during sorting.
+          // Its first computation must include the offscreen instances too.
+          if (!mesh.boundingSphere) mesh.computeBoundingSphere();
+          entry.savedCount = mesh.count;
+          entry.matrices = mesh.instanceMatrix;
+          mesh.instanceMatrix = packed;
+          mesh.count = n;
+          compacted.push(entry);
         }
       }
     },
     restore() {
       for (const mesh of skipped) mesh.visible = true;
       skipped.length = 0;
+      for (const entry of compacted) {
+        entry.mesh.instanceMatrix = entry.matrices!;
+        entry.mesh.count = entry.savedCount;
+      }
+      compacted.length = 0;
     },
   };
 }

@@ -23,7 +23,7 @@ it("ships a distinct panoramic WebP for every range reward", () => {
     expect(width / height).toBeCloseTo(3, 0);
     sources.add(file.toString("base64"));
   }
-  expect(sources.size).toBe(18);
+  expect(sources.size).toBe(RANGE_MAPS.length);
 });
 
 it("gives every family a unique silhouette, contour drawing and trim pattern", () => {
@@ -53,7 +53,7 @@ it("registers an individual focal point and secondary motif inside each print", 
   expect(motifs.size).toBe(RANGE_MAPS.length);
 });
 
-it("registers all 108 portraits and keeps the AK cover aligned after a swap", () => {
+it("registers all weapon portraits and keeps the AK cover aligned after a swap", () => {
   const keys = { ak47: "foundry-receiver", m4: "m4-hydro", famas: "famas-shell",
     uzi: "uzi-stripe", rifle: "rifle-walnut", deagle: "deagle-fold" } as const;
   for (const { id } of RANGE_MAPS) {

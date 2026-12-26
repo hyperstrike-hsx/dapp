@@ -1347,6 +1347,7 @@ void RE_Direct_Leaf( const in IncidentLight directLight, const in vec3 geometryP
   reflectedLight.directDiffuse += directLight.color * treeTint * ( ( treeWrap * 0.7 + treeGlow * 1.0 + treeBack * ( 0.7 + 0.5 * treeToSun ) ) * treeThru * RECIPROCAL_PI );
 }
 #undef RE_Direct
+#define HS_TRANSLUCENT_LEAF
 #define RE_Direct RE_Direct_Leaf
 `;
 

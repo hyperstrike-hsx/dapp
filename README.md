@@ -113,7 +113,7 @@ pnpm chain:index
 
 ## Design and assets
 
-[DESIGN.md](DESIGN.md) defines grounded industrial materials, mint/teal brand surfaces, orange accents and readable financial state. The range has local 2K PBR maps, contact occlusion, fixed-resolution rendering, restrained bloom and shoulder-aligned weapon convergence. It does not use ray tracing or Valve game assets. All 18 ranges share the detailed AK, five other weapon finishes, fitted gloves and material-specific impacts. Each venue has its own lighting, props and breakable targets. See the [range art playbook](docs/RANGE_ART_PLAYBOOK.md) for gameplay captures, the map and weapon reference, the Horde asset pipeline and repeatable browser checks.
+[DESIGN.md](DESIGN.md) defines grounded industrial materials, mint/teal brand surfaces, orange accents and readable financial state. The range has local 2K PBR maps, contact occlusion, fixed-resolution rendering, restrained bloom and shoulder-aligned weapon convergence. It does not use ray tracing or Valve game assets. All 22 ranges share the detailed AK, five other weapon finishes, fitted gloves and material-specific impacts. Each venue has its own lighting, props and breakable targets. See the [range art playbook](docs/RANGE_ART_PLAYBOOK.md) for gameplay captures, the map and weapon reference, the Horde asset pipeline and repeatable browser checks.
 
 Texture and model attribution lives alongside assets in `apps/web/public/textures/README.md` and `apps/web/public/models/README.md`.
 

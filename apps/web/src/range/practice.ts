@@ -144,6 +144,8 @@ export function practice(
   );
   const piston = new T.CylinderGeometry(0.048, 0.048, 1, 12).translate(0, 0.5, 0);
   const carriage = new T.CylinderGeometry(0.062, 0.062, 0.52, 12).rotateZ(Math.PI / 2);
+  // Keep the low bullseyes above the tops of the elephant grass.
+  const clearance = (lane:number) => id==="jungle" ? Math.max(0,.52-lanes[lane][2]) : 0;
   const pivots = lanes.map(([x, z], i) => {
     const stand = new T.Group();
     stand.position.set(x, 0, z);
@@ -235,7 +237,7 @@ export function practice(
     sightPoint(out: T.Vector3) {
       if (!live || !round || closing) return false;
       const [x, z, travel] = lanes[current.lane];
-      out.set(x, hingeY + travel + 1.05, z);
+      out.set(x, hingeY + travel + clearance(current.lane) + 1.05, z);
       return true;
     },
     label: () => (live ? "STOP DRILL" : "START 8-TARGET DRILL"),
@@ -327,7 +329,7 @@ export function practice(
       }
       const u = Math.min(1, time / rise);
       current.pivot.rotation.x = tilt(time);
-      current.extend(liftHeight(current.lane, time));
+      current.extend(liftHeight(current.lane, time) + clearance(current.lane)*u*u*(3-2*u));
       armed = u >= 0.44;
       if (time >= windowSeconds(round)) {
         lower();

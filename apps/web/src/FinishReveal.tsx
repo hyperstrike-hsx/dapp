@@ -140,7 +140,7 @@ export function FinishReveal({
             />
           ))}
         </div>
-        <small>Equipped on all 6 weapons &nbsp; · &nbsp; {owned.length}/18 families</small>
+        <small>Equipped on all 6 weapons &nbsp; · &nbsp; {owned.length}/{RANGE_MAPS.length} families</small>
       </section>
       <footer className="reward-actions">
         <FinishMint id={equipped} account={account} connect={connect} />

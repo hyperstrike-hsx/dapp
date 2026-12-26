@@ -319,7 +319,7 @@ export function createArms(anisotropy: number, manager: THREE.LoadingManager, is
   const depenetrate = (s: Side, whole: Contact) => {
     // Only the fixed body pushes a hand away: parts it works or carries are there to be held.
     const contact = whole.body;
-    if (whole.closest(s.target.position, 0.22) === Infinity) return false;
+    if (!whole.overlaps(s.target.position, 0.22)) return false;
     const pose = s.target;
     let palm = palms.get(s);
     if (palm && palm.body === contact && palm.cup === s.cup && palm.start.equals(pose.position) && palm.rotation.equals(pose.quaternion)) {
@@ -379,7 +379,7 @@ export function createArms(anisotropy: number, manager: THREE.LoadingManager, is
     chain.forEach((joint, n) => joints[n].setFromMatrixPosition(joint.bone.matrixWorld).applyMatrix4(toHands));
     joints[3].setFromMatrixPosition(rig.tips[index].matrixWorld).applyMatrix4(toHands);
     for (let n = from; n < 3; n += 1) for (const t of [0.34, 0.67, 1]) {
-      if (contact.closest(point.lerpVectors(joints[n], joints[n + 1], t), radii[n] * slim) < radii[n] * slim) return true;
+      if (contact.overlaps(point.lerpVectors(joints[n], joints[n + 1], t), radii[n] * slim)) return true;
     }
     return false;
   };
@@ -409,7 +409,7 @@ export function createArms(anisotropy: number, manager: THREE.LoadingManager, is
     rig.thumb.forEach((joint, n) => curlTo(joint, s.laid ? s.flex[12 + n] : Math.min(s.flex[12 + n], OPEN[n])));
     const thumbBone = rig.thumb[0].bone;
     /** How much of the thumb is in the way with its base swung and lifted like this: zero when it is clear. */
-    const thumbBlocked = (swing: number, lift: number) => {
+    const thumbBlocked = (swing: number, lift: number, best: number) => {
       thumbTo(rig, swing, s.flex[12] + lift, s.base[1], s.base[2]);
       thumbBone.updateWorldMatrix(false, true);
       rig.thumb.forEach((joint, n) => joints[n].setFromMatrixPosition(joint.bone.matrixWorld).applyMatrix4(toHands));
@@ -417,13 +417,16 @@ export function createArms(anisotropy: number, manager: THREE.LoadingManager, is
       let count = 0;
       for (let n = 1; n < 3; n += 1) for (const t of [0.34, 0.67, 1]) {
         const radius = TUNING.thumbRadius[n] * slim;
-        if (contact.closest(point.lerpVectors(joints[n], joints[n + 1], t), radius) < radius) count += 3;
+        if (contact.overlaps(point.lerpVectors(joints[n], joints[n + 1], t), radius)) count += 3;
+        // Every remaining penalty is positive. Ties keep the earlier pose.
+        if (count >= best) return count;
       }
       // A cupped palm has the ball of the thumb pressed round what it holds on purpose.
       if (s.cup > 0) return count;
       thumbToHands.multiplyMatrices(toHands, thumbBone.matrixWorld);
       for (const sample of rig.skin) {
-        if (sample.onThumb && contact.body.closest(point.copy(sample.onThumb).applyMatrix4(thumbToHands), SKIN_RADIUS) < SKIN_RADIUS * 0.8 * slim) count += 1;
+        if (sample.onThumb && contact.body.overlaps(point.copy(sample.onThumb).applyMatrix4(thumbToHands), SKIN_RADIUS * 0.8 * slim)) count += 1;
+        if (count >= best) return count;
       }
       return count;
     };
@@ -437,7 +440,7 @@ export function createArms(anisotropy: number, manager: THREE.LoadingManager, is
       left = Infinity;
       const attempt = (aside: number, nextLift: number) => {
         if (left === 0) return;
-        const count = thumbBlocked(s.base[0] + aside, nextLift);
+        const count = thumbBlocked(s.base[0] + aside, nextLift, left);
         if (count < left) { swing = s.base[0] + aside; lift = nextLift; left = count; }
       };
       attempt(0, 0);
@@ -582,7 +585,7 @@ export function createArms(anisotropy: number, manager: THREE.LoadingManager, is
       thumbToHands.multiplyMatrices(toHands, first.bone.matrixWorld);
       let total = 0;
       for (const sample of rig.skin) {
-        if (sample.onThumb && contact.body.closest(point.copy(sample.onThumb).applyMatrix4(thumbToHands), SKIN_RADIUS) < SKIN_RADIUS * 0.8) total += 0.0015;
+        if (sample.onThumb && contact.body.overlaps(point.copy(sample.onThumb).applyMatrix4(thumbToHands), SKIN_RADIUS * 0.8)) total += 0.0015;
       }
       return total;
     };
@@ -677,7 +680,7 @@ export function createArms(anisotropy: number, manager: THREE.LoadingManager, is
       elbowAt.copy(s.elbow).add(shifted.set(x, y, z)).applyMatrix4(sleeveToHands).sub(wristAt).setLength(TUNING.sleeveLength);
       for (const t of [0.1, 0.3, 0.55, 0.8, 1]) {
         const radius = TUNING.sleeveRadius * (0.8 + 0.2 * t);
-        if (contact.closest(point.copy(wristAt).addScaledVector(elbowAt, t), radius) < radius) return false;
+        if (contact.overlaps(point.copy(wristAt).addScaledVector(elbowAt, t), radius)) return false;
       }
       return true;
     };

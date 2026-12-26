@@ -91,7 +91,7 @@ try {
     rpc,
   );
   assert.equal(await c.PRICE(), parseEther("1"));
-  assert.equal(await c.FAMILIES(), 18n);
+  assert.equal(await c.FAMILIES(), 22n);
   assert.equal(await c.familyCount(ZeroAddress), 0n);
   assert.equal(await c.treasury(), treasury);
   console.log(

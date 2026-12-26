@@ -23,6 +23,19 @@ export function stationHardware(materials: RangeEnvironment["materials"]) {
     batch.get(mat)!.push(mesh.translate(x, y, z));
   }
   const { darkMetal, structural, brushed } = materials;
+  // The posts, stays and exhibit are rigid parts of the casting. Use the same
+  // authored UVs for these parts while merging the other trim by material.
+  function support(geometry: THREE.BufferGeometry, material: THREE.Material) {
+    const mesh = new THREE.Mesh(geometry,material);
+    mesh.castShadow = mesh.receiveShadow = true;
+    fixed.add(mesh);
+  }
+  support(new RoundedBoxGeometry(3.12,1.62,.07,2,.02).translate(0,1.3,.16),materials.machine);
+  for (const sign of [-1,1]) {
+    support(new THREE.CylinderGeometry(.045,.055,1.62,12).translate(sign*1.42,1.21,-.42),brushed);
+    support(new THREE.CylinderGeometry(.03,.03,.2,10).translate(sign*1.2,.5,.16),brushed);
+    support(new THREE.BoxGeometry(.035,.035,.74).rotateX(-.72).translate(sign*1.42,.74,-.74),structural);
+  }
   const box = (w: number, h: number, d: number, r = 0.014) => new RoundedBoxGeometry(w, h, d, 1, r);
   const bolt = () => new THREE.CylinderGeometry(0.026, 0.026, 0.024, 6).rotateX(Math.PI / 2);
   for (const s of [-1, 1]) {
@@ -91,9 +104,25 @@ export function stationHardware(materials: RangeEnvironment["materials"]) {
       parent.add(shell);
       pieces.forEach((p) => p.dispose());
     }
-  return (station: THREE.Group, head: THREE.Group) => {
-    station.add(fixed.clone());
-    head.add(moving.clone());
+  // All stations share the same casting. Preserve position-only interaction
+  // meshes in the station group and keep swivelling parts in head space.
+  return (scene: THREE.Scene, stations: THREE.Group[], heads: THREE.Group[]) => {
+    const hardware: THREE.InstancedMesh[] = [];
+    for (const child of fixed.children) {
+      const shell = child as THREE.Mesh;
+      const batch = new THREE.InstancedMesh(shell.geometry,shell.material,stations.length);
+      batch.castShadow = shell.castShadow;
+      batch.receiveShadow = true;
+      batch.userData.trim = shell.userData.trim;
+      stations.forEach((group,i) => {
+        group.updateMatrix();
+        batch.setMatrixAt(i,group.matrix);
+      });
+      scene.add(batch);
+      hardware.push(batch);
+    }
+    for (const head of heads) head.add(moving.clone());
+    return () => hardware.forEach((mesh) => mesh.dispose());
   };
 }
 

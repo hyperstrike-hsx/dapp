@@ -1,0 +1,281 @@
+import * as T from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { waterMaterial } from "../water";
+import { STATIONS } from "../../markets";
+import type { SetDress } from "./expedition";
+
+export const shoreDistance = (x: number, z: number) =>
+  x - 1.18 - 0.58 * Math.sin(z * 0.47) - 0.24 * Math.sin(z * 1.17);
+export const waterLine = (x: number, z: number) =>
+  0.86 * T.MathUtils.smoothstep(shoreDistance(x, z), 0, 4.4);
+
+export function lagoon({ kit, rand, mat, put }: SetDress, sun: T.Vector3) {
+  // Mask the HDR panorama's inland horizon while retaining the sky and sun
+  // in the reflection probe. Fade to a bank of low maritime clouds.
+  const sky = kit.track(
+    new T.ShaderMaterial({
+      side: T.BackSide,
+      depthWrite: false,
+      vertexShader: `varying vec3 dir;
+    void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader: `varying vec3 dir;
+    float hash(vec2 p){return fract(sin(dot(mod(p, 421.),vec2(57.,113.)))*43758.54);}
+    float noise(vec2 p){vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+      return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+    void main(){
+      vec3 d=normalize(dir);float h=max(d.y,0.);
+      vec2 uv=d.xz/(h+.08)*1.6;
+      float cloud=.55*noise(uv)+.26*noise(uv*2.15)+.13*noise(uv*4.5)+.06*noise(uv*9.);
+      vec3 color=mix(vec3(1.48,2.1,2.27),vec3(.09,.53,1.24),pow(smoothstep(0.,.66,h),.41));
+      color=mix(color,vec3(2.4,2.49,2.46),smoothstep(.51,.73,cloud)*smoothstep(.01,.12,h));
+      color+=vec3(8.,6.5,4.)*pow(max(0.,dot(d,normalize(vec3(-.72,1.,.34)))),220.);
+      gl_FragColor=vec4(color,1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+    }),
+  );
+  const dome = new T.Mesh(kit.track(new T.SphereGeometry(184, 40, 20)), sky);
+  dome.renderOrder = -100;
+  dome.userData.infrastructure = true;
+  kit.scene.add(dome);
+
+  const time = { value: 0 };
+  kit.updates.push((now) => (time.value = now * 0.001));
+  const water = kit.track(
+    waterMaterial({
+      time,
+      toSun: sun,
+      key: "surf",
+      deep: 0x017a93,
+      bed: 0xffe6b3,
+      envMapIntensity: 1.04,
+      wind: [-1, 0.21],
+      steep: 0.048,
+      span: 3.85,
+      rate: 0.86,
+      ripple: 0.018,
+      caustics: 1.85,
+      causticSize: 0.84,
+      clarity: 1.65,
+      shoreReach: 1.5,
+      shoreFoam: 0.75,
+      driftFoam: 0.08,
+      lean: !kit.high,
+      field: `
+  void wField(vec2 p,float t,out float depth,out float shore,out vec2 flow,out float churn){
+    float d=p.x-1.18-.58*sin(p.y*.47)-.24*sin(p.y*1.17);
+    shore=max(.0,d+.21*sin(p.y*.88+t*1.74)+.12*sin(t*2.7+p.y*.27));
+    depth=.86*smoothstep(.0,4.4,d)+5.*smoothstep(8.,27.,d);
+    flow=vec2(-.37,.11);
+    float roller=sin(d*3.1+t*2.8+.41*sin(p.y*.77));
+    churn=.54*smoothstep(.62,.95,roller)*(1.-smoothstep(.2,4.8,d));
+  }`,
+      finish: `
+   if(shore<=.001) discard;
+   float lace=wNoise(p*6.+t*.32);
+   float lip=1.-smoothstep(.0,.13+.24*lace,shore);
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.95,1.,1.),lip);
+   diffuseColor.a=clamp(.29+.085*depth+.49*foam+.45*lip+.51*(1.-toEye.y),.32,1.);
+  `,
+    }),
+  );
+  water.transparent = true;
+  water.depthWrite = false;
+  const shader = water.onBeforeCompile;
+  water.onBeforeCompile = (program, renderer) => {
+    shader.call(water, program, renderer);
+    program.vertexShader =
+      "uniform float waterTime;\n" +
+      program.vertexShader.replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+   float swell=sin(position.x*1.64+waterTime*1.84+position.z*.24);
+   transformed.y+=smoothstep(.0,.48,position.y)*(.066*swell+.027*sin(position.z*1.6-position.x*.81+waterTime*2.2));`,
+      );
+  };
+  // Mesh and shot query share the same shoal profile. The smaller capillary
+  // waves stay on the GPU. Use a denser grid along the walkable waterline.
+  const sea = new T.PlaneGeometry(1, 1, 112, 192).rotateX(-Math.PI / 2);
+  const pos = sea.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const u = pos.getX(i) + 0.5,
+      v = pos.getZ(i) * 2;
+    const x = -0.6 + u * 12 + Math.pow(u, 10) * 136,
+      z = -10 + v * 35 + Math.pow(v, 9) * 105;
+    pos.setXYZ(i, x, waterLine(x, z), z);
+  }
+  sea.computeVertexNormals();
+  const surface = kit.place(new T.Mesh(sea, water), 0, 0, 0, false, true);
+  surface.userData.walkThrough = true;
+  kit.mirrorHidden.push(surface);
+  // Branching staghorn fans with light tips and flat shelves of plate coral.
+  const twigs: T.BufferGeometry[] = [];
+  function branch(p: T.Vector3, dir: T.Vector3, w: number, n: number) {
+    const q = p.clone().add(dir);
+    const bone = new T.CylinderGeometry(w * 0.63, w, dir.length() + w * 0.5, 6);
+    bone.applyQuaternion(
+      new T.Quaternion().setFromUnitVectors(
+        new T.Vector3(0, 1, 0),
+        dir.clone().normalize(),
+      ),
+    );
+    bone.translate((p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2);
+    twigs.push(bone);
+    if (n)
+      for (const side of [-1, 1])
+        branch(
+          q,
+          dir
+            .clone()
+            .multiplyScalar(0.52)
+            .add(new T.Vector3(side * 0.48, 0.31, rand() * 0.45 - 0.23))
+            .normalize()
+            .multiplyScalar(dir.length() * 0.78),
+          w * 0.73,
+          n - 1,
+        );
+  }
+  for (let i = 0; i < 4; i++)
+    branch(
+      new T.Vector3(),
+      new T.Vector3((i - 1.5) * 0.11, 0.22, rand() * 0.19 - 0.1),
+      0.044,
+      3,
+    );
+  const coral = mergeGeometries(twigs),
+    plate = new T.SphereGeometry(1, 10, 5),
+    base = new T.DodecahedronGeometry(1, 0);
+  twigs.forEach((g) => g.dispose());
+  const tones = [0xff663e, 0xffbb53, 0xab598f, 0xf5c18b].map((c) => mat(c)),
+    reef = mat(0x736c55);
+  for (let i = 0; i < 70; i++) {
+    const x = 4.4 + rand() * 8,
+      z = 12 - rand() * 45,
+      size = 0.49 + rand() * 0.53;
+    put(
+      base,
+      reef,
+      [x, 0.04, z],
+      [size, 0.42 * size, size],
+      [0.1, rand() * 6, 0.22],
+    );
+    put(
+      coral,
+      tones[i % 4],
+      [x, size * 0.29, z],
+      [size, size, size],
+      [0.12, rand() * 6, 0.08],
+    );
+    for (let j = 0; j < 4; j++)
+      put(
+        plate,
+        tones[(i + 1) % 4],
+        [x + 0.28 * Math.sin(j), 0.13 + j * 0.095, z + 0.37 * Math.cos(j)],
+        [0.38, 0.05, 0.31],
+        [0.13, rand() * 6, 0.15],
+      );
+  }
+}
+
+export function reedBed({ kit, rand }: SetDress) {
+  // A single instanced draw. The last six footfalls push blades away and
+  // leave a short recovering trail independent of the ambient wind.
+  const count = 34000,
+    time = { value: 0 },
+    bounds = new T.Vector4(1, 1, -1, -1),
+    trail = Array.from({ length: 6 }, () => new T.Vector4(0, 0, -10, 0));
+  const geo = new T.PlaneGeometry(1, 1, 1, 3).translate(0, 0.5, 0);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++)
+    pos.setX(i, pos.getX(i) * (1 - 0.99 * pos.getY(i)));
+  const material = kit.track(
+    new T.MeshStandardMaterial({ roughness: 0.83, side: T.DoubleSide }),
+  );
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.reedTime = time;
+    shader.uniforms.trail = { value: trail };
+    shader.uniforms.trailBounds = { value: bounds };
+    shader.vertexShader =
+      "uniform float reedTime; uniform vec4 trail[6]; uniform vec4 trailBounds;\n" +
+      shader.vertexShader.replace(
+        "#include <project_vertex>",
+        `
+     vec3 grass=(instanceMatrix*vec4(transformed,1.)).xyz;
+     vec2 root=instanceMatrix[3].xz;
+     float f=position.y*position.y;
+     vec2 bend=vec2(.17+.11*sin(root.x*.81+root.y*.64+reedTime*2.),.09*cos(root.y+reedTime*2.7));
+     if(all(greaterThanEqual(root,trailBounds.xy)) && all(lessThanEqual(root,trailBounds.zw)))
+     for(int i=0;i<6;i++){
+       vec2 delta=root-trail[i].xy;
+       float age=reedTime-trail[i].z;
+       float strength=(1.-smoothstep(.08,.98,age))*(1.-smoothstep(.0,.88,length(delta)));
+       bend+=delta*strength*trail[i].w*3.1;
+     }
+     grass.xz+=bend*f;
+     grass.y-=min(.6,dot(bend,bend)*.64)*f;
+     vColor*=.31+.78*position.y;
+     vec4 mvPosition=modelViewMatrix*vec4(grass,1.);
+     gl_Position=projectionMatrix*mvPosition;
+   `,
+      );
+  };
+  const mesh = kit.track(new T.InstancedMesh(geo, material, count));
+  const pose = new T.Object3D(),
+    color = new T.Color();
+  for (let i = 0; i < count; i++) {
+    const x = rand() * 20 - 10,
+      z = rand() * 42 - 31;
+    pose.position.set(x, 0, z);
+    pose.rotation.set(
+      rand() * 0.52 - 0.26,
+      rand() * 6.28,
+      rand() * 0.52 - 0.26,
+    );
+    // A tamped skirt at each pedestal keeps grass from piercing the trim.
+    let clearance = 1;
+    for (const [sx, , sz] of STATIONS) {
+      const dx = x - sx,
+        dz = z - sz;
+      clearance = Math.min(
+        clearance,
+        T.MathUtils.smoothstep(dx * dx + dz * dz, 3.8, 7.4),
+      );
+    }
+    const height =
+      (0.32 + 0.68 * clearance) *
+      (1.09 + 0.18 * Math.sin(x * 1.62 + z * 0.82) + rand() * 0.33);
+    pose.scale.set(0.045 + rand() * 0.085, height, 1);
+    pose.updateMatrix();
+    mesh.setMatrixAt(i, pose.matrix);
+    mesh.setColorAt(
+      i,
+      color.setHSL(
+        0.19 + rand() * 0.091,
+        0.37 + rand() * 0.33,
+        0.21 + rand() * 0.19,
+      ),
+    );
+  }
+  mesh.name = "Elephant grass";
+  mesh.receiveShadow = true;
+  mesh.userData.walkThrough = true;
+  mesh.userData.infrastructure = true;
+  kit.scene.add(mesh);
+  kit.mirrorHidden.push(mesh);
+  kit.probeHidden.push(mesh);
+  let next = 0;
+  kit.updates.push((now) => (time.value = now * 0.001));
+  return (p: T.Vector3, e: number) => {
+    trail[next++ % trail.length].set(p.x, p.z, time.value, 0.72 + e);
+    // Outside this rectangle every trail weight is exactly zero.
+    bounds.set(Infinity, Infinity, -Infinity, -Infinity);
+    for (const step of trail) {
+      if (!step.w || time.value - step.z > 1) continue;
+      bounds.x = Math.min(bounds.x, step.x - 0.89);
+      bounds.y = Math.min(bounds.y, step.y - 0.89);
+      bounds.z = Math.max(bounds.z, step.x + 0.89);
+      bounds.w = Math.max(bounds.w, step.y + 0.89);
+    }
+  };
+}

@@ -27,18 +27,18 @@ it("persists one finish per perfect range, validates ownership and can restore s
     expect(getCollection().equipped).toBe(id);
     names.add(families[id][0]);
   }
-  expect(names.size).toBe(18);
-  expect(changed).toHaveBeenCalledTimes(18);
+  expect(names.size).toBe(RANGE_MAPS.length);
+  expect(changed).toHaveBeenCalledTimes(RANGE_MAPS.length);
   off();
   expect(earnFinish("dam")).toContain("EQUIPPED");
-  expect(getCollection().owned).toHaveLength(18);
-  expect(changed).toHaveBeenCalledTimes(18);
+  expect(getCollection().owned).toHaveLength(RANGE_MAPS.length);
+  expect(changed).toHaveBeenCalledTimes(RANGE_MAPS.length);
   vi.resetModules();
   const restored = await import("./families");
   expect(restored.getCollection()).toEqual(getCollection());
   restored.selectFinish(null);
   expect(restored.getCollection().equipped).toBe(null);
-  expect(restored.getCollection().owned).toHaveLength(18);
+  expect(restored.getCollection().owned).toHaveLength(RANGE_MAPS.length);
 });
 
 it("a miss, replay or early exit never grants an unearned finish", () => {
@@ -308,9 +308,9 @@ it("keeps local qualifications and wallet holdings separate across account chang
   expect(restored.getCollection().owned).toEqual(["foundry", "office"]);
 });
 
-it("keeps the permanent token numbers aligned with all 18 range codes", async () => {
+it("keeps the permanent token numbers aligned with all range codes", async () => {
   const { tokenId, finishIds } = await import("../../../../packages/range-drill/index");
-  expect(finishIds).toHaveLength(18);
+  expect(finishIds).toHaveLength(RANGE_MAPS.length);
   for (const entry of RANGE_MAPS) expect(tokenId(entry.id)).toBe(Number(entry.code));
 });
 

@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { brushedMetal, paintedSteel, pbrMaterial, tile } from "../pbr";
 import {
-  archedWall, canvasTexture, createKit, hazardTexture, projectUv, softBox, softDiscTexture, worldBox,
+  archedWall, canvasTexture, createKit, indexedPart, hazardTexture, projectUv, softBox, softDiscTexture, worldBox,
   type RangeEnvironment, type RangeOptions, type Transform,
 } from "../kit";
 import { createProps, type PropItem } from "../props";
@@ -854,7 +854,7 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
     const groups = new Map<THREE.Material, THREE.BufferGeometry[]>();
     const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), euler = new THREE.Euler();
     const add = (material: THREE.Material, geometry: THREE.BufferGeometry, x = 0, y = 0, z = 0, rotation: V3 = [0, 0, 0], scale: V3 = [1, 1, 1]) => {
-      const part = mergeable(geometry);
+      const part = indexedPart(geometry);
       part.applyMatrix4(matrix.compose(new THREE.Vector3(x, y, z), turn.setFromEuler(euler.set(...rotation)), new THREE.Vector3(...scale)));
       const list = groups.get(material);
       if (list) list.push(part); else groups.set(material, [part]);

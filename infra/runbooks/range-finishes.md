@@ -2,7 +2,7 @@
 
 Scoring 8/8 unlocks the selected family for free on this device. Anyone can call `mint(uint256 family)` directly with exactly 1 native HYPE on HyperEVM, plus gas. Both paths cover all six weapons. No challenge proof, award key, receipt service or token allowance is needed.
 
-IDs 1 through 18 correspond to the permanent range codes. Each wallet may mint each ID once. The ERC-1155 collection forwards payment to the immutable treasury in the same transaction. A refused payment reverts the mint. There is no admin mint, upgrade, transfer or burn path. The token contains on-chain JSON and SVG identification. The weapon art is rendered by the game.
+IDs 1 through 22 correspond to the permanent range codes. Each wallet may mint each ID once. The ERC-1155 collection forwards payment to the immutable treasury in the same transaction. A refused payment reverts the mint. There is no admin mint, upgrade, transfer or burn path. The token contains on-chain JSON and SVG identification. The weapon art is rendered by the game.
 
 Follow the [Remix release instructions](skin-launch.md) for the static prediction launch. Keep the original collection address in future clients so players can recover their purchases through wallet balance reads. Losing wallet access can permanently lose access to a paid unlock.
 

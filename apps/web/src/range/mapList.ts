@@ -94,6 +94,26 @@ export const RANGE_MAPS = [
     brief: "A trading floor after the close. Rows of dark desks and sleeping screens, ticker boards still running and the city going dusk through the blinds.",
     setting: "Indoor · office floor", light: "Dusk through blinds, screens", air: "Clear, conditioned", sound: "Server fans, air handling, a phone ringing out",
   },
+  {
+    id:"atoll",code:"19",name:"ATOLL",line:"Coral lagoon · high tide",
+    brief:"Follow the sandbar to a turquoise reef. Wade into the breakers on the right, with the palm huts and the dry firing line behind you.",
+    setting:"Outdoor · coral reef", light:"Tropical sun, refracted light",air:"Salt spray",sound:"Surf, wind, coastal birds",
+  },
+  {
+    id:"hospital",code:"20",name:"HOSPITAL",line:"Isolation ward · power failure",
+    brief:"The emergency circuit is failing. Watch the gurneys and the observation windows as screams carry down the ward.",
+    setting:"Indoor · isolation unit", light:"Failing tubes, red beacons",air:"Cold haze",sound:"Failing relays, cries, ventilation",
+  },
+  {
+    id:"jungle",code:"21",name:"JUNGLE",line:"Vietnam · elephant grass",
+    brief:"Bamboo and palms crowd a clearing in Vietnam. Crouch in the elephant grass to slip out of sight. Firing gives your position away.",
+    setting:"Outdoor · jungle",light:"Sun through the canopy",air:"Humid mist",sound:"Tree frogs, insects and leaves",
+  },
+  {
+    id:"catacombs",code:"22",name:"CATACOMBS",line:"Paris · the ossuary",
+    brief:"Descend into the old quarries beneath Paris. Candlelight picks out rows of skulls and long bones under the limestone vaults.",
+    setting:"Underground · ossuary",light:"Flickering amber pools",air:"Cold limestone dust",sound:"Water drops, draughts and vaulted echoes",
+  },
 ] as const;
 
 export type RangeMapId = (typeof RANGE_MAPS)[number]["id"];

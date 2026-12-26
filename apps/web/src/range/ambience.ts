@@ -1284,6 +1284,10 @@ const details: Record<RangeMapId, EventSpec> = {
   glasshouse: {cue:"treeFrog",where:spot([8,5],[-8,-13]),every:[16,36],group:"life",pitch:[1.19,1.29]},
   dam: {cue:"reedWash",where:spot([-13,-6,-2],[-13,-16,-2]),every:[8,19],pitch:[.58,.72]},
   cinema: {cue:"actuator",where:spot([0,10,5]),every:[29,45],db:[-6,-3]},
+  atoll:{cue:"reedWash",where:spot([6,-4],[7,4]),every:[6,14]},
+  hospital:{cue:"tubeFlicker",where:spot([0,1,4],[0,-7,4]),every:[5,13]},
+  jungle:{cue:"treeFrog",where:spot([-7,3],[8,-13]),every:[6,18],group:"life"},
+  catacombs:{cue:"drip",where:spot([7,3],[-7,-6],[2,-11]),every:[3,9]},
   office: {cue:"actuator",where:spot([8,-9],[-8,-17]),every:[19,39],pitch:[1.12,1.34]},
 };
 
@@ -1599,6 +1603,18 @@ const MAPS: Record<RangeMapId, MapSpec> = {
     ],
   },
   // Trading floor after the close: air handling, the server room behind glass, lamps, a telephone nobody is there to answer, the city below.
+  atoll:{ground:["sand"],wind:.66,own:["splash"],beds:[
+    {src:"pink",bands:[{f:530,q:.5,roam:.5}],db:-33,sway:5,wide:true}],
+    events:[{cue:"reedWash",every:[3,8],where:spot([6,3],[6,-8])}]},
+  jungle:{ground:["sand"],wind:.32,beds:[
+    {src:"pink",bands:[{f:2100,q:.6,roam:.45}],db:-36,sway:3,wide:true}],
+    events:[{cue:"cricket",every:[6,14],where:spot([8,3],[-8,-4]),group:"life"}]},
+  hospital:{ground:["tile"],wind:.02,own:["tubeFlicker"],beds:[
+    {src:"hum",db:-35,sway:2,group:"machine"},{src:"fan",at:[8,-8],reach:6,db:-29,sway:2,group:"machine"}],
+    events:[{cue:"doorSlamFar",every:[18,39],where:beyond("left",5,15)},{cue:"relayClack",every:[9,17],where:spot([7,1],[-6,-15])}]},
+  catacombs:{ground:["cobble"],wind:.08,beds:[
+    {src:"brown",bands:[{f:107,q:4,roam:.28}],db:-32,sway:4,wide:true}],
+    events:[{cue:"chainRattle",every:[18,37],where:spot([-8,3],[8,-16]),pitch:[.55,.72]}]},
   office: {
     ground: ["felt"], wind: 0.03,
     own: ["shutterCreak", "tubeFlicker"],

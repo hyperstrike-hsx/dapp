@@ -6,6 +6,7 @@ import { finishFanfare } from "./range/sound";
 import { earnFinish, getCollection, cycleFinish, families, issue } from "./range/families";
 import { loadFinishArt } from "./range/weapon";
 import { surfaceQueue } from "./range/surfaceQueue";
+import { fireStress } from "./range/fireStress";
 import { destruction } from "./range/fracture";
 import { warmPasses } from "./range/warmPasses";
 import { practice } from "./range/practice";
@@ -633,7 +634,9 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       roomPrompt.current = label;
       roomSink.current?.(label);
     };
-    const damage = destruction(scene,range,quality === "HIGH",ambience.cue);
+    const stress = import.meta.env.DEV && new URLSearchParams(location.search).has("fireStress")
+      ? fireStress(scene, range) : undefined;
+    const damage = destruction(scene,range,quality === "HIGH",ambience.cue,stress?.roll);
     const look = range.look;
     if (quality === "HIGH") localReflections(scene, range.probeAt, Math.max(6, Math.min(16, look.hazeCeiling)));
     scene.background = new THREE.Color(look.background);
@@ -641,7 +644,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     renderer.toneMappingExposure = look.exposure;
     camera.far = look.far;
     camera.updateProjectionMatrix();
-    const batches = batchVisibility(scene);
+
     const ballistics = createBallistics(scene, ambience.cue);
     range.mirrorHidden.push(...ballistics.transient);
     const strikeFx = createStrikeFx(scene);
@@ -877,7 +880,14 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     });
     const shown = stations.map(() => 0);
     const marketAt = (station: number) => stations[station][shown[station]];
-    const marketPositions = stations.map((list) => new THREE.Vector3(...list[0].position));
+    const marketPositions = stations.map(([market]) => {
+      const centre = new THREE.Vector3(...market.position);
+      // The bottom of a vote panel is 42 cm above the station base. Clear the
+      // highest wave crest and the tall grass without moving a station in plan.
+      if (map === "atoll" && centre.x > 0) centre.y += .72;
+      if (map === "jungle") centre.y += 1.08;
+      return centre;
+    });
     const heads: THREE.Group[] = [];
     const dialMeshes: THREE.Mesh[] = [];
     const dialTextures: THREE.CanvasTexture[] = [];
@@ -911,11 +921,14 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       [1.64, 0.36], [1.6, 0.4], [1.5, 0.42], [1.46, 0.42], [1.42, 0.4], [0, 0.4],
     ].map(([x, y]) => new THREE.Vector2(x, y)), 56);
     projectUv(plinthGeometry, 1.3);
-    const postGeometry = new THREE.CylinderGeometry(0.045, 0.055, 1.62, 12);
+    const riserHeight = map === "atoll" ? .72 : map === "jungle" ? 1.08 : 0;
+    const riser = riserHeight ? projectUv(new THREE.LatheGeometry([
+      [0,-riserHeight],[1.94,-riserHeight],[1.94,-riserHeight+.08],
+      [1.73,-riserHeight+.16],[1.63,-riserHeight+.17],[1.63,-.18],
+      [1.76,-.17],[1.87,-.08],[1.87,0],
+    ].map(([x,y])=>new THREE.Vector2(x,y)),56),1.3) : null;
     const screenShell = new RoundedBoxGeometry(3.56, 2.19, 0.2, 3, 0.035);
-    const exhibitShell = new RoundedBoxGeometry(3.12, 1.62, 0.07, 2, 0.02);
     const voteShell = new RoundedBoxGeometry(1.5, 0.61, 0.06, 2, 0.015);
-    const braceGeometry = new THREE.BoxGeometry(0.035, 0.035, 0.74);
 
     const installHardware = stationHardware(range.materials);
     const withQuote=(market:IndexMarket)=>{
@@ -943,6 +956,11 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       group.add(stationLight);
       stationLights.push(stationLight);
       stationMajorities.push(initialVoteCount?.YES === initialVoteCount?.NO ? "TIE" : initialVoteCount?.YES > initialVoteCount?.NO ? "YES" : "NO");
+      if (riser && group.position.y > 0) {
+        const support = solid(riser, structural, 0, 0, 0, group);
+        support.userData.marketIndex = index;
+        interactiveMeshes.push(support);
+      }
       const base = solid(plinthGeometry, darkMetal, 0, 0, 0, group);
       base.userData.marketIndex = index;
       interactiveMeshes.push(base);
@@ -956,18 +974,11 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       group.add(ring);
       stationRingMaterials.push(ringMaterial);
 
-      // Twin masts and rear stays carry the display instead of leaving it floating.
-      for (const x of [-1.42, 1.42]) {
-        solid(postGeometry, brushed, x, 1.21, -0.42, group);
-        const stay = solid(braceGeometry, structural, x, 0.74, -0.74, group);
-        stay.rotation.x = -0.72;
-      }
       // The display turns about its own upright when the station moves on to its next market.
       const head = new THREE.Group();
       head.position.set(0, HEAD_Y, -0.42);
       group.add(head);
       heads.push(head);
-      installHardware(group, head);
       // The spindle it rises and turns on, out of sight behind the exhibit until then.
       if (list.length > 1) solid(new THREE.CylinderGeometry(0.055, 0.055, 0.9, 16), brushed, 0, -1.5, 0, head);
       const screenFrame = solid(screenShell, machine, 0, 0, 0, head);
@@ -984,8 +995,6 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       const skinTexture = stationLabel(market, 0, list.length, true);
       skinTexture.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
       skinTextures.push(skinTexture);
-      solid(exhibitShell, machine, 0, 1.3, 0.16, group);
-      for (const x of [-1.2, 1.2]) solid(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 10), brushed, x, 0.5, 0.16, group);
       const officialSkin = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 1.5), displayMaterial(skinTexture));
       officialSkin.position.set(0, 1.3, 0.2);
       officialSkin.userData.marketIndex = index;
@@ -1037,6 +1046,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       exhibitGroups.push(group);
     });
 
+    const releaseHardware = installHardware(scene, exhibitGroups, heads);
     refreshQuotes.current=()=>stations.forEach((list,i)=>{
       const texture=screenMaterials[i].emissiveMap;
       if(!texture)return;
@@ -1260,6 +1270,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
         roomShadows.push(object.shadow);
       }
     });
+    const batches = batchVisibility(scene);
     let darkness = 0;
 
     const keys = new Set<string>();
@@ -1301,7 +1312,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     // Aiming: held on the right mouse button. `aim` eases 0→1; looking slows by the magnification.
     let forceScope = false, aim = 0, lookScale = 1, hideCrosshair = false, aimHeld = false;
     // Stance: eye height standing and ducked, and a jump (height off the floor, and how fast it is changing).
-    const EYE = 1.62, DUCK = 1.1, JUMP = 4.1, GRAVITY = 13.5;
+    const EYE = 1.62, DUCK = map==="jungle" ? .69 : 1.1, JUMP = 4.1, GRAVITY = 13.5;
     const RUN = 5.1, WALK = 2.65, CREEP = 1.9;
     let eye = EYE, lift = 0, rise = 0, airborne = false, landedAt = -1e6, gait = 0;
     // Looking a weapon over (F): how far it is turned, eased so whatever interrupts it lets go gently.
@@ -1383,6 +1394,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     // Wave mode (unlocked with the Konami code).
     let shake = 0;
     const horde = createHorde({
+      concealed: (now) => map==="jungle" && camera.position.y<.85 && now-lastShotAt>1750,
       scene,
       // The alarm beacons are the stations' own lights, borrowed: the stations go dark for the mode.
       lamps: stationLights,
@@ -2273,6 +2285,9 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     if (import.meta.env.DEV) {
       // Dev-only camera hook for automated visual checks (pointer lock is unavailable headless).
       (window as unknown as Record<string, unknown>).__hsRange = {
+        ignite: () => stress?.start(hit => damage.strike(hit, 200, ballistics.erase, traceRoom)),
+        fireState: stress?.sample,
+        lastShot: () => lastShotAt,
         view: (x: number, z: number, nextYaw: number, nextPitch = 0) => { camera.position.x = x; camera.position.z = z; yaw = nextYaw; pitch = nextPitch; },
         flash: (energy = 1) => { muzzleEnergy = energy; lastShotAt = performance.now() + 22 * Math.log(Math.max(.0001, energy)); },
         shoot: () => { if (magazines[current] > 0) fireShot(performance.now()); },
@@ -2296,7 +2311,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
           for (let lane = 1; lane <= 8; lane++) {
             const plate = drill.rack.getObjectByName("Silhouette " + lane)!;
             const centre = plate.parent!.getWorldPosition(new THREE.Vector3());
-            centre.y = 1.22 + lanes[lane - 1][2];
+            centre.y = 1.22 + Math.max(map === "jungle" ? .52 : 0, lanes[lane - 1][2]);
             for (const z of [3.8, 5, 7.2, 8.9]) for (const x of [-1.3, 0, 1.3]) {
               const from = new THREE.Vector3(x, 1.62, z);
               test.set(from, centre.clone().sub(from).normalize());
@@ -2578,6 +2593,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       offVolume();
       ambience.dispose();
       sound.dispose();
+      releaseHardware();
       scene.traverse((object) => {
         if (object instanceof THREE.Mesh || object instanceof THREE.Line || object instanceof THREE.Points) {
           object.geometry.dispose();

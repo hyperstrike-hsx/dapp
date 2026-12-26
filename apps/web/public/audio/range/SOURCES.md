@@ -53,3 +53,7 @@ These CC0 one-shots are cropped from HQ previews, high-pass filtered, equalized,
 | [uzi](shots/uzi.mp3) | [9 mm gunshot by mnslugger20](https://freesound.org/people/mnslugger20/sounds/244138/) | 0.17 | 0.39 | 1.02 |
 | [rifle](shots/rifle.mp3) | [Sniper Shots, DOD 56706 and DOD 146324 by qubodup](https://freesound.org/people/qubodup/sounds/182435/) | 1.003 | 1.45 | 0.95 |
 | [deagle](shots/deagle.mp3) | [Magnum Research Desert Eagle by areniporgen](https://freesound.org/people/areniporgen/sounds/712310/) | 0.012 | 1.02 | 1 |
+
+### Additional range mixes
+
+These loops use the CC0 takes credited above. [Atoll](atoll.mp3) blends Canal water and Quayside harbour. [Jungle](jungle.mp3) layers Canopy birds with Dust Court cicadas. [Catacombs](catacombs.mp3) combines filtered Matinée room tone and reverberant Canal water. [Hospital](hospital.mp3) uses After Hours ventilation with pitched, delayed vocal takes from horde/death-0, horde/death-3 and horde/snarl-2.

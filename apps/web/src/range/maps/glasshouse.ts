@@ -854,6 +854,31 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
   const sand = standard({ color: 0xc9a777, envMapIntensity: 0.3 });
   kit.place(new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-HALF), sand), 0, -0.04, NAVE_MID, false);
 
+  // Keep the drawn pane and its shot surface identical. One instanced draw
+  // per cut of glass, including all the curved vault's individual lights.
+  function glaze(name: string, w: number, h: number, tiles: P2, at: {position: V3; rotation: V3}[]) {
+    const mesh = kit.instances(scaleUv(new THREE.PlaneGeometry(w, h), ...tiles), glass, at, true, false);
+    mesh.name = name;
+    kit.targets.push({ parts: [mesh], kind: "pane" });
+  }
+  for (const [bottom, top] of [[OPENING.sill + .03, 1.9], [1.9, OPENING.spring]]) {
+    glaze("Palm house window", .66, top - bottom, [1, (top-bottom)/1.4],
+      [-1,1].flatMap(side => OPENINGS[side].flatMap(z => [-.66, 0, .66].map(dx => ({
+        position: [side * (WALL + .41), (top + bottom)/2, z + dx] as V3,
+        rotation: [0,-side*HALF,0] as V3,
+      })))));
+  }
+
+  const fan = new THREE.Shape();
+  fan.absarc(0, 0, OPENING.width/2-.035, Math.PI, 0, true);
+  fan.closePath();
+  const fanlights = kit.instances(scaleUv(new THREE.ShapeGeometry(fan, 10),1/.66,1/1.4),glass,
+    [-1,1].flatMap(side=>OPENINGS[side].map(z=>({
+      position:[side*(WALL+.41),OPENING.spring,z] as V3,rotation:[0,-side*HALF,0] as V3
+    }))),true,false);
+  fanlights.name="Window fanlights";
+  kit.targets.push({parts:[fanlights],kind:"pane"});
+
   // ---- Range walls -----------------------------------------------------------
   // Flat brick to 4.5 m (the range signs hang on it), pierced by round-headed windows where none hangs.
   for (const side of [-1, 1]) {
@@ -878,9 +903,7 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
       frame(iron, box(OPENING.width - 0.1, 0.035, 0.04), [0, 1.9, 0]);
       frame(iron, bar2d(arc(0, OPENING.spring, 0.36, -HALF, HALF, 10), 0.04, 0.045));
       for (const a of [-1.05, -0.52, 0, 0.52, 1.05]) frame(iron, box(0.04, r - 0.36, 0.045), [Math.sin(a) * (r + 0.36) / 2, OPENING.spring + Math.cos(a) * (r + 0.36) / 2, 0], [0, 0, -a]);
-      const pane = new THREE.Shape();
-      pane.moveTo(-r, y0); pane.lineTo(-r, OPENING.spring); pane.absarc(0, OPENING.spring, r, Math.PI, 0, true); pane.lineTo(r, y0); pane.closePath();
-      frame(glass, scaleUv(new THREE.ShapeGeometry(pane, 10), 1 / 0.66, 1 / 1.4), [0, 0, -0.01]);
+
     }
   }
 
@@ -990,7 +1013,20 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
     const a = (k / 8) * VA, r = VR - 0.1;
     cast(iron, worldBox(k === 0 ? 0.16 : 0.09, 0.08, NAVE_LEN, 1.2), [r * Math.sin(a), VCY + r * Math.cos(a), NAVE_MID], [0, 0, -a]);
   }
-  plain(glass, sheet2d(arc(0, VCY, VR + 0.01, -VA, VA, 36), Z_END, Z_BACK + 0.3, [0.5, 1.4]));
+  const curveRadius = VR + .01, step = VA / 18;
+  // Plane local X runs down the nave, local Y follows the arch.
+  const halfPanel = step / 2, midRadius = curveRadius * Math.cos(halfPanel);
+  const height = 2 * curveRadius * Math.sin(halfPanel);
+  glaze("Vault glass", 1.5, height, [3, height / 1.4],
+    Array.from({length:36}, (_,i) => {
+      const a = -VA + (i+.5)*step;
+      const rotation = new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4()
+        .makeRotationZ(-a - HALF).multiply(new THREE.Matrix4().makeRotationY(HALF)));
+      return Array.from({length:34}, (_,j) => ({
+        position: [midRadius*Math.sin(a), VCY+midRadius*Math.cos(a), Z_END+.75+j*1.5] as V3,
+        rotation: [rotation.x, rotation.y, rotation.z] as V3,
+      }));
+    }).flat());
   // Cresting along the ridge, outside the glass.
   {
     const finial = new THREE.ConeGeometry(0.035, 0.3, 4);
@@ -1016,7 +1052,16 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
       for (const dz of [1, 2]) cast(iron, bar, [0, 0, z - dz], undefined, undefined, { detail: true });
     });
     for (const t of [0.32, 0.64, 0.96, 1.28]) cast(iron, cyl(0.035, NAVE_LEN, "z", 6), [side * (COL_X + (AISLE_A - 0.06) * Math.sin(t)), EAVE + (AISLE_B - 0.06) * Math.cos(t), NAVE_MID]);
-    plain(glass, sheet2d(curve(-0.01, 14), Z_END, Z_BACK + 0.3, [1, 1.4]));
+    const edgePoints=curve(-.01,14);
+    for(let k=1;k<edgePoints.length;k++){
+      const [x0,y0]=edgePoints[k-1], [x1,y1]=edgePoints[k];
+      const e=new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4()
+        .makeRotationZ(Math.atan2(y1-y0,x1-x0)-HALF).multiply(new THREE.Matrix4().makeRotationY(HALF)));
+      const span=Math.hypot(y1-y0,x1-x0);
+      glaze("Aisle glass",BAY,span,[BAY,span/1.4],LINES.slice(0,-1).map(z=>({
+        position:[(x0+x1)/2,(y0+y1)/2,z-BAY/2],rotation:[e.x,e.y,e.z]
+      })));
+    }
     // Outer wall: a brick dwarf wall, iron posts and glass to the eave.
     const x = side * AISLE_X;
     solid(brick, worldBox(0.3, 0.9, NAVE_LEN, 1.15), [x, 0.45, NAVE_MID]);
@@ -1025,17 +1070,27 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
     cast(iron, worldBox(0.05, 0.05, NAVE_LEN, 1.2), [x, 2.55, NAVE_MID]);
     for (const z of LINES) cast(iron, box(0.1, EAVE - 0.9, 0.1), [x, (EAVE + 0.9) / 2, z]);
     for (let z = Z_BACK - 1; z > Z_END; z -= 1) if (Math.abs((Z_BACK - z) % BAY) > 0.01) cast(iron, box(0.04, EAVE - 0.9, 0.04), [x, (EAVE + 0.9) / 2, z], undefined, undefined, { detail: true });
-    plain(glass, scaleUv(new THREE.PlaneGeometry(NAVE_LEN, EAVE - 0.95).rotateY(HALF), NAVE_LEN, 1), [x, (EAVE + 0.95) / 2, NAVE_MID]);
+    glaze("Outer wall glass",BAY,EAVE-.95,[BAY,1],LINES.slice(0,-1).map(z=>({
+      position:[x,(EAVE+.95)/2,z-BAY/2],rotation:[0,HALF,0]
+    })));
     // Glazed ends: uprights to the curve, and the pane itself.
     for (const z of [Z_BACK + 0.1, Z_END]) {
       const end = maker({ shadow: true }, mat4([0, 0, z]));
-      const pane = new THREE.Shape(), edge = curve(0, 14), low = z > 0 ? EAVE : 0.95;
+      const pane = new THREE.Shape(), edge = curve(0, 14), low = EAVE;
+      if (z < 0) {
+        const width = AISLE_A / 6;
+        glaze("Aisle window", width, EAVE - 0.95, [width / 0.9, (EAVE - 0.95) / 1.4],
+          Array.from({ length: 6 }, (_, i) => ({
+            position: [side * (COL_X + (i + 0.5) * width), (EAVE + 0.95) / 2, z] as V3,
+            rotation: [0, 0, 0] as V3,
+          })));
+      }
       pane.moveTo(side * COL_X, low);
       edge.forEach(([px, py]) => pane.lineTo(px, py));
-      if (z < 0) pane.lineTo(side * AISLE_X, low);
+      const sill = z > 0 ? EAVE : 0.95;
       pane.closePath();
       end(glass, scaleUv(new THREE.ShapeGeometry(pane), 1 / 0.9, 1 / 1.4));
-      for (let k = 1; k < 6; k += 1) { const px = side * (COL_X + k * 1.22); end(iron, box(0.05, aisleY(px) - low, 0.05), [px, (aisleY(px) + low) / 2, 0]); }
+      for (let k = 1; k < 6; k += 1) { const px = side * (COL_X + k * 1.22); end(iron, box(0.05, aisleY(px) - sill, 0.05), [px, (aisleY(px) + sill) / 2, 0]); }
       if (z < 0) {
         solid(brick, worldBox(AISLE_A + 0.3, 0.9, 0.3, 1.15), [side * (COL_X + AISLE_A / 2), 0.45, z]);
         end(iron, box(AISLE_A, 0.05, 0.05), [side * (COL_X + AISLE_A / 2), EAVE, 0]);
@@ -1048,7 +1103,15 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
     solid(brick, worldBox(COL_X * 2, 0.9, 0.3, 1.15), [0, 0.45, Z_END]);
     for (let k = -8; k <= 8; k += 1) end(iron, box(k % 4 === 0 ? 0.1 : 0.06, SPRING - 0.9, 0.08), [k * 1.23, (SPRING + 0.9) / 2, 0]);
     for (const y of [EAVE, 5.3, DECK]) end(iron, box(COL_X * 2, 0.06, 0.06), [0, y, 0]);
-    end(glass, scaleUv(new THREE.PlaneGeometry(COL_X * 2, SPRING - 0.9), COL_X * 2 / 0.62, (SPRING - 0.9) / 1.4), [0, (SPRING + 0.9) / 2, 0]);
+    const transoms = [0.9, EAVE, 5.3, DECK, SPRING];
+    for (let row = 1; row < transoms.length; row++) {
+      const bottom = transoms[row - 1], top = transoms[row];
+      glaze("Gable window", 1.23, top - bottom, [1.23 / 0.62, (top - bottom) / 1.4],
+        Array.from({ length: 16 }, (_, i) => ({
+          position: [(i - 7.5) * 1.23, (top + bottom) / 2, Z_END] as V3,
+          rotation: [0, 0, 0] as V3,
+        })));
+    }
   }
 
   // ---- Leaves of our own ---------------------------------------------------------

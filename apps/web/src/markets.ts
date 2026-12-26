@@ -13,7 +13,7 @@ import openings from "./paperOpenings.json";
 export { INDEXES };
 
 /** Where each index stands on the range. Every market on an index shares its station. */
-const STATIONS: [number, number, number][] = [
+export const STATIONS: [number, number, number][] = [
   [-5.5, 0, -6],
   [0, 0, -8],
   [5.5, 0, -6],

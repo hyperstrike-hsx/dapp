@@ -2872,6 +2872,7 @@ export function createProps(kit: Kit, options: { seed?: number } = {}): Props {
     });
     uniteParts(parts);
     parts[0].userData.looseCargo = true;
+    if (kind === "drum") for (const mesh of parts) mesh.userData.barrel = true;
     const hazard = kind === "drum" ? "fuel" : /^(drumPlastic|keg|cask|amphora|jar$|bottle)/.test(kind) ? "liquid" : null;
     if (hazard) for (const mesh of parts) {
       mesh.userData.hazard = hazard;

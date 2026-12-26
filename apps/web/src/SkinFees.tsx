@@ -1,3 +1,4 @@
+import { RANGE_MAPS } from "./range/mapList";
 import { finishFee, finishFeeTiers } from "@hyperstrike/sdk";
 
 export function SkinFees({ families, paper = false }: { families: number; paper?: boolean }) {
@@ -11,7 +12,7 @@ export function SkinFees({ families, paper = false }: { families: number; paper?
     >
       <summary>
         <span>
-          {families}/18 {paper ? "skin families" : "minted families"}
+          {families}/{RANGE_MAPS.length} {paper ? "skin families" : "minted families"}
         </span>
         <strong>
           {String(bps)} bps{discount > 0 && ` · ${discount}% off`}

@@ -273,9 +273,11 @@ export function hazards(
       normal?: T.Vector3,
       contents: Contents = "water",
       shelf?: T.Intersection,
+      quietBurn = false,
     ) {
       const fx = sources[cursor++ % instant];
       fx.age = 0;
+      fx.smolder = quietBurn;
       fx.normal.set(0, 0, 1);
       if (normal && normal.lengthSq() > 0) fx.normal.copy(normal).normalize();
       fx.p.copy(point);
@@ -311,7 +313,7 @@ export function hazards(
       } else if (kind === "liquid")
         cue?.("splash", point, { pitch: scale < 1 ? 1.26 : 0.9, gain: 0.76 });
       else if (kind === "electric") cue?.("sparkZap", point, { pitch: 0.84 });
-      else {
+      else if (!quietBurn) {
         cue?.("fuelBlast", point, {
           gain: 1.1,
           pitch: kind === "vehicle" ? 0.88 : 1.04,
@@ -338,7 +340,7 @@ export function hazards(
         );
       }
       for (const src of sources) {
-        if (src.age >= 22) continue;
+        if (src.age >= Math.max(22, src.duration + 4)) continue;
         const t = (src.age += dt),
           { p, kind, scale: k } = src;
         liquid = kind === "electric" ? 1 : src.liquid;
@@ -577,7 +579,7 @@ export function hazards(
         const arc = kind === "electric";
         const burn = arc ? 1.35 : src.duration;
         const seed = src.seed;
-        const build = src.smolder ? burn * 0.41 : 1.55 + 0.28 * Math.sin(seed);
+        const build = src.smolder ? Math.min(3.2, burn * 0.41) : 1.55 + 0.28 * Math.sin(seed);
         const growth = arc ? 1 : 0.095 + 0.905 * smoothstep(t, 0, build);
         if (t > burn + 4) {
           src.age = Infinity;

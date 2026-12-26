@@ -64,7 +64,7 @@ describe("preflight", () => {
     call: async ({ to, data }) => {
       const fn = tokens.getFunction(data.slice(0, 10));
       const result = {
-        FAMILIES: [18n],
+        FAMILIES: [22n],
         familyCount: [0n],
         decimals: [to.toLowerCase() === collateral ? 6 : 18],
         totalSupply: [1000n],

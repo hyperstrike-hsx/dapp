@@ -8,6 +8,8 @@ export type Collider = {
   segment: (a: THREE.Vector3, b: THREE.Vector3) => number;
   /** Distance from `p` to the nearest surface if under `radius`, else Infinity. `out` receives that surface point. */
   closest: (p: THREE.Vector3, radius: number, out?: THREE.Vector3) => number;
+  /** True as soon as any triangle is closer than the radius. */
+  overlaps: (p: THREE.Vector3, radius: number) => boolean;
   /** How many closed shells a→b leaves, less those it enters: above zero means `a` is inside solid. */
   winding: (a: THREE.Vector3, b: THREE.Vector3) => number;
 };
@@ -54,6 +56,12 @@ export function buildCollider(root: THREE.Object3D, frame: THREE.Object3D, skip?
   };
   visit(root);
 
+  function boxDistance(node:number, x:number, y:number, z:number) {
+    const dx=Math.max(tree[node]-x,0,x-tree[node+3]);
+    const dy=Math.max(tree[node+1]-y,0,y-tree[node+4]);
+    const dz=Math.max(tree[node+2]-z,0,z-tree[node+5]);
+    return dx*dx+dy*dy+dz*dz;
+  }
   const triangles = new Float32Array(soup), total = triangles.length / 9;
   const centroid = new Float32Array(total * 3);
   for (let t = 0; t < total; t += 1) for (let k = 0; k < 3; k += 1) centroid[t * 3 + k] = (triangles[t * 9 + k] + triangles[t * 9 + 3 + k] + triangles[t * 9 + 6 + k]) / 3;
@@ -99,7 +107,78 @@ export function buildCollider(root: THREE.Object3D, frame: THREE.Object3D, skip?
   if (total) build(0, total);
   const tree = new Float32Array(nodes);
   // Median splits bound the stack by the depth of a balanced tree.
+  const lower = new Float64Array(34);
   const stack = new Int32Array(34), o = new Float64Array(3), d = new Float64Array(3);
+
+  function distanceToSurface(p: THREE.Vector3, radius: number, out?: THREE.Vector3, anyHit = false) {
+    if (!total) return Infinity;
+    const px = p.x, py = p.y, pz = p.z;
+    let best = radius * radius, found = false, cx = 0, cy = 0, cz = 0;
+    let depth = 1;
+    stack[0] = 0;
+    lower[0] = boxDistance(0, px, py, pz);
+    while (depth) {
+      const node = stack[--depth];
+      if (lower[depth] >= best) continue;
+      const count = -tree[node + 7];
+      if (count <= 0) {
+        // Visit the nearer child first. A tightened radius prunes the far
+        // branch early for all the finger probes during a reload.
+        const left = tree[node + 6], right = tree[node + 7];
+        const near = boxDistance(left, px, py, pz);
+        const far = boxDistance(right, px, py, pz);
+        if (near < far) {
+          if (far < best) { lower[depth] = far; stack[depth++] = right; }
+          if (near < best) { lower[depth] = near; stack[depth++] = left; }
+        } else {
+          if (near < best) { lower[depth] = near; stack[depth++] = left; }
+          if (far < best) { lower[depth] = far; stack[depth++] = right; }
+        }
+        continue;
+      }
+      const first = tree[node + 6];
+      for (let i = first; i < first + count; i += 1) {
+        const t = order[i] * 9;
+        const ax = triangles[t], ay = triangles[t + 1], az = triangles[t + 2];
+        const abx = triangles[t + 3] - ax, aby = triangles[t + 4] - ay, abz = triangles[t + 5] - az;
+        const acx = triangles[t + 6] - ax, acy = triangles[t + 7] - ay, acz = triangles[t + 8] - az;
+        const apx = px - ax, apy = py - ay, apz = pz - az;
+        // Closest point on a triangle (Ericson, Real-Time Collision Detection 5.1.5).
+        let v = 0, w = 0;
+        const d1 = abx * apx + aby * apy + abz * apz, d2 = acx * apx + acy * apy + acz * apz;
+        if (!(d1 <= 0 && d2 <= 0)) {
+          const d3 = d1 - (abx * abx + aby * aby + abz * abz), d4 = d2 - (acx * abx + acy * aby + acz * abz);
+          if (d3 >= 0 && d4 <= d3) v = 1;
+          else {
+            const vc = d1 * d4 - d3 * d2;
+            if (vc <= 0 && d1 >= 0 && d3 <= 0) v = d1 / (d1 - d3);
+            else {
+              const d5 = d1 - (abx * acx + aby * acy + abz * acz), d6 = d2 - (acx * acx + acy * acy + acz * acz);
+              if (d6 >= 0 && d5 <= d6) w = 1;
+              else {
+                const vb = d5 * d2 - d1 * d6;
+                if (vb <= 0 && d2 >= 0 && d6 <= 0) w = d2 / (d2 - d6);
+                else {
+                  const va = d3 * d6 - d5 * d4;
+                  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { w = (d4 - d3) / (d4 - d3 + (d5 - d6)); v = 1 - w; }
+                  else { const denom = 1 / (va + vb + vc); v = vb * denom; w = vc * denom; }
+                }
+              }
+            }
+          }
+        }
+        const qx = ax + abx * v + acx * w, qy = ay + aby * v + acy * w, qz = az + abz * v + acz * w;
+        const d = (qx - px) ** 2 + (qy - py) ** 2 + (qz - pz) ** 2;
+        // Grip clearance only needs the first overlap. Palm placement
+        // and penetration depth still search for the nearest triangle.
+        if (anyHit && d < best) return Math.sqrt(d);
+        if (d < best) { best = d; found = true; cx = qx; cy = qy; cz = qz; }
+      }
+    }
+    if (!found) return Infinity;
+    out?.set(cx, cy, cz);
+    return Math.sqrt(best);
+  }
 
   return {
     segment(a, b) {
@@ -144,58 +223,8 @@ export function buildCollider(root: THREE.Object3D, frame: THREE.Object3D, skip?
       }
       return best;
     },
-    closest(p, radius, out) {
-      if (!total) return Infinity;
-      const px = p.x, py = p.y, pz = p.z;
-      let best = radius * radius, found = false, cx = 0, cy = 0, cz = 0;
-      let depth = 1;
-      stack[0] = 0;
-      while (depth) {
-        const node = stack[--depth];
-        const bx = Math.max(tree[node] - px, 0, px - tree[node + 3]), by = Math.max(tree[node + 1] - py, 0, py - tree[node + 4]), bz = Math.max(tree[node + 2] - pz, 0, pz - tree[node + 5]);
-        if (bx * bx + by * by + bz * bz >= best) continue;
-        const count = -tree[node + 7];
-        if (count <= 0) { stack[depth++] = tree[node + 6]; stack[depth++] = tree[node + 7]; continue; }
-        const first = tree[node + 6];
-        for (let i = first; i < first + count; i += 1) {
-          const t = order[i] * 9;
-          const ax = triangles[t], ay = triangles[t + 1], az = triangles[t + 2];
-          const abx = triangles[t + 3] - ax, aby = triangles[t + 4] - ay, abz = triangles[t + 5] - az;
-          const acx = triangles[t + 6] - ax, acy = triangles[t + 7] - ay, acz = triangles[t + 8] - az;
-          const apx = px - ax, apy = py - ay, apz = pz - az;
-          // Closest point on a triangle (Ericson, Real-Time Collision Detection 5.1.5).
-          let v = 0, w = 0;
-          const d1 = abx * apx + aby * apy + abz * apz, d2 = acx * apx + acy * apy + acz * apz;
-          if (!(d1 <= 0 && d2 <= 0)) {
-            const d3 = d1 - (abx * abx + aby * aby + abz * abz), d4 = d2 - (acx * abx + acy * aby + acz * abz);
-            if (d3 >= 0 && d4 <= d3) v = 1;
-            else {
-              const vc = d1 * d4 - d3 * d2;
-              if (vc <= 0 && d1 >= 0 && d3 <= 0) v = d1 / (d1 - d3);
-              else {
-                const d5 = d1 - (abx * acx + aby * acy + abz * acz), d6 = d2 - (acx * acx + acy * acy + acz * acz);
-                if (d6 >= 0 && d5 <= d6) w = 1;
-                else {
-                  const vb = d5 * d2 - d1 * d6;
-                  if (vb <= 0 && d2 >= 0 && d6 <= 0) w = d2 / (d2 - d6);
-                  else {
-                    const va = d3 * d6 - d5 * d4;
-                    if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { w = (d4 - d3) / (d4 - d3 + (d5 - d6)); v = 1 - w; }
-                    else { const denom = 1 / (va + vb + vc); v = vb * denom; w = vc * denom; }
-                  }
-                }
-              }
-            }
-          }
-          const qx = ax + abx * v + acx * w, qy = ay + aby * v + acy * w, qz = az + abz * v + acz * w;
-          const d = (qx - px) ** 2 + (qy - py) ** 2 + (qz - pz) ** 2;
-          if (d < best) { best = d; found = true; cx = qx; cy = qy; cz = qz; }
-        }
-      }
-      if (!found) return Infinity;
-      out?.set(cx, cy, cz);
-      return Math.sqrt(best);
-    },
+    closest: distanceToSurface,
+    overlaps: (p, radius) => distanceToSurface(p, radius, undefined, true) < radius,
     winding(a, b) {
       if (!total) return 0;
       const ox = a.x, oy = a.y, oz = a.z, dx = b.x - ox, dy = b.y - oy, dz = b.z - oz;
@@ -298,6 +327,13 @@ export function buildContact(root: THREE.Object3D, frame: THREE.Object3D, movers
       }
     },
     segment: (from, to) => each(Infinity, (best, collider, toRest) => Math.min(best, toRest ? collider.segment(a.copy(from).applyMatrix4(toRest), b.copy(to).applyMatrix4(toRest)) : collider.segment(from, to))),
+    overlaps(p, radius) {
+      if (body.overlaps(p, radius)) return true;
+      for (const part of parts) {
+        if (part.active && part.collider.overlaps(a.copy(p).applyMatrix4(part.toRest), radius)) return true;
+      }
+      return false;
+    },
     closest(p, radius, out) {
       return each(Infinity, (best, collider, toRest, fromRest) => {
         const distance = collider.closest(toRest ? a.copy(p).applyMatrix4(toRest) : p, Math.min(radius, best), c);

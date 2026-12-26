@@ -31,7 +31,7 @@ describe("skin family fee schedule", () => {
   });
 
   it("uses the contract thresholds for every possible collection", () => {
-    const rates = [20, 19, 19, 18, 18, 18, 16, 16, 16, 16, 14, 14, 14, 14, 12, 12, 12, 12, 10];
+    const rates = [20, 19, 19, 18, 18, 18, 16, 16, 16, 16, 14, 14, 14, 14, 12, 12, 12, 12, 10, 10, 10, 10, 10];
     rates.forEach((rate, families) => {
       const tier = finishFee(families);
       expect(tier.bps).toBe(BigInt(rate));
@@ -39,7 +39,7 @@ describe("skin family fee schedule", () => {
       const next = rates.findIndex((value) => value < rate);
       expect(tier.next?.minimum ?? -1).toBe(next);
     });
-    for (const n of [-1, 0.1, 19, NaN]) expect(() => finishFee(n)).toThrow();
+    for (const n of [-1, 0.1, 23, NaN]) expect(() => finishFee(n)).toThrow();
   });
 
   it.each(["YES", "NO"] as const)("prices %s entries, exits and portfolio values with one rate", async (side) => {

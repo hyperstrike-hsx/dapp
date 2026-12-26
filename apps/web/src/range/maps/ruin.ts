@@ -287,7 +287,7 @@ function barkTexture() {
 }
 
 /** The forest beyond the terraces: trunks and stacked foliage, cut ragged along the top, repeating along the wall. */
-function forestTexture() {
+export function forestTexture() {
   return canvasTexture(2048, 512, (c) => {
     const random = rng(58);
     c.clearRect(0, 0, 2048, 512);
@@ -454,7 +454,8 @@ export function buildRuin(options: RangeOptions, kit = createKit(options)): Rang
         reflectedLight.directDiffuse += directLight.color * material.diffuseColor * vec3(0.86, 1.08, 0.4) * (through * 0.3);
       }
       #undef RE_Direct
-      #define RE_Direct RE_Direct_Leaf`);
+      #define HS_TRANSLUCENT_LEAF
+#define RE_Direct RE_Direct_Leaf`);
   };
   leafMaterial.customProgramCacheKey = () => "ruin-leaf";
   const leafBuilder = () => {

@@ -45,6 +45,7 @@ export type HordeHud = {
 
 export type Obstacle = { x: number; z: number; r: number };
 export type HordeOptions = {
+  concealed?: (now:number)=>boolean;
   scene: THREE.Scene;
   obstacles: Obstacle[];
   /** True where one of the map's own props stands (the floor plan of range/solids.ts, once it exists). */
@@ -753,7 +754,7 @@ export function createHorde(options: HordeOptions): Horde {
       alive += 1;
       const dx = player.x - position.x, dz = player.z - position.z;
       const distance = Math.hypot(dx, dz) || 1;
-      const over = phase === "over";
+      const over = phase === "over" || (distance > 2.2 && !!options.concealed?.(now));
       let moved = 0;
       // A player standing on a station is out of arm's reach from its edge, so reach grows by how deep they stand.
       const reach = cover + (z.kind === "brute" ? 1.55 : 1.25);

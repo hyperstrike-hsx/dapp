@@ -11,49 +11,231 @@ const all = (await readdir(new URL("./public/maps/", import.meta.url)))
   .map((f) => f.slice(0, -4));
 const ids = process.argv.length > 2 ? process.argv.slice(2) : all;
 if (ids.some((id) => !all.includes(id))) throw new Error("Unknown range ID");
-const presets = process.env.PRESET ? [process.env.PRESET] : ["HIGH", "PERFORMANCE"];
+// FIRE_STRESS=1 adds a controlled chain reaction to each map and holds
+// the trigger through a reload. The fixture exists only in dev builds.
+const stress = process.env.FIRE_STRESS === "1";
+// A visual or physics regression should always fail the run. Make timing
+// failures opt-in because shared CI machines vary in available GPU capacity.
+const checkBudget = process.env.FRAME_BUDGET === "1";
+const presets = process.env.PRESET
+  ? [process.env.PRESET]
+  : ["HIGH", "PERFORMANCE"];
 for (const preset of presets) {
-  if (!["HIGH", "PERFORMANCE"].includes(preset)) throw new Error("Use HIGH or PERFORMANCE");
+  if (!["HIGH", "PERFORMANCE"].includes(preset))
+    throw new Error("Use HIGH or PERFORMANCE");
   const browser = await chromium.launch({
     channel: "chrome",
     headless: true,
-    args: ["--enable-webgl", "--disable-frame-rate-limit", "--disable-gpu-vsync"],
+    args: [
+      "--enable-webgl",
+      "--disable-frame-rate-limit",
+      "--disable-gpu-vsync",
+    ],
   });
   try {
     for (const map of ids) {
-      const page = await browser.newPage({ viewport: { width: 1512, height: 982 }, deviceScaleFactor: 2 });
+      const page = await browser.newPage({
+        viewport: stress
+          ? { width: 1440, height: 880 }
+          : { width: 1512, height: 982 },
+        deviceScaleFactor: stress ? 1 : 2,
+      });
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       page.on("console", (msg) => {
-        if (/shader error|INVALID_|GL_INVALID|compile error|rejected:/i.test(msg.text()))
+        if (
+          /shader error|INVALID_|GL_INVALID|compile error|rejected:/i.test(
+            msg.text(),
+          )
+        )
           errors.push(msg.text().slice(-300));
       });
       // Keep tests offline, including any stray shot that hits a paper market.
       await page.route("**/*", (route) => {
         const url = new URL(route.request().url());
-        return url.origin === origin && !url.pathname.startsWith("/v1") ? route.continue() : route.abort();
+        return url.origin === origin && !url.pathname.startsWith("/v1")
+          ? route.continue()
+          : route.abort();
       });
       await page.routeWebSocket("**/*", () => {});
       const watchdog = setTimeout(() => void page.close(), 90000);
       try {
-        await page.goto(origin + "/?map=" + map + (preset === "HIGH" ? "" : "&lean=0&touch=1"));
+        await page.goto(
+          origin +
+            "/?map=" +
+            map +
+            (stress ? "&fireStress=1" : "") +
+            (preset === "HIGH" ? "" : "&lean=0&touch=1"),
+        );
         const start = performance.now();
-        await page.locator(".range-toggle:visible,.tab-range:visible").first().click();
+        await page
+          .locator(".range-toggle:visible,.tab-range:visible")
+          .first()
+          .click();
         const deploy = page.locator(".range-enter:visible").first();
         await deploy.waitFor({ timeout: 45000 });
         const entryMs = Math.round(performance.now() - start);
         await deploy.click();
         await page.waitForTimeout(80);
+        if (stress) {
+          const result = await page.evaluate(
+            async ([preset, profile]) => {
+              const r = window.__hsRange;
+              if (
+                !r?.fireState ||
+                r.composer.passes[1].enabled !== (preset === "HIGH")
+              )
+                throw Error("Missing fire fixture or wrong preset");
+              r.view(0, 7, 0, -0.17);
+              await new Promise((resolve) => setTimeout(resolve, 500));
+              const start = performance.now(),
+                intervals = [];
+              let previous = start,
+                shot = r.lastShot(),
+                shots = 0,
+                peak = 0;
+              // Optional host-side submission timing. A delayed JS call can
+              // also mean the browser is waiting for GPU command space.
+              const spans = {};
+              const programs = r.renderer.info.programs.length;
+              function measure(object, method, name) {
+                const original = object[method];
+                object[method] = function (...args) {
+                  const before = performance.now();
+                  const value = original.apply(this, args);
+                  spans[name] = (spans[name] ?? 0) + performance.now() - before;
+                  return value;
+                };
+              }
+              if (profile) {
+                measure(r.arms, "update", "hands");
+                measure(r.horde, "update", "horde");
+                measure(r.range, "update", "mapUpdate");
+                measure(r.range.reflection, "bake", "floorShade");
+                measure(r.range.reflection, "render", "reflection");
+                r.composer.passes.forEach((pass, index) =>
+                  measure(pass, "render", "pass" + index),
+                );
+              }
+              const slowest = [];
+              function record(now) {
+                if (!profile) return;
+                const count = r.renderer.info.programs.length;
+                const delta = now - previous;
+                if (slowest.length < 3 || delta > slowest[2].ms) {
+                  slowest.push({
+                    elapsed: Math.round(now - start),
+                    ms: +delta.toFixed(2),
+                    newProgramsSinceStart: count - programs,
+                    ...Object.fromEntries(
+                      Object.entries(spans).map(([k, v]) => [k, +v.toFixed(2)]),
+                    ),
+                  });
+                  slowest.sort((a, b) => b.ms - a.ms);
+                  if (slowest.length > 3) slowest.pop();
+                }
+                for (const key in spans) spans[key] = 0;
+              }
+              r.ignite();
+              r.hold(true);
+              while (previous - start < 7600) {
+                await new Promise(requestAnimationFrame);
+                const now = performance.now();
+                record(now);
+                intervals.push(now - previous);
+                previous = now;
+                if (shot !== r.lastShot()) {
+                  shots++;
+                  shot = r.lastShot();
+                }
+                peak = Math.max(peak, r.fireState().burning);
+              }
+              r.hold(false);
+              const remaining = r.fireState();
+              // Traverse the spent scene separately. Include first turns, so an
+              // on-demand shader compilation is visible in the worst interval.
+              const budget = 1000 / (preset === "HIGH" ? 60 : 120);
+              const run = [];
+              const turn = previous;
+              while (previous - turn < 2300) {
+                const u = (previous - turn) / 2300;
+                r.view(
+                  Math.sin(u * 6.28),
+                  7 - u * 16,
+                  Math.sin(u * 6.28) * 2.1,
+                  0.32 * Math.sin(u * 12.56),
+                );
+                await new Promise(requestAnimationFrame);
+                const now = performance.now();
+                record(now);
+                run.push(now - previous);
+                previous = now;
+              }
+              run.sort((a, b) => a - b);
+              intervals.sort((a, b) => a - b);
+              const ms = (q) =>
+                +intervals[Math.floor(q * (intervals.length - 1))].toFixed(2);
+              return {
+                frames: intervals.length,
+                shots,
+                peak,
+                overBudget: intervals.filter((d) => d > budget).length,
+                traversal: {
+                  frames: run.length,
+                  overBudget: run.filter((d) => d > budget).length,
+                  p95: +run[Math.floor((run.length - 1) * 0.95)].toFixed(2),
+                  worst: +run.at(-1).toFixed(2),
+                },
+                ...remaining,
+                width: r.renderer.getContext().drawingBufferWidth,
+                height: r.renderer.getContext().drawingBufferHeight,
+                ...(profile ? { slowest } : {}),
+                solid: r.hasSolids(),
+                p50: ms(0.5),
+                p95: ms(0.95),
+                p99: ms(0.99),
+                worst: ms(1),
+                over50: intervals.filter((d) => d > 50).length,
+                lost: r.renderer.getContext().isContextLost(),
+              };
+            },
+            [preset, process.env.PROFILE === "1"],
+          );
+          console.log(
+            JSON.stringify({ preset, map, entryMs, ...result, errors }),
+          );
+          if (
+            errors.length ||
+            result.lost ||
+            (checkBudget &&
+              (result.overBudget || result.traversal.overBudget)) ||
+            !result.solid ||
+            result.peak < 2 ||
+            result.shots < 30 ||
+            result.drums !== 2 ||
+            result.wood >= 6 ||
+            result.cardboard >= 4
+          )
+            process.exitCode = 1;
+          continue;
+        }
         const metrics = await page.evaluate(async (preset) => {
           const r = window.__hsRange;
           if (!r) throw new Error("The dev server is required");
-          if (r.composer.passes[1].enabled !== (preset === "HIGH")) throw new Error("Preset mismatch");
+          if (r.composer.passes[1].enabled !== (preset === "HIGH"))
+            throw new Error("Preset mismatch");
           const gl = r.renderer.getContext(),
             ext = gl.getExtension("WEBGL_debug_renderer_info");
-          const gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : "unavailable";
+          const gpu = ext
+            ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)
+            : "unavailable";
           const lamp = r.scene.getObjectByName("Task light");
-          const target = lamp.localToWorld(lamp.position.clone().set(0, 0.162, 0));
-          const effects = r.scene.getObjectByName("Combustion, discharge and spills");
+          const target = lamp.localToWorld(
+            lamp.position.clone().set(0, 0.162, 0),
+          );
+          const effects = r.scene.getObjectByName(
+            "Combustion, discharge and spills",
+          );
           const blockedLanes = r.blockedLanes();
           const start = performance.now(),
             intervals = [],
@@ -72,9 +254,18 @@ for (const preset of presets) {
                 x,
                 z,
                 Math.atan2(x - target.x, z - target.z),
-                Math.atan2(target.y - r.camera.position.y, Math.hypot(x - target.x, z - target.z)),
+                Math.atan2(
+                  target.y - r.camera.position.y,
+                  Math.hypot(x - target.x, z - target.z),
+                ),
               );
-            } else r.view(Math.sin(t * 15), 6 - t * 26, Math.sin(t * 19) * 1.8, 0.22 * Math.sin(t * 62) - 0.18);
+            } else
+              r.view(
+                Math.sin(t * 15),
+                6 - t * 26,
+                Math.sin(t * 19) * 1.8,
+                0.22 * Math.sin(t * 62) - 0.18,
+              );
             if (i > 2 && performance.now() >= next && shots.length < 30) {
               const at = performance.now();
               r.shoot();
@@ -88,7 +279,10 @@ for (const preset of presets) {
             if (effects.visible) activeFrames++;
           }
           const budget = 1000 / (preset === "HIGH" ? 60 : 120);
-          const quantile = (ms, q) => Number(ms.sort((a, b) => a - b)[Math.floor(ms.length * q)].toFixed(2));
+          const quantile = (ms, q) =>
+            Number(
+              ms.sort((a, b) => a - b)[Math.floor(ms.length * q)].toFixed(2),
+            );
           return {
             gpu,
             width,
@@ -110,10 +304,13 @@ for (const preset of presets) {
             error: gl.getError(),
           };
         }, preset);
-        console.log(JSON.stringify({ preset, map, entryMs, ...metrics, errors }));
+        console.log(
+          JSON.stringify({ preset, map, entryMs, ...metrics, errors }),
+        );
         if (
           errors.length ||
           metrics.lost ||
+          (checkBudget && metrics.overBudget) ||
           metrics.error ||
           !metrics.solid ||
           metrics.blockedLanes.length ||
@@ -122,7 +319,9 @@ for (const preset of presets) {
         )
           process.exitCode = 1;
       } catch (error) {
-        console.error(JSON.stringify({ preset, map, reason: error.message, errors }));
+        console.error(
+          JSON.stringify({ preset, map, reason: error.message, errors }),
+        );
         process.exitCode = 1;
       } finally {
         clearTimeout(watchdog);

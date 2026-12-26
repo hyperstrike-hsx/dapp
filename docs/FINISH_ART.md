@@ -16,7 +16,7 @@ Panel coordinates in `finishProjection.ts` are millimetres in the assembled weap
 
 Use `fits` in `finishComposition.ts` to adjust the family on just one weapon. Enter horizontal offset in millimetres toward the stock, vertical offset upward, a scale multiplier and an optional slope correction. `portraitFocal` folds these values into the material at equip time. Keep the receiver and cover in one coordinate system. Never switch transforms between poses. A length change to a barrel also needs a check of the sight, flash origin, fore-end collar and companion motif.
 
-Review the 18 families on each of the six rigs under consistent Foundry lighting at 76° vertical FOV. Wait for the loaded art and stencil on the current rig. Compare the idle firing pose and the fully turned inspection side by side. Prioritize readable eyes and mouths, allowing the secondary ink to wrap off the panel. Inspect narrow gaps at native resolution. Recheck all affected pairs after changing the geometry or a shared frame.
+Review the 22 families on each of the six rigs under consistent Foundry lighting at 76° vertical FOV. Wait for the loaded art and stencil on the current rig. Compare the idle firing pose and the fully turned inspection side by side. Prioritize readable eyes and mouths, allowing the secondary ink to wrap off the panel. Inspect narrow gaps at native resolution. Recheck all affected pairs after changing the geometry or a shared frame.
 
 ## Final generation prompts
 

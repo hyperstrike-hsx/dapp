@@ -1,3 +1,4 @@
+import {expedition} from "./expedition";
 import { buildRange } from "../environment";
 import { createKit, type Kit, type RangeEnvironment, type RangeOptions } from "../kit";
 import type { RangeMapId } from "../mapList";
@@ -39,6 +40,10 @@ const BUILDERS: Record<Exclude<RangeMapId, "foundry">, (options: RangeOptions, k
   dam: buildDam,
   cinema: buildCinema,
   office: buildOffice,
+  atoll: expedition("atoll"),
+  hospital: expedition("hospital"),
+  jungle: expedition("jungle"),
+  catacombs: expedition("catacombs"),
 };
 
 export function buildMap(id: RangeMapId, options: RangeOptions): RangeEnvironment {

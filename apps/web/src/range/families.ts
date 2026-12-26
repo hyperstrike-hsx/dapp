@@ -23,6 +23,10 @@ export const families: Record<RangeMapId, Finish> = {
   dam: ["Pressure", 0x254872, 0x7be6ff, 0xff7730, 0.34],
   cinema: ["Silver screen", 0x680e26, 0xe0b88b, 0xfff9ea, 0.22],
   office: ["Ticker tape", 0x0d292b, 0x39f38c, 0xff6863, 0.27],
+  atoll:["Devil Ray",0x02384e,0x1ad9df,0xff6532,.22],
+  hospital:["Flatline",0x012e2c,0xe72d38,0xc0f4db,.26],
+  jungle:["Bamboo Ghost",0x032b16,0xff8a15,0xffda73,.29],
+  catacombs:["Memento Mori",0x240618,0xf5dfb5,0xd1934c,.18],
 };
 type Collection = { owned: RangeMapId[]; equipped: RangeMapId | null };
 const key = "hyperstrike.range.finishes.v1";

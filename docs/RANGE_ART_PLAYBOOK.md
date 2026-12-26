@@ -113,7 +113,7 @@ Process one nearest hit. Let the map consume a special interaction through `rang
 
 ## 6. Review the other ranges
 
-[All 18 live previews](art/range/maps.jpg) · [Piazza water impact](art/range/fountain.jpg) · [Siding wave one in a production build](art/range/horde.jpg)
+[Original 18 previews](art/range/maps.jpg) · [Piazza water impact](art/range/fountain.jpg) · [Siding wave one in a production build](art/range/horde.jpg)
 
 Open each preview by map name. Use `?map=<id>` to play it. [Venue settings](../apps/web/src/range/maps/venue.ts) tune the key, rim, shadow tint, bloom, haze, sun and reflected fill. The [fixture builder](../apps/web/src/range/maps/fixtures.ts) merges fixed pieces by finish and places three assemblies per map. Removable pieces share a batch by shape. To add a venue, register its builder, define the direction and sites, and check that all three assemblies clear stations and wave paths.
 
@@ -136,6 +136,12 @@ Open each preview by map name. Use `?map=<id>` to play it. [Venue settings](../a
 | [Spillway](../apps/web/public/maps/dam.jpg) · `dam` | Blue spray, concrete and safety orange | Shoot the lens beside the sluice wheel and fire over the kerb into the river. |
 | [Matinee](../apps/web/public/maps/cinema.jpg) · `cinema` | Projector beam, red enamel and carpet | Shatter the concessions case and hit bottles inside. Check carpet dust. |
 | [After Hours](../apps/web/public/maps/office.jpg) · `office` | Amber dusk, dark desks and cool screens | Destroy a demo chart screen. The adjacent screen and trading stations stay live. |
+| [Atoll](../apps/web/public/maps/atoll.jpg) · `atoll` | Reef caustics, a timber jetty and an island horizon | Walk into the lagoon. Check that the seaward buttons stay above the wave crests and follow the sign supports down to the jetty. |
+| [Hospital](../apps/web/public/maps/hospital.jpg) · `hospital` | Failing fluorescents and reflections on wet tile | Inspect the wall brackets, curtain rails and pipes from below. Check the visibility of the targets during a flicker. |
+| [Jungle](../apps/web/public/maps/jungle.jpg) · `jungle` | Filtered sun through bamboo and layered canopy | Crouch in the reeds and walk back to a console. Check that the leaves clear the controls and the grass responds to movement. |
+| [Catacombs](../apps/web/public/maps/catacombs.jpg) · `catacombs` | Warm pools of light beneath limestone vaults | Look past the iron grilles from both aisles. Check that no arch crosses the rear chart or the silhouettes. |
+
+When there is no wall, give each display a physical support and follow its load down to the floor. Check the base from behind and at crouch height. Place the controls above moving water or vegetation and test all eight sightlines after changing the height.
 
 Open water uses its own mesh height and shader clock. [Water materials](../apps/web/src/range/water.ts) reserve five projectile wakes on High and two on Performance, independent of ambient rings. The spray pool stores the impact elevation per droplet. Check the fountain in Piazza at 0.64 m and Backwater at −1.6 m. Floor splashes use the shared wet mask and local drainage instead.
 
@@ -160,7 +166,7 @@ Add a map's mechanism, finish, light tint and nameplate in [workshop.ts](../apps
 
 ### Check the environment from the floor
 
-The visual review covered the 18 ranges from spawn, the left and right aisles looking up, and the rear looking back. For repeatable captures, call `window.__hsRange.view(x, z, yaw, pitch)` in a development build. Use `[0,7,0,0]`, `[0,-4,1.34,.4]`, `[0,-12,-1.34,.24]` and `[0,-18,Math.PI,.17]`. Wait two frames after each move. Then check anything that looked detached from closer to ground level.
+The original visual review covered the first 18 ranges from spawn, the left and right aisles looking up, and the rear looking back. For repeatable captures, call `window.__hsRange.view(x, z, yaw, pitch)` in a development build. Use `[0,7,0,0]`, `[0,-4,1.34,.4]`, `[0,-12,-1.34,.24]` and `[0,-18,Math.PI,.17]`. Wait two frames after each move. Then check anything that looked detached from closer to ground level.
 
 | Detail | What to verify |
 | --- | --- |
@@ -245,7 +251,7 @@ Run `pnpm test && pnpm build` from `apps/web`. Extend [rig and effects tests](..
 
 ### Lighting cache and interaction checks
 
-The lighting in `public/probes` is the two-bounce room capture with its original half-float values and roughness levels. Rebuild the affected maps after changing permanent architecture, lighting or surface finishes. Run Vite, install Playwright with Chrome in your tooling environment and point `NODE_PATH` at that environment’s node_modules directory if necessary. From the repository root run `RANGE_URL=http://127.0.0.1:5147 node apps/web/bake-probes.mjs foundry cinema`, substituting your dev server port. Omit the IDs to rebuild all 18. Compare to `?map=foundry&liveProbe=1`. The client falls back to live lighting when a capture is missing or unusable. Destruction updates local shadows, contact shading and floor reflections. The room capture stays static.
+The lighting in `public/probes` is the two-bounce room capture with its original half-float values and roughness levels. Rebuild the affected maps after changing permanent architecture, lighting or surface finishes. Run Vite, install Playwright with Chrome in your tooling environment and point `NODE_PATH` at that environment’s node_modules directory if necessary. From the repository root run `RANGE_URL=http://127.0.0.1:5147 node apps/web/bake-probes.mjs foundry cinema`, substituting your dev server port. Omit the IDs to rebuild all 22. Compare to `?map=foundry&liveProbe=1`. The client falls back to live lighting when a capture is missing or unusable. Destruction updates local shadows, contact shading and floor reflections. The room capture stays static.
 
 - Use **E** on the lamp, mechanism, centre breaker and orange target button separately. Check the flashlight with **L** and the LIGHT control on touch. Confirm the full range of motion clears the lamp.
 - Start the eight-target drill with the orange button. Move to the centre lane behind the orange line and face downrange. Check that all eight silhouettes rise once each in a shuffled sequence. Check the far gaps, left and right flanks, and high centre stand. The chevron should track the next target or point toward it at the edge of a narrow view. Each plate rises in 0.33 seconds and holds still for 2.28 to 3.4 seconds before folding back. The counter should advance once per target, even under automatic fire. At 8/8 the range finish should equip on all six weapons. Check the medal, collection progress, audio sting and weapon inspection. The reward stays open while the player reviews minting. Dismiss the review, return to the range and confirm the pointer and touch controls work. Press K and Shift+K to cycle in either direction, or tap SKINS on touch. Only owned families and Standard issue should appear. Check the finish selector in the briefing, switch back to Standard issue and reload. Unlocks and the selected finish persist in this browser.
@@ -265,6 +271,8 @@ Choose the physical assembly first. A material determines the chip, mark and sou
 | Fuel and vehicles | Mark the fuel compartment with `fuel` or `vehicle`. Use [hazardBody](../apps/web/src/range/hazards.ts) for a compartment in a static batch. Check ignition, flames, fading smoke and no second explosion. On Nightline, check headlights and following traffic after a car stops. |
 
 ### Reproducing frame timings
+
+See the [22-map fire and traversal report](RANGE_FIRE_CHECK.md) for the sustained-fire scenario, separate turn measurements and strict frame budget checks. The default benchmark below covers lamp damage and sightlines.
 
 With local Vite and Playwright set up as for probe baking, close other GPU workloads and run `RANGE_URL=http://127.0.0.1:5147 node apps/web/benchmark-range.mjs` from the repository root. Append IDs such as `foundry metro` for a subset. Set `PRESET=HIGH` or `PRESET=PERFORMANCE` to measure one preset. This needs the development camera hooks. The script blocks external requests and runs uncapped Chrome with full assets on both presets.
 
