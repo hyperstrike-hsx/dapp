@@ -2609,7 +2609,10 @@ export function createTrees(kit: Kit, options: TreesOptions): Trees {
     for (const item of items) {
       const detail = item.detail ?? o.detail ?? "hero";
       const variant = wrap(kind, item.variant ?? Math.floor(chance(item.at[0], item.at[2], 1) * spec.variants));
-      const key = `${variant}:${detail}`, group = groups.get(key) ?? { variant, detail, items: [] };
+      // Split non-interactive perimeter planting into spatial groups. The
+      // whole crown, bark and variation data always move together.
+      const area = o.hit === false && items.length >= 40 ? `:${Math.floor(item.at[0]/18)}:${Math.floor(item.at[2]/18)}` : '';
+      const key = `${variant}:${detail}${area}`, group = groups.get(key) ?? { variant, detail, items: [] };
       group.items.push(item); groups.set(key, group);
     }
     const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), scale = new THREE.Vector3(), turnQ = new THREE.Quaternion(), tiltQ = new THREE.Quaternion(), axis = new THREE.Vector3(), colour = new THREE.Color(), Y = new THREE.Vector3(0, 1, 0);

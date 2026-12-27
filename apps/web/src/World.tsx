@@ -2509,6 +2509,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
         // Warm both attachment layouts at the highest active detail tier.
         // submitAll below draws real vertices even outside the initial view.
         await warm(fauna.group);
+        scenePass.prepareWildlife(fauna.group);
       }
       if (animals) {
         animals(0, performance.now() * .001, camera.position, false);

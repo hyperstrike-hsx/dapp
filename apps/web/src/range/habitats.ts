@@ -40,6 +40,8 @@ export const residents: Record<RangeMapId, Resident[]> = {
     { id: "boar", variant: "yearling", seed: 28 },
     { id: "frog", variant: "common-frog", seed: 18 },
   ],
+  matsuri: [{id:"fox",variant:"urban",seed:36}],
+  eclipse: [{id:"cat",variant:"grey",seed:31}],
   cathedral: [{ id: "crow", variant: "carrion", seed: 13 }],
 };
 

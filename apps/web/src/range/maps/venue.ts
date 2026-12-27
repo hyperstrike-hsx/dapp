@@ -316,6 +316,8 @@ export const directions: Record<Venue, Direction> = {
   atoll: {key:0xffe6c1,rim:0x69ede0,bloom:.106,scatter:.89,fill:1,shadow:0x75aabe,sun:1,floor:"sand",fixture:"mooring spool",enamel:0x008d91,practical:0xff9f58,sites:[[-6.3,1,.6],[-6.4,-17,.3]]},
   hospital: {key:0xbce7ed,rim:0xed3f2a,bloom:.19,scatter:1.28,fill:1,shadow:0x517697,sun:1,floor:"stone",fixture:"tool trolley",enamel:0xc2cec7,practical:0xf54837,sites:[[-5.9,1,.45],[6.5,-1,-.38],[-6.5,-16,.28]]},
   jungle: {key:0xffeca1,rim:0xb1de72,bloom:.128,scatter:1.28,fill:1,shadow:0x638d76,sun:1,floor:"sand",fixture:"delivery rack",enamel:0x495234,practical:0xffaf41,sites:[[-6.3,.5,.5],[6.6,-1.7,-.45],[-6.5,-17,.35]]},
+  matsuri:{key:0xffc58a,rim:0xff737b,bloom:.18,scatter:1.28,fill:1,shadow:0x73507c,sun:1,floor:"stone",fixture:"offering altar",enamel:0xa62210,practical:0xff962d,sites:[[-6,.3,.43],[6.6,-1.7,-.54],[-6.7,-17,.41]]},
+  eclipse:{key:0xb3edff,rim:0x7d7eff,bloom:.21,scatter:.8,fill:1,shadow:0x496986,sun:1,floor:"steel",fixture:"coolant manifold",enamel:0x145e73,practical:0x71eeff,sites:[[-6,.3,.43],[6.6,-1.7,-.54],[-6.7,-17,.41]]},
   cathedral: {key:0xffdea6,rim:0x5848ff,bloom:.24,scatter:1.8,fill:1,shadow:0x665c82,sun:1,floor:"stone",fixture:"offering altar",enamel:0x694331,practical:0xff952d,sites:[[-6,.3,.43],[6.6,-1.7,-.54],[-6.7,-17,.41]]},
   office: {
     key: 0xc3e1ff,

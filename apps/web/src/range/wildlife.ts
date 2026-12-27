@@ -451,7 +451,7 @@ function fieldMouse(scene: T.Scene, path: NonNullable<ReturnType<typeof mouseRun
 // Created after the static probe and collision survey. Scenery animals never
 // become invisible obstacles, targets or baked silhouettes in the floor.
 export function localWildlife(scene: T.Scene, id: RangeMapId, solids: Solids | null, cue: Cue, high: boolean) {
-  if (["glasshouse", "ruin", "jungle", "courtyard", "piazza", "bazaar"].includes(id)) {
+  if (["glasshouse", "ruin", "jungle", "matsuri", "courtyard", "piazza", "bazaar"].includes(id)) {
     return butterflies(scene, high ? 10 : 6, id === "glasshouse" || id === "ruin" || id === "jungle");
   }
   if (solids && ["foundry", "reactor", "metro", "hangar", "docks", "yard", "vault", "cinema", "office", "hospital", "cathedral"].includes(id)) {

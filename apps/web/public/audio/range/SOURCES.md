@@ -36,6 +36,8 @@ Source times are in seconds in the contributor’s Freesound HQ MP3 preview. Edi
 | [vault.mp3](vault.mp3) | [Quiet Ambience in a Small Church Sanctuary by leonelmail](https://freesound.org/people/leonelmail/sounds/427862/) | 4–45.50 |
 | [canal.mp3](canal.mp3) | [AMB_docks_creek_water.wav by cribbler](https://freesound.org/people/cribbler/sounds/511450/) | 3–44.50 |
 | [ruin.mp3](ruin.mp3) | [Birds and bugs in the woods of Costa Rica.wav by sethlind](https://freesound.org/people/sethlind/sounds/332727/) | 7–48.50 |
+| [matsuri.mp3](matsuri.mp3) | sethlind and kyles, credited under ruin and outpost | Woodland calls above filtered alpine gusts, both full loops |
+| [eclipse.mp3](eclipse.mp3) | michaelkroz and rombart, credited under hangar and reactor | Hangar air with a low machinery bed, both full loops |
 | [glasshouse.mp3](glasshouse.mp3) | [Morning Birds in a Quiet Urban Garden by WhisperingEarth](https://freesound.org/people/WhisperingEarth/sounds/798842/) | 4–39.65 |
 | [dam.mp3](dam.mp3) | [Mountain River, Large 001.wav by Auxide_Audio](https://freesound.org/people/Auxide_Audio/sounds/588180/) | 3–44.50 |
 | [cinema.mp3](cinema.mp3) | [silence movie theater.wav by IsraGallo](https://freesound.org/people/IsraGallo/sounds/514305/) | 10–51.50 |

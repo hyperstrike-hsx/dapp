@@ -27,6 +27,8 @@ export const families: Record<RangeMapId, Finish> = {
   hospital:["Flatline",0x012e2c,0xe72d38,0xc0f4db,.26],
   jungle:["Thăng Long",0x032b16,0xff8a15,0xffda73,.29],
   cathedral:["Seraphim",0x1c1552,0xf5dfb5,0xe29d35,.18],
+  matsuri:["Kitsune",0x661016,0xff5532,0xffd489,.25],
+  eclipse:["Event Horizon",0x0a1234,0x52eeff,0xe68aff,.17],
 };
 type Collection = { owned: RangeMapId[]; equipped: RangeMapId | null };
 const key = "hyperstrike.range.finishes.v1";

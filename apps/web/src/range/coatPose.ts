@@ -42,6 +42,54 @@ function selectCoat(shells: T.Mesh, levels: CoatLevels) {
   };
 }
 
+// The pinned rig builds a silhouette card at every skin vertex, even on
+// bare surfaces. Compact only roots the shader rejects at every angle.
+// Preserve the original atlas addresses and blending order of all survivors.
+function compactRoots(mesh: T.Mesh, cards: T.ShaderMaterial) {
+  const geo = mesh.geometry;
+  if (!(geo instanceof T.InstancedBufferGeometry)) return;
+  const { iCoat: coat, iTint: tint, iSurf: surf } = geo.attributes;
+  const u = cards.uniforms,
+    scale = u.uFurScale.value,
+    min = u.uFinMinLen.value;
+  if (
+    !coat ||
+    !tint ||
+    !surf ||
+    u.uForceMat.value !== -1 ||
+    !scale ||
+    !min ||
+    geo.instanceCount !== coat.count
+  )
+    return;
+  const ids = new Float32Array(coat.count);
+  let count = 0;
+  for (let i = 0; i < coat.count; i++) {
+    const m = Math.round(tint.getW(i));
+    if (m !== 0 && m !== 4 && m !== 8 && m !== 9) continue;
+    if (coat.getZ(i) * scale < min - 1e-7 || coat.getW(i) < 0.04999) continue;
+    if (m === 0 && u.uFinMask.value > 0.5 && surf.getY(i) > 0.99001) continue;
+    ids[count++] = i;
+  }
+  if (count > coat.count * 0.9) return;
+  for (const [name, attribute] of Object.entries(geo.attributes)) {
+    if (!(attribute instanceof T.InstancedBufferAttribute)) continue;
+    const a = new T.InstancedBufferAttribute(
+      new Float32Array(count * attribute.itemSize),
+      attribute.itemSize,
+    );
+    for (let i = 0; i < count; i++) a.copyAt(i, attribute, ids[i]);
+    geo.setAttribute(name, a);
+  }
+  geo.setAttribute(
+    "poseId",
+    new T.InstancedBufferAttribute(ids.subarray(0, count), 1),
+  );
+  geo.instanceCount = count;
+  cards.vertexShader = "attribute float poseId;\n" + cards.vertexShader;
+  return true;
+}
+
 // Each shell repeats the same dual-quaternion blend (up to 28 layers, plus
 // silhouette cards and the floor reflection). Compute it once per skin
 // vertex. Keep position, normal and comb at the shader's full precision.
@@ -178,7 +226,9 @@ export function coatPose(
       ${finBlend}`,
     );
   }
-  reuse(cards, finBlend, "gl_InstanceID");
+  const compact =
+    cards.vertexShader.includes(test) && compactRoots(fins, cards);
+  reuse(cards, finBlend, compact ? "int(poseId)" : "gl_InstanceID");
 
   // Keep simulating offscreen. Upload only the latest pose, once, to
   // whichever pass sees it first. A resting animal can re-enter between ticks.

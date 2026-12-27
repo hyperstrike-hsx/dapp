@@ -1,6 +1,6 @@
 # Frame times and destruction checks
 
-These measurements predate the replacement of Catacombs with Cathedral. See the [22-range wildlife and destruction measurements](RANGE_FRAME_TIMES.md) for the current maps.
+These measurements predate the replacement of Catacombs with Cathedral. See the [24-range wildlife and destruction measurements](RANGE_FRAME_TIMES.md) for the current maps.
 
 ## Reproduce
 

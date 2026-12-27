@@ -1,3 +1,4 @@
+import { observatory, shrine } from "./horizons";
 import {expedition} from "./expedition";
 import { buildRange } from "../environment";
 import { createKit, type Kit, type RangeEnvironment, type RangeOptions } from "../kit";
@@ -43,6 +44,8 @@ const BUILDERS: Record<Exclude<RangeMapId, "foundry">, (options: RangeOptions, k
   atoll: expedition("atoll"),
   hospital: expedition("hospital"),
   jungle: expedition("jungle"),
+  eclipse: observatory,
+  matsuri: shrine,
   cathedral: expedition("cathedral"),
 };
 

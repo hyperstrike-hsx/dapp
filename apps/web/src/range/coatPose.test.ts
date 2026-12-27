@@ -54,9 +54,27 @@ it("reuses one pose for all shells and fins without modifying the skin", async (
     expect(indices.length % 3).toBe(0);
     expect(indices.every((i) => i < a.stats.vertices)).toBe(true);
   }
+  // Force gaps in the card list, including at the first pose texel.
+  const roots = fins.geometry.getAttribute("iCoat").clone();
+  for (let i = 0; i < roots.count; i += 2) roots.setW(i, 0);
+  fins.geometry.setAttribute("iCoat", roots);
   const pose = coatPose(renderer, scene, levels);
   try {
     expect(pose).toBeDefined();
+    const ids = fins.geometry.getAttribute("poseId");
+    const kept = fins.geometry.getAttribute("iCoat");
+    expect(ids.count).toBeGreaterThan(0);
+    expect(ids.count).toBe(kept.count);
+    expect(ids.count).toBeLessThan(roots.count);
+    expect(
+      ids.array.every(
+        (id, i) =>
+          id % 2 === 1 &&
+          (i === 0 || id > ids.getX(i - 1)) &&
+          roots.getZ(id) === kept.getZ(i),
+      ),
+    ).toBe(true);
+    expect(fins.material.vertexShader).toContain("int(poseId)");
     const camera = new T.PerspectiveCamera(60, 1, 0.01, 100);
     const drawCoat = (distance: number, height: number) => {
       before.setSize(height, height);

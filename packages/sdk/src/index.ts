@@ -49,7 +49,7 @@ export const finishFeeTiers = [
 export const baseFeeBps = finishFeeTiers[0].bps;
 
 export function finishFee(families: number) {
-  if (!Number.isInteger(families) || families < 0 || families > 22)
+  if (!Number.isInteger(families) || families < 0 || families > 24)
     throw Error("Invalid finish count");
   const index = finishFeeTiers.findIndex((tier) => tier.minimum > families);
   const { bps } = finishFeeTiers[(index < 0 ? finishFeeTiers.length : index) - 1];

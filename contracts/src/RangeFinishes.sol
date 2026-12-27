@@ -10,7 +10,7 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
 contract RangeFinishes is ERC1155, ReentrancyGuard {
     string public constant name = "HyperStrike Range Finishes";
     uint256 public constant PRICE = 1 ether; // 1 native HYPE on HyperEVM
-    uint256 public constant FAMILIES = 22;
+    uint256 public constant FAMILIES = 24;
     address payable public immutable treasury;
     // One mint per ID, with no transfer or burn path. Constant-time lookup for trades.
     mapping(address => uint256) public familyCount;
@@ -47,7 +47,7 @@ contract RangeFinishes is ERC1155, ReentrancyGuard {
 
     function uri(uint256 id) public pure override returns (string memory) {
         if (id == 0 || id > FAMILIES) revert InvalidFamily();
-        string[22] memory titles = [
+        string[24] memory titles = [
             "Molten Core",
             "Lapis",
             "Half-Life",
@@ -69,9 +69,11 @@ contract RangeFinishes is ERC1155, ReentrancyGuard {
             "Devil Ray",
             "Flatline",
             unicode"Thăng Long",
-            "Seraphim"
+            "Seraphim",
+            "Kitsune",
+            "Event Horizon"
         ];
-        string[22] memory colors = [
+        string[24] memory colors = [
             "ff5414",
             "124b97",
             "a0fe22",
@@ -93,7 +95,9 @@ contract RangeFinishes is ERC1155, ReentrancyGuard {
             "1ad9df",
             "e72d38",
             "ff8a15",
-            "f5dfb5"
+            "f5dfb5",
+            "ff5532",
+            "52eeff"
         ];
         string memory title = titles[id - 1];
         string memory svg = string.concat(

@@ -21,6 +21,8 @@
 | Spillway | Deer | Bear, eagle |
 | Atoll | Blacktip shark and clownfish | |
 | Jungle | Young boar and frog | |
+| Matsuri | Urban fox | |
+| Eclipse | Grey cat | |
 
 ## Ground contact and rendering
 
@@ -33,6 +35,10 @@ The worker starts during range preparation. Close-up geometry is submitted to th
 The [worker](../apps/web/src/range/fauna.worker.ts) prepares alternate [triangle lists](../apps/web/src/range/coatGeometry.ts) for the repeated fur shells. It keeps existing vertices, locks borders and weights normals, coat properties, colour and joint influences. The original list remains available for close views and as a fallback if WebAssembly is unavailable. These extra lists cost memory and loading time. The body, eyes, membranes, silhouette cards and layer counts stay intact.
 
 Each camera chooses its own list using its projection, render height and distance to the near side of the animal. The target is an estimated 0.42 pixels of geometric error. This is a rest-pose estimate. Animation and hair shading can change individual pixels. Check transitions in motion, especially across a scope zoom and in a reflection. The rig continues to move outside the camera view. The first view that needs the pose updates the GPU textures, even if a resting animal has not taken a new simulation step.
+
+The silhouette cards retain the original pose texel indices. The renderer skips roots that the pinned shader rejects at every viewing angle, preserving the order of the surviving cards. On High, the [scene pass](../apps/web/src/range/msaaPass.ts) resolves depth when a coat is visible. It draws the shell layers and silhouette cards with shader strand smoothing at full resolution over that depth, before postprocessing. The opaque body, eyes and room stay multisampled. Devices with direct multisampled texture rendering keep the single scene pass.
+
+Use `TRACK_WILDLIFE=1 node apps/web/benchmark-range.mjs` to follow each resident in turn. Add `FIRE_STRESS=1` to run the same camera movement after fire and traversal on each map. See the [frame-time results](RANGE_FRAME_TIMES.md).
 
 ## Building the next animal
 

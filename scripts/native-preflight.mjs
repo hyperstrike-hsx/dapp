@@ -141,7 +141,7 @@ export async function preflight({ rehearse = false, provider: supplied } = {}) {
         "function FAMILIES() view returns(uint256)",
         "function familyCount(address) view returns(uint256)",
       ], provider);
-      if ((await finishes.FAMILIES()) !== 22n || (await finishes.familyCount(ZeroAddress)) !== 0n)
+      if (![22n, 24n].includes(await finishes.FAMILIES()) || (await finishes.familyCount(ZeroAddress)) !== 0n)
         throw Error("Invalid range finish collection");
     }
     // Unset timelock: the deployment creates ConfigTimelock (48h, multisig proposer/executor, no admin).

@@ -218,7 +218,7 @@ export function reedBed(
   { kit, rand }: SetDress,
   camp: { gust: number; clear: number },
 ) {
-  // A single instanced draw. The last six footfalls push blades away and
+  // Keep the original seeded field. The last six footfalls push blades away and
   // leave a short recovering trail independent of the ambient wind.
   const count = 34000,
     time = { value: 0 },
@@ -248,7 +248,7 @@ export function reedBed(
      vec2 root=instanceMatrix[3].xz;
      float f=position.y*position.y;
      vec2 bend=vec2(.17+.11*sin(root.x*.81+root.y*.64+reedTime*2.),.09*cos(root.y+reedTime*2.7));
-     if(all(greaterThanEqual(root,trailBounds.xy)) && all(lessThanEqual(root,trailBounds.zw)))
+     if(f>0. && all(greaterThanEqual(root,trailBounds.xy)) && all(lessThanEqual(root,trailBounds.zw)))
      for(int i=0;i<6;i++){
        vec2 delta=root-trail[i].xy;
        float age=reedTime-trail[i].z;
@@ -270,12 +270,16 @@ export function reedBed(
    `,
       );
   };
-  const mesh = kit.track(new T.InstancedMesh(geo, material, count));
+  // Stage in authored order, then partition once. A single 42 m batch
+  // would submit every blade even when looking out of the clearing.
+  const mesh = new T.InstancedMesh(geo, material, count);
+  const cells = Array.from({ length: 28 }, () => [] as number[]);
   const pose = new T.Object3D(),
     color = new T.Color();
   for (let i = 0; i < count; i++) {
     const x = rand() * 20 - 10,
       z = rand() * 42 - 31;
+    cells[Math.floor((x + 10) / 5) + 4 * Math.floor((z + 31) / 6)].push(i);
     pose.position.set(x, 0, z);
     pose.rotation.set(
       rand() * 0.52 - 0.26,
@@ -307,17 +311,45 @@ export function reedBed(
       ),
     );
   }
-  mesh.name = "Elephant grass";
-  mesh.receiveShadow = true;
-  mesh.userData.walkThrough = true;
-  mesh.userData.infrastructure = true;
-  kit.scene.add(mesh);
-  kit.mirrorHidden.push(mesh);
-  kit.probeHidden.push(mesh);
+  const field = new T.Group();
+  field.name = "Elephant grass";
+  field.userData.walkThrough = field.userData.infrastructure = true;
+  const tiles = cells.map((slots, index) => {
+    const part = kit.track(new T.InstancedMesh(geo, material, slots.length));
+    for (let i = 0; i < slots.length; i++) {
+      mesh.getMatrixAt(slots[i], pose.matrix);
+      part.setMatrixAt(i, pose.matrix);
+      mesh.getColorAt(slots[i], color);
+      part.setColorAt(i, color);
+    }
+    part.computeBoundingSphere();
+    // Includes maximum fan gust, path flattening and boar contact.
+    // The stronger trail impulses are handled independently below.
+    part.boundingSphere!.radius += 2.65;
+    part.userData.walkThrough = part.userData.infrastructure = true;
+    part.receiveShadow = true;
+    field.add(part);
+    return { part, x: (index % 4) * 5 - 10, z: Math.floor(index / 4) * 6 - 31 };
+  });
+  mesh.dispose();
+  kit.scene.add(field);
+  kit.mirrorHidden.push(field);
+  kit.probeHidden.push(field);
   kit.updates.push(() => {
-    force.set(camp.gust,camp.clear);
-    const p=mesh.userData.forager;
-    if(p) animal.set(p.x,p.z);
+    force.set(camp.gust, camp.clear);
+    const p = field.userData.forager;
+    for (const { part, x, z } of tiles) {
+      part.frustumCulled = !trail.some(
+        (step) =>
+          step.w &&
+          time.value - step.z < 1 &&
+          step.x >= x - 0.89 &&
+          step.x <= x + 5.89 &&
+          step.y >= z - 0.89 &&
+          step.y <= z + 6.89,
+      );
+    }
+    if (p) animal.set(p.x, p.z);
   });
   let next = 0;
   kit.updates.push((now) => (time.value = now * 0.001));

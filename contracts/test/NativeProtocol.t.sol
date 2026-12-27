@@ -44,6 +44,15 @@ contract PilotCollateral is ERC20 {
     }
 }
 
+contract PreviousFinishes {
+    uint256 public constant FAMILIES = 22;
+    mapping(address => uint256) public familyCount;
+
+    function setCount(address wallet, uint256 count) external {
+        familyCount[wallet] = count;
+    }
+}
+
 contract NativeProtocolTest {
     VmNative vm = VmNative(address(uint160(uint256(keccak256("hevm cheat code")))));
     ProtocolAccess access;
@@ -131,9 +140,9 @@ contract NativeProtocolTest {
 
     function testWalletFeeTiersAndExecution() public {
         NativeBinaryMarket m = createMarket();
-        vm.deal(alice, 22 ether);
-        uint8[23] memory rates = [20,19,19,18,18,18,16,16,16,16,14,14,14,14,12,12,12,12,10,10,10,10,10];
-        for (uint256 i; i <= 22; i++) {
+        vm.deal(alice, 24 ether);
+        uint8[25] memory rates = [20,19,19,18,18,18,16,16,16,16,14,14,14,14,12,12,12,12,10,10,10,10,10,10,10];
+        for (uint256 i; i <= 24; i++) {
             if (i != 0) mintFamily(i);
             (,, uint256 fee, uint256 bps, uint256 count, bool enabled) = m.quoteFor(alice, true, 1, 10001);
             require(enabled && count == i && bps == rates[i] && fee == bps + 1, "tier/rounding");
@@ -153,6 +162,17 @@ contract NativeProtocolTest {
         require(usd.balanceOf(address(m)) == m.lockedCollateral());
         require(fees.accrued(alice) == buyFee * 3 / 10 + sellFee * 3 / 10);
         require(fees.accrued(treasury) == buyFee + sellFee - fees.accrued(alice));
+    }
+
+    function testExistingCollectionKeepsItsOwnFamilyLimit() public {
+        PreviousFinishes previous = new PreviousFinishes();
+        ProtocolConfig legacy = new ProtocolConfig(IERC20Metadata(address(usd)), oracle, 100000e6, address(previous));
+        previous.setCount(alice, 22);
+        (uint256 rate, uint256 count, bool enabled) = legacy.tradingFee(alice);
+        require(rate == 10 && count == 22 && enabled);
+        previous.setCount(alice, 23);
+        vm.expectRevert();
+        legacy.tradingFee(alice);
     }
 
     function testFlatFeeDeployment() public {

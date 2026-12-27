@@ -58,13 +58,14 @@ describe("preflight", () => {
     "function token1() view returns(address)",
     "function observe(uint32[]) view returns(int56[],uint160[])",
   ]);
+  let familyLimit = 22n;
   const provider = {
     getNetwork: async () => ({ chainId: 999n }),
     getCode: async () => code,
     call: async ({ to, data }) => {
       const fn = tokens.getFunction(data.slice(0, 10));
       const result = {
-        FAMILIES: [22n],
+        FAMILIES: [familyLimit],
         familyCount: [0n],
         decimals: [to.toLowerCase() === collateral ? 6 : 18],
         totalSupply: [1000n],
@@ -155,7 +156,8 @@ describe("preflight", () => {
     expect(result.genesis.generatedAt).toBe(INDEX_BASE_AT + 420);
   });
 
-  it("pins the fee collection to the reviewed deployment and web build", async () => {
+  it.each([22n, 24n])("pins the %s-family collection to the reviewed deployment and web build", async (limit) => {
+    familyLimit = limit;
     vi.setSystemTime((INDEX_BASE_AT + 3600) * 1000);
     await genesisBuiltAt(INDEX_BASE_AT + 420);
     vi.stubEnv("RANGE_FINISH_ADDRESS", address("f1"));

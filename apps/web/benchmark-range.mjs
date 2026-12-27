@@ -15,8 +15,7 @@ if (ids.some((id) => !all.includes(id))) throw new Error("Unknown range ID");
 // the trigger through a reload. The fixture exists only in dev builds.
 const stress = process.env.FIRE_STRESS === "1";
 const track = process.env.TRACK_WILDLIFE === "1";
-if (track && stress)
-  throw Error("Run TRACK_WILDLIFE and FIRE_STRESS separately");
+// Combined runs measure wildlife after the full destruction and traversal pass.
 const wildlife = track || process.env.WILDLIFE === "1";
 // Fast offline smoke test for scene edits, independent of GPU timing.
 const sightlines = process.env.SIGHTLINES === "1";
@@ -133,7 +132,7 @@ for (const preset of presets) {
           );
           console.log(JSON.stringify({ map, residents }));
         }
-        if (track) {
+        async function followWildlife() {
           // A fast turn can miss an animal entirely. Keep one resident at
           // a time centred while its gait, coat, shadows and room stay live.
           const results = await page.evaluate(async (preset) => {
@@ -202,6 +201,9 @@ for (const preset of presets) {
             )
           )
             process.exitCode = 1;
+        }
+        if (track && !stress) {
+          await followWildlife();
           continue;
         }
         if (sightlines) {
@@ -254,7 +256,14 @@ for (const preset of presets) {
             result.devices.length !== 3 ||
             !result.solid ||
             result.hits !== 8 ||
-            (["atoll", "jungle", "cathedral", "hospital"].includes(map) &&
+            ([
+              "atoll",
+              "jungle",
+              "cathedral",
+              "hospital",
+              "matsuri",
+              "eclipse",
+            ].includes(map) &&
               result.switches < 3)
           )
             process.exitCode = 1;
@@ -281,8 +290,35 @@ for (const preset of presets) {
               // also mean the browser is waiting for GPU command space.
               const spans = {};
               const programs = r.renderer.info.programs.length;
+              // Distinguish a delayed start of rendering from work inside
+              // a frame. Chrome supplies these entries for stalls over 50 ms.
+              const stalls = [];
+              const observer =
+                profile &&
+                PerformanceObserver.supportedEntryTypes.includes(
+                  "long-animation-frame",
+                )
+                  ? new PerformanceObserver((list) => {
+                      for (const e of list.getEntries()) {
+                        if (e.startTime < start) continue;
+                        stalls.push({
+                          elapsed: Math.round(e.startTime - start),
+                          duration: Math.round(e.duration),
+                          beforeRender: e.renderStart
+                            ? Math.round(e.renderStart - e.startTime)
+                            : null,
+                          blocked: Math.round(e.blockingDuration),
+                        });
+                      }
+                    })
+                  : null;
+              observer?.observe({ type: "long-animation-frame" });
+              const restore = [];
               function measure(object, method, name) {
                 const original = object[method];
+                restore.push(() => {
+                  object[method] = original;
+                });
                 object[method] = function (...args) {
                   const before = performance.now();
                   const value = original.apply(this, args);
@@ -354,6 +390,8 @@ for (const preset of presets) {
                 run.push(now - previous);
                 previous = now;
               }
+              observer?.disconnect();
+              for (const reset of restore) reset();
               run.sort((a, b) => a - b);
               intervals.sort((a, b) => a - b);
               const ms = (q) =>
@@ -380,7 +418,7 @@ for (const preset of presets) {
                 ...remaining,
                 width: r.renderer.getContext().drawingBufferWidth,
                 height: r.renderer.getContext().drawingBufferHeight,
-                ...(profile ? { slowest } : {}),
+                ...(profile ? { slowest, stalls } : {}),
                 solid: r.hasSolids(),
                 p50: ms(0.5),
                 p95: ms(0.95),
@@ -408,6 +446,7 @@ for (const preset of presets) {
             result.cardboard >= 4
           )
             process.exitCode = 1;
+          if (track) await followWildlife();
           continue;
         }
         const metrics = await page.evaluate(async (preset) => {

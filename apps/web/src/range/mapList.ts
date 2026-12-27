@@ -114,6 +114,16 @@ export const RANGE_MAPS = [
     brief:"Walk the nave beneath soaring rib vaults. Light from the rose window spills over the aisles. Ring the bells from the west gallery.",
     setting:"Indoor · cathedral",light:"Ruby and sapphire glass",air:"Incense and dust",sound:"Bells and vaulted echoes",
   },
+  {
+    id:"matsuri",code:"23",name:"MATSURI",line:"Mountain shrine · lantern festival",
+    brief:"Follow the path beneath the vermilion gates. Light the lanterns, ring the shrine bell and call a gust of cherry blossom across the valley.",
+    setting:"Outdoor · mountain shrine",light:"Sunset and candlelight",air:"Petals and valley mist",sound:"Wind, birdsong, distant bells",
+  },
+  {
+    id:"eclipse",code:"24",name:"ECLIPSE",line:"Orbital observatory · night shift",
+    brief:"Track a ringed giant through the observation vault. Adjust the solar arrays, switch the deck lights and signal a passing satellite.",
+    setting:"Indoor · orbital station",light:"Glacial blue and amber",air:"Filtered air",sound:"Life support, radio, servos",
+  },
 ] as const;
 
 export type RangeMapId = (typeof RANGE_MAPS)[number]["id"];

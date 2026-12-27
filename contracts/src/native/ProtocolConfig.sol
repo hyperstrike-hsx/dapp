@@ -25,11 +25,13 @@ contract ProtocolConfig {
     IndexOracle public immutable oracle;
 
     IRangeFinishes public immutable finishes;
+    uint256 private immutable finishLimit;
 
     constructor(IERC20Metadata c, IndexOracle o, uint256 cap, address collection) {
         IRangeFinishes source = IRangeFinishes(collection);
+        finishLimit = collection == address(0) ? 0 : source.FAMILIES();
         if (collection != address(0)) {
-            require(source.FAMILIES() == 22 && source.familyCount(address(0)) == 0, "finish collection");
+            require((finishLimit == 22 || finishLimit == 24) && source.familyCount(address(0)) == 0, "finish collection");
         }
         finishes = source;
         require(address(c).code.length > 0 && c.decimals() <= 18 && cap > 0 && cap <= 1e30, "collateral/cap");
@@ -42,7 +44,7 @@ contract ProtocolConfig {
     function tradingFee(address trader) external view returns (uint256 bps, uint256 families, bool enabled) {
         if (address(finishes) == address(0)) return (feeBps, 0, false);
         families = finishes.familyCount(trader);
-        require(families <= 22, "finish count");
+        require(families <= finishLimit, "finish count");
         if (families >= 18) bps = 10;
         else if (families >= 14) bps = 12;
         else if (families >= 10) bps = 14;
