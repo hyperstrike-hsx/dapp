@@ -26,7 +26,7 @@ export type FloorReflection = {
     reflectionMatrix: { value: THREE.Matrix4 };
     reflectionStrength: { value: number };
   };
-  render: (scene: THREE.Scene, camera: THREE.PerspectiveCamera, hidden: THREE.Object3D[], batches?: ReturnType<typeof batchVisibility>) => void;
+  render: (scene: THREE.Scene, camera: THREE.PerspectiveCamera, hidden: THREE.Object3D[], batches?: ReturnType<typeof batchVisibility>, prepare?: (camera: THREE.Camera) => void) => void;
   setSize: (width: number, height: number) => void;
   dispose: () => void;
 };
@@ -67,7 +67,7 @@ export function createFloorReflection(renderer: THREE.WebGLRenderer, enabled: bo
       last = -Infinity;
       if (enabled) target.setSize(Math.max(2, Math.floor(width)), Math.max(2, Math.floor(height)));
     },
-    render(scene, camera, hidden, batches) {
+    render(scene, camera, hidden, batches, prepare) {
       if (!enabled) return;
       if (idleMs > 0) {
         const now = performance.now();
@@ -92,6 +92,7 @@ export function createFloorReflection(renderer: THREE.WebGLRenderer, enabled: bo
       mirror.updateMatrixWorld(true);
       uniforms.reflectionMatrix.value.copy(bias).multiply(mirror.projectionMatrix).multiply(mirror.matrixWorldInverse);
 
+      prepare?.(mirror);
       for (const object of hidden) if (object.visible) {
         hiddenNow.push(object);
         object.visible = false;

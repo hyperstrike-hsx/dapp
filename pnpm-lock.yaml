@@ -50,6 +50,9 @@ importers:
       ethers:
         specifier: ^6.17.0
         version: 6.17.0
+      meshoptimizer:
+        specifier: 1.1.1
+        version: 1.1.1
       procedural-animals:
         specifier: https://codeload.github.com/majidmanzarpour/threejs-procedural-animals/tar.gz/c95ae49346aa8e140a924376cec6cf0073d99512
         version: https://codeload.github.com/majidmanzarpour/threejs-procedural-animals/tar.gz/c95ae49346aa8e140a924376cec6cf0073d99512(three@0.186.1)

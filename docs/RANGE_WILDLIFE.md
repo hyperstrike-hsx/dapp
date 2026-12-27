@@ -28,6 +28,12 @@ Land animals steer toward a point just ahead of their current position. Only the
 
 The worker starts during range preparation. Close-up geometry is submitted to the actual color and reflection targets before play. During movement the coat reuses a full-precision pose for the shell layers and silhouette cards in both views. The [pose pass](../apps/web/src/range/coatPose.ts) reads the pinned library's skinning shader and falls back to inline skinning if the shader changes or float attachments are unavailable. When upgrading, check the vertex and instance IDs, material uniforms and the cut-off for hair length. Compare the same animal at the same pose on both paths.
 
+### Coat rendering
+
+The [worker](../apps/web/src/range/fauna.worker.ts) prepares alternate [triangle lists](../apps/web/src/range/coatGeometry.ts) for the repeated fur shells. It keeps existing vertices, locks borders and weights normals, coat properties, colour and joint influences. The original list remains available for close views and as a fallback if WebAssembly is unavailable. These extra lists cost memory and loading time. The body, eyes, membranes, silhouette cards and layer counts stay intact.
+
+Each camera chooses its own list using its projection, render height and distance to the near side of the animal. The target is an estimated 0.42 pixels of geometric error. This is a rest-pose estimate. Animation and hair shading can change individual pixels. Check transitions in motion, especially across a scope zoom and in a reflection. The rig continues to move outside the camera view. The first view that needs the pose updates the GPU textures, even if a resting animal has not taken a new simulation step.
+
 ## Building the next animal
 
 1. **Establish its size and movement first.** Draw the silhouette from the front, side and above. Mark the shoulder, hip, jaw and eye positions, limb lengths, ground contacts, turn radius and water clearance in metres. Decide where the player can actually see those details. Plan the animal's reaction to a nearby player and to a shot.
@@ -42,10 +48,13 @@ The worker starts during range preparation. Close-up geometry is submitted to th
 Run the development server on port 5147. With Playwright and Chrome available, run the following from the repository root.
 
 ```sh
-pnpm --filter @hyperstrike/web test src/range/fauna.test.ts
+pnpm --filter @hyperstrike/web test src/range/fauna.test.ts src/range/coatPose.test.ts
+TRACK_WILDLIFE=1 node apps/web/benchmark-range.mjs courtyard metro outpost bazaar jungle
 WILDLIFE=1 SIGHTLINES=1 PRESET=PERFORMANCE node apps/web/benchmark-range.mjs
 WILDLIFE=1 SIGHTLINES=1 PRESET=HIGH node apps/web/benchmark-range.mjs atoll jungle
 WILDLIFE=1 SIGHTLINES=1 STUDY=horse PRESET=HIGH node apps/web/benchmark-range.mjs courtyard
 ```
 
-These checks wait for the animals and exercise all eight targets. For frame timing omit SIGHTLINES. Profile cold entry and the first appearance separately. Watch frame times during rapid map changes and sustained fire as well as standing still.
+The tracking run follows each resident for three seconds at horizontal distances from 4 to 1.6 metres and back. It records frame times and how often the main camera submitted the body for drawing. Submission alone cannot detect an intervening prop. A resident drawn on fewer than 95% of frames fails the test. Use `FRAME_BUDGET=1` to fail on any late frame as well.
+
+The sightline checks wait for the animals and exercise all eight targets. For frame timing omit SIGHTLINES. Profile cold entry and the first appearance separately. Watch frame times during rapid map changes and sustained fire as well as standing still.

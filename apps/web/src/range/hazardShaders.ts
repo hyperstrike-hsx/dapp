@@ -118,11 +118,7 @@ export const fragmentShader = /* glsl */ `
       vec4 curl=eddy(uvw);
       vec4 roll=eddy(uvw*2.09+curl.xyz*1.26-vec3(0.,tick*1.45,0.));
       vec3 warp=curl.xyz*.32+roll.xyz*.115;
-      vec4 detail=eddy(uvw*4.9+warp*9.);
-      float n=.32*curl.w+.20*roll.w+.104*detail.w;
-      #if FIRE_STEPS > 10
-        n+=.057*eddy(uvw*9.3+detail.xyz*1.6+warp*16.).w;
-      #endif
+      float coarse=.32*curl.w+.20*roll.w;
       vec2 bend=q.xz+warp.xz*(.52+rise);
       float lift=y+warp.y*.57;
       float bulb=width-length(vec3(bend,(lift-.34)*.83));
@@ -132,14 +128,24 @@ export const fragmentShader = /* glsl */ `
       float h=max(.19-abs(plume-tip),0.);
       float tongues=max(plume,tip)+h*h/.76;
       h=max(.24-abs(tongues-bulb),0.);
-      float shape=max(tongues,bulb)+h*h/.96+n*(.77+.64*rise);
+      float shape=max(tongues,bulb)+h*h/.96;
       // Fold pockets of cool air up through the core. These reveal the
       // internal motion even when several flames overlap in projection.
       shape-=.145*smoothstep(-.28,.21,roll.x+.6*curl.y)*smoothstep(.0,.48,y);
+      if(blast)shape=.69-length(p+warp);
+      float amplitude=blast?1.:.77+.64*rise;
+      // The remaining two octaves can add at most (.104 + .057) / 2.
+      // Avoid their 3D reads only where even that leaves zero density.
+      if(shape+(coarse+.081)*amplitude<-.065)continue;
+      vec4 detail=eddy(uvw*4.9+warp*9.);
+      float n=coarse+.104*detail.w;
+      #if FIRE_STEPS > 10
+        n+=.057*eddy(uvw*9.3+detail.xyz*1.6+warp*16.).w;
+      #endif
+      shape+=n*amplitude;
       float mask=smoothstep(-.215,.065,y)*(1.-smoothstep(1.48,1.98,y))
         *(1.-smoothstep(.72,.97,length(p.xz)));
       if(blast){
-        shape=.69-length(p+warp)+n;
         mask=1.-smoothstep(.72,1.,length(p));
       }
       float thickness=smoothstep(-.065,.228,shape)*mask;

@@ -1,14 +1,60 @@
 import * as T from "three";
+import type { CoatLevels } from "./coatGeometry";
+
+// At normal incidence the allowed geometric deviation is under half
+// a screen pixel. Use the nearest side of the animal and the actual
+// projection of this pass, including the magnified view and floor mirror.
+export function coatRange(
+  levels: CoatLevels,
+  distance: number,
+  height: number,
+  focalScale: number,
+) {
+  const maxError =
+    (0.84 * Math.max(0, distance - levels.radius)) /
+    Math.max(1, height * focalScale);
+  let i = levels.ranges.length - 1;
+  while (i && levels.ranges[i].error > maxError) --i;
+  return levels.ranges[i];
+}
+
+function selectCoat(shells: T.Mesh, levels: CoatLevels) {
+  const g = shells.geometry;
+  const eye = new T.Vector3(),
+    size = new T.Vector2();
+  g.setIndex(new T.BufferAttribute(levels.index, 1));
+  g.setDrawRange(0, levels.ranges[0].count);
+  shells.onBeforeRender = (renderer, _scene, camera) => {
+    if (!g.boundingSphere) return;
+    const distance = eye
+      .setFromMatrixPosition(camera.matrixWorld)
+      .distanceTo(g.boundingSphere.center);
+    const height =
+      renderer.getRenderTarget()?.height ??
+      renderer.getDrawingBufferSize(size).y;
+    const range = coatRange(
+      levels,
+      distance,
+      height,
+      camera.projectionMatrix.elements[5],
+    );
+    g.setDrawRange(range.start, range.count);
+  };
+}
 
 // Each shell repeats the same dual-quaternion blend (up to 28 layers, plus
 // silhouette cards and the floor reflection). Compute it once per skin
 // vertex. Keep position, normal and comb at the shader's full precision.
-export function coatPose(renderer: T.WebGLRenderer, root: T.Object3D) {
+export function coatPose(
+  renderer: T.WebGLRenderer,
+  root: T.Object3D,
+  levels?: CoatLevels,
+) {
   const shells = root.getObjectByName("shells"),
     fins = root.getObjectByName("fins");
+  if (!(shells instanceof T.Mesh) || !shells.visible) return;
+  if (levels) selectCoat(shells, levels);
   if (
-    !(shells instanceof T.Mesh) ||
-    !shells.visible ||
     !(fins instanceof T.Mesh) ||
     !renderer.extensions.has("EXT_color_buffer_float")
   )
@@ -35,6 +81,7 @@ export function coatPose(renderer: T.WebGLRenderer, root: T.Object3D) {
   const geometry = shells.geometry;
   const scale = skin.uniforms.uFurScale?.value;
   if (
+    !levels &&
     geometry.index &&
     scale > 0 &&
     skin.fragmentShader.includes("furLen < 0.0006")
@@ -117,17 +164,45 @@ export function coatPose(renderer: T.WebGLRenderer, root: T.Object3D) {
       );
   }
   reuse(skin, shellBlend, "gl_VertexID");
+  // Reject the same bald/short roots as the upstream silhouette shader
+  // before fetching all three atlas textures for each corner of the card.
+  const test = "L < uFinMinLen || !hairy(m) || iCoat.w < 0.05";
+  if (cards.vertexShader.includes(test)) {
+    cards.vertexShader = cards.vertexShader.replace(
+      finBlend,
+      `if (iCoat.z * uFurScale < uFinMinLen || !hairy(matId(iTint.a)) || iCoat.w < 0.05) {
+        gl_Position = vec4(0.0, 0.0, -2.0, 1.0);
+        vFin = vec4(0.0);
+        return;
+      }
+      ${finBlend}`,
+    );
+  }
   reuse(cards, finBlend, "gl_InstanceID");
 
+  // Keep simulating offscreen. Upload only the latest pose, once, to
+  // whichever pass sees it first. A resting animal can re-enter between ticks.
+  let dirty = true;
   return {
-    refresh() {
+    invalidate() {
+      dirty = true;
+    },
+    refresh(view?: T.Frustum) {
       if (!shells.visible && !fins.visible) return;
+      if (
+        view &&
+        (!dirty ||
+          ((!shells.visible || !view.intersectsObject(shells)) &&
+            (!fins.visible || !view.intersectsObject(fins))))
+      )
+        return;
       const before = renderer.getRenderTarget(),
         shadows = renderer.shadowMap.needsUpdate;
       try {
         renderer.shadowMap.needsUpdate = false;
         renderer.setRenderTarget(target);
         renderer.render(points, camera);
+        dirty = false;
       } finally {
         renderer.setRenderTarget(before);
         renderer.shadowMap.needsUpdate = shadows;

@@ -149,6 +149,32 @@ it("remaps changed instance tints independently in each view", () => {
   expect(mesh.count).toBe(20);
 });
 
+it("keeps transparent draw order and sort bounds for smaller unlit batches", () => {
+  const mesh = new T.InstancedMesh(
+    new T.SphereGeometry(0.5, 16, 10),
+    new T.MeshBasicMaterial({ transparent: true, opacity: 0.3 }),
+    4,
+  );
+  const scene = new T.Scene();
+  scene.add(mesh);
+  const m = new T.Matrix4();
+  [8, -9, 7, -4].forEach((z, i) =>
+    mesh.setMatrixAt(i, m.makeTranslation(0, 0, z)),
+  );
+  const visibility = batchVisibility(scene);
+  visibility.cull(new T.PerspectiveCamera());
+  expect(mesh.count).toBe(2);
+  expect(mesh.boundingSphere?.containsPoint(new T.Vector3(0, 0, 8))).toBe(true);
+  mesh.getMatrixAt(0, m);
+  expect(m.elements[14]).toBe(-9);
+  mesh.getMatrixAt(1, m);
+  expect(m.elements[14]).toBe(-4);
+  visibility.restore();
+  expect(mesh.count).toBe(4);
+  mesh.getMatrixAt(0, m);
+  expect(m.elements[14]).toBe(8);
+});
+
 it("leaves per-instance variations aligned even when most instances are offscreen", () => {
   const mesh = new T.InstancedMesh(
     new T.SphereGeometry(0.5, 16, 10),

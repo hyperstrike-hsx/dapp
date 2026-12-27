@@ -2320,7 +2320,8 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       // a room shadow refresh once the complete scene is visible again.
       const shadowsPending = renderer.shadowMap.needsUpdate;
       renderer.shadowMap.needsUpdate = false;
-      range.reflection.render(scene, camera, range.mirrorHidden, reflectedBatches);
+      fauna.prepare(camera);
+      range.reflection.render(scene, camera, range.mirrorHidden, reflectedBatches, fauna.prepare);
       renderer.shadowMap.needsUpdate = shadowsPending;
       range.beforeRender(camera);
       if (dome) { scene.background = flatBackground; dome.setIntensity(scene.backgroundIntensity); dome.mesh.visible = true; }

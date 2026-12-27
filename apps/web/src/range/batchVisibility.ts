@@ -1,3 +1,4 @@
+import { indexRoundedGrid } from "./roundedGrid";
 import * as T from "three";
 
 // A station's row of pillars or a whole train can have a bounding sphere
@@ -33,13 +34,18 @@ export function batchVisibility(scene: T.Scene) {
       mesh.count < 3 ||
       mesh.children.length ||
       mesh.instanceMatrix.usage !== T.StaticDrawUsage ||
-      !(mesh.material instanceof T.MeshStandardMaterial) ||
+      !(
+        mesh.material instanceof T.MeshStandardMaterial ||
+        mesh.material instanceof T.MeshBasicMaterial
+      ) ||
       mesh.morphTexture ||
-      mesh.material.displacementMap ||
+      ("displacementMap" in mesh.material && mesh.material.displacementMap) ||
       (mesh.material.onBeforeCompile !== T.Material.prototype.onBeforeCompile &&
-        mesh.material.customProgramCacheKey() !== "range-room-reflection")
+        mesh.material.customProgramCacheKey() !== "range-room-reflection" &&
+        !mesh.material.customProgramCacheKey().startsWith("metro-weather-"))
     )
       return;
+    indexRoundedGrid(mesh.geometry);
     if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
     const bounds = mesh.geometry.boundingBox;
     if (!bounds || bounds.isEmpty()) return;
@@ -48,15 +54,14 @@ export function batchVisibility(scene: T.Scene) {
     // those draws only. Remap RGB alongside each transform. Leave custom
     // attributes (including foliage and burns) in their original order.
     const compact =
-      mesh.count >= 12 &&
+      mesh.count >= 4 &&
       (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) *
         mesh.count >=
-        6000 &&
+        1600 &&
       (!mesh.instanceColor ||
         (mesh.instanceColor.itemSize === 3 &&
           mesh.instanceColor.array instanceof Float32Array &&
           mesh.instanceColor.meshPerAttribute === 1)) &&
-      !mesh.material.transparent &&
       !Object.values(mesh.geometry.attributes).some(
         (a) =>
           a instanceof T.InstancedBufferAttribute ||

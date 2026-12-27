@@ -1,3 +1,4 @@
+import { indexRoundedGrid } from "./roundedGrid";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -118,6 +119,7 @@ export function indexedPart(source: THREE.BufferGeometry) {
   const part = source.clone();
   for (const name of Object.keys(part.attributes))
     if (name !== "position" && name !== "normal" && name !== "uv") part.deleteAttribute(name);
+  indexRoundedGrid(part);
   if (!part.index) {
     const n = part.attributes.position.count;
     const index = n < 65536 ? new Uint16Array(n) : new Uint32Array(n);

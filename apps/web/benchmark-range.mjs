@@ -14,7 +14,10 @@ if (ids.some((id) => !all.includes(id))) throw new Error("Unknown range ID");
 // FIRE_STRESS=1 adds a controlled chain reaction to each map and holds
 // the trigger through a reload. The fixture exists only in dev builds.
 const stress = process.env.FIRE_STRESS === "1";
-const wildlife = process.env.WILDLIFE === "1";
+const track = process.env.TRACK_WILDLIFE === "1";
+if (track && stress)
+  throw Error("Run TRACK_WILDLIFE and FIRE_STRESS separately");
+const wildlife = track || process.env.WILDLIFE === "1";
 // Fast offline smoke test for scene edits, independent of GPU timing.
 const sightlines = process.env.SIGHTLINES === "1";
 // A visual or physics regression should always fail the run. Make timing
@@ -40,10 +43,10 @@ for (const preset of presets) {
       const page = await browser.newPage({
         viewport: sightlines
           ? { width: 1024, height: 690 }
-          : stress
+          : stress || track
             ? { width: 1440, height: 880 }
             : { width: 1512, height: 982 },
-        deviceScaleFactor: stress || sightlines ? 1 : 2,
+        deviceScaleFactor: stress || track || sightlines ? 1 : 2,
       });
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
@@ -129,6 +132,77 @@ for (const preset of presets) {
             { timeout: 10000 },
           );
           console.log(JSON.stringify({ map, residents }));
+        }
+        if (track) {
+          // A fast turn can miss an animal entirely. Keep one resident at
+          // a time centred while its gait, coat, shadows and room stay live.
+          const results = await page.evaluate(async (preset) => {
+            const r = window.__hsRange;
+            const actors = r.scene.getObjectByName("Range wildlife").children;
+            const budget = 1000 / (preset === "HIGH" ? 60 : 120);
+            const rows = [];
+            for (const actor of actors) {
+              const base = actor.getObjectByName("base");
+              const shells = actor.getObjectByName("shells");
+              const after = base.onAfterRender;
+              let submitted = false;
+              base.onAfterRender = function (...args) {
+                if (args[2] === r.camera) submitted = true;
+                after.apply(this, args);
+              };
+              const side = actor.userData.at.x < 0 ? 1 : -1;
+              const intervals = [];
+              let drawn = 0,
+                coated = 0;
+              const start = performance.now();
+              let previous = start;
+              while (previous - start < 3000) {
+                const u = (previous - start) / 3000;
+                const p = actor.userData.at;
+                const d = 2.8 + 1.2 * Math.cos(2 * Math.PI * u);
+                const x = side * d;
+                r.view(
+                  p.x + x,
+                  p.z,
+                  (Math.sign(x) * Math.PI) / 2,
+                  Math.atan2(p.y + 0.26 - r.camera.position.y, d),
+                );
+                submitted = false;
+                await new Promise(requestAnimationFrame);
+                const now = performance.now();
+                intervals.push(now - previous);
+                previous = now;
+                if (submitted) drawn++;
+                if (submitted && shells.visible) coated++;
+              }
+              base.onAfterRender = after;
+              intervals.sort((a, b) => a - b);
+              const frames = intervals.length;
+              rows.push({
+                animal: actor.name,
+                frames,
+                drawn,
+                coated,
+                fps: +((1000 * frames) / (previous - start)).toFixed(1),
+                p95: +intervals[Math.floor((frames - 1) * 0.95)].toFixed(2),
+                worst: +intervals.at(-1).toFixed(2),
+                overBudget: intervals.filter((d) => d > budget).length,
+              });
+            }
+            return rows;
+          }, preset);
+          console.log(
+            JSON.stringify({ preset, map, entryMs, results, errors }),
+          );
+          if (
+            !results.length ||
+            errors.length ||
+            results.some(
+              (r) => r.drawn < r.frames * 0.95 || (checkBudget && r.overBudget),
+            )
+          )
+            process.exitCode = 1;
+          continue;
         }
         if (sightlines) {
           const result = await page.evaluate((preset) => {

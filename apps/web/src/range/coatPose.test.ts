@@ -1,7 +1,8 @@
 import * as T from "three";
 import { createAnimal } from "procedural-animals";
 import { expect, it, vi } from "vitest";
-import { coatPose } from "./coatPose";
+import { coatPose, coatRange } from "./coatPose";
+import { buildCoatLevels, type CoatData } from "./coatGeometry";
 
 it("reuses one pose for all shells and fins without modifying the skin", async () => {
   const a = await createAnimal("cat", {
@@ -41,9 +42,42 @@ it("reuses one pose for all shells and fins without modifying the skin", async (
   expect(coatPose(renderer, scene)).toBeUndefined();
   expect(shells.material.vertexShader).not.toContain("poseAtlas");
   renderer.extensions.has = () => true;
-  const pose = coatPose(renderer, scene);
+  const source = (a as unknown as { data: CoatData }).data;
+  const levels = (await buildCoatLevels(source))!;
+  expect(levels.ranges.length).toBeGreaterThan(1);
+  expect(levels.index.slice(0, source.index.length)).toEqual(source.index);
+  for (const range of levels.ranges) {
+    const indices = levels.index.subarray(
+      range.start,
+      range.start + range.count,
+    );
+    expect(indices.length % 3).toBe(0);
+    expect(indices.every((i) => i < a.stats.vertices)).toBe(true);
+  }
+  const pose = coatPose(renderer, scene, levels);
   try {
     expect(pose).toBeDefined();
+    const camera = new T.PerspectiveCamera(60, 1, 0.01, 100);
+    const drawCoat = (distance: number, height: number) => {
+      before.setSize(height, height);
+      camera.position.copy(shells.geometry.boundingSphere!.center);
+      camera.position.z += distance;
+      camera.updateMatrixWorld();
+      shells.onBeforeRender(
+        renderer,
+        new T.Scene(),
+        camera,
+        shells.geometry,
+        shells.material,
+        null!,
+      );
+      return shells.geometry.drawRange.count;
+    };
+    const close = drawCoat(0.1, 1024);
+    expect(close).toBe(source.index.length);
+    expect(drawCoat(10, 1024)).toBeLessThan(close);
+    expect(drawCoat(0.1, 1024)).toBe(close);
+    expect(shells.geometry.index!.array).toBe(levels.index);
     pose!.refresh();
     expect(draw).toHaveBeenCalledOnce();
     expect(base.geometry.index).toBe(originalIndex);
@@ -53,9 +87,19 @@ it("reuses one pose for all shells and fins without modifying the skin", async (
     );
     expect(active).toBe(before);
     expect(renderer.shadowMap.needsUpdate).toBe(true);
+    const view = new T.Frustum();
+    const seen = vi.spyOn(view, "intersectsObject").mockReturnValue(false);
+    pose!.invalidate();
+    pose!.refresh(view);
+    expect(draw).toHaveBeenCalledOnce();
+    seen.mockReturnValue(true);
+    pose!.refresh(view);
+    pose!.refresh(view);
+    expect(draw).toHaveBeenCalledTimes(2);
+    draw.mockClear();
     a.setQuality("crowd");
     pose!.refresh();
-    expect(draw).toHaveBeenCalledOnce();
+    expect(draw).not.toHaveBeenCalled();
     a.setQuality("low");
     draw.mockImplementationOnce(() => {
       throw Error("interrupted");
@@ -69,3 +113,19 @@ it("reuses one pose for all shells and fins without modifying the skin", async (
     before.dispose();
   }
 }, 20000);
+
+it("preserves subpixel error across scopes and independent reflection sizes", () => {
+  const levels = {
+    radius: 0.3,
+    index: new Uint32Array(0),
+    ranges: [
+      { start: 0, count: 600, error: 0 },
+      { start: 600, count: 300, error: 0.0005 },
+      { start: 900, count: 120, error: 0.002 },
+    ],
+  };
+  expect(coatRange(levels, 2, 1000, 2).count).toBe(300);
+  expect(coatRange(levels, 2, 1000, 8).count).toBe(600);
+  expect(coatRange(levels, 2, 300, 2).count).toBe(120);
+  expect(coatRange(levels, 0.3, 200, 1).count).toBe(600);
+});

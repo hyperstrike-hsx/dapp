@@ -5,6 +5,7 @@ import type {
   Quality,
   SpeciesId,
 } from "procedural-animals";
+import type { CoatLevels } from "./coatGeometry";
 import { coatPose } from "./coatPose";
 import { probeLight } from "./probes";
 import type { Cue, CueName } from "./cues";
@@ -140,8 +141,9 @@ function guide(
   scene: T.Scene,
   renderer: T.WebGLRenderer,
   sh?: T.SphericalHarmonics3,
+  coat?: CoatLevels,
 ) {
-  const skin = coatPose(renderer, a.object);
+  const skin = coatPose(renderer, a.object, coat);
   skin?.refresh();
   const shadow = footprint(a.id as SpeciesId, h.aquatic);
   const id = a.id as SpeciesId;
@@ -265,11 +267,14 @@ function guide(
       }
       a.lookAt(!h.aquatic && distance < 25 && !alarm ? eye : null);
       a.update(dt);
-      skin?.refresh();
+      skin?.invalidate();
       for (const sphere of bounds) sphere.center.copy(a.position);
       shadow.position.set(a.position.x, 0.006, a.position.z);
       shadow.rotation.y = a.heading;
       root.userData.at = a.position;
+    },
+    prepare(view: T.Frustum) {
+      skin?.refresh(view);
     },
     dispose() {
       root.removeFromParent();
@@ -302,6 +307,8 @@ export function rangeFauna(
     visit,
   );
   const actors: ReturnType<typeof guide>[] = [];
+  const view = new T.Frustum(),
+    lens = new T.Matrix4();
   const group = new T.Group();
   group.name = "Range wildlife";
   group.userData.expected = roster.length;
@@ -320,7 +327,10 @@ export function rangeFauna(
       new URL("./fauna.worker.ts", import.meta.url),
       { type: "module" },
     ));
-    const data = await new Promise<unknown>((resolve, reject) => {
+    const payload = await new Promise<{
+      data: unknown;
+      levels?: CoatLevels;
+    } | null>((resolve, reject) => {
       const deadline = setTimeout(
         () => reject(new Error("Wildlife build timed out")),
         15000,
@@ -331,7 +341,7 @@ export function rangeFauna(
       };
       w.onmessage = ({ data: m }) => {
         if (m.type === "done" || m.type === "error") clearTimeout(deadline);
-        if (m.type === "done") resolve(m.data);
+        if (m.type === "done") resolve(m);
         if (m.type === "error") reject(new Error(m.message));
       };
       w.onerror = (e) => {
@@ -344,11 +354,11 @@ export function rangeFauna(
         opts: { seed: spec.seed, variant: spec.variant, age: "adult", quality },
       });
     });
-    if (disposed) return;
+    if (disposed || !payload) return;
     const angle = (spec.seed % 7) * 0.81;
     const position = new T.Vector3();
     const heading = route(h, angle, spec.seed, position, new T.Vector3());
-    const a = new (engine.Animal as unknown as Build)(source, data, {
+    const a = new (engine.Animal as unknown as Build)(source, payload.data, {
       position,
       quality,
       heading,
@@ -357,7 +367,17 @@ export function rangeFauna(
       castShadow: false,
       receiveShadow: high,
     });
-    const actor = guide(a, h, cue, high, angle, scene, renderer, light);
+    const actor = guide(
+      a,
+      h,
+      cue,
+      high,
+      angle,
+      scene,
+      renderer,
+      light,
+      payload.levels,
+    );
     if (map === "jungle" && spec.id === "boar") {
       const grass = scene.getObjectByName("Elephant grass");
       if (grass) grass.userData.forager = a.position;
@@ -388,6 +408,15 @@ export function rangeFauna(
         worker = undefined;
         cancel = undefined;
       }
+    },
+    prepare(camera: T.Camera) {
+      view.setFromProjectionMatrix(
+        lens.multiplyMatrices(
+          camera.projectionMatrix,
+          camera.matrixWorldInverse,
+        ),
+      );
+      for (const a of actors) a.prepare(view);
     },
     update(dt: number, eye: T.Vector3, alarm: boolean) {
       for (const a of actors) a.update(dt, eye, alarm);
