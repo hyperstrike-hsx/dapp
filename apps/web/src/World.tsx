@@ -13,6 +13,7 @@ import { destruction } from "./range/fracture";
 import { warmPasses } from "./range/warmPasses";
 import { practice } from "./range/practice";
 import { flashlight } from "./range/practical";
+import { rangeFauna } from "./range/fauna";
 import { localWildlife } from "./range/wildlife";
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import * as THREE from "three";
@@ -412,6 +413,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
   const selectRef = useRef(onSelect);
   const proximityRef = useRef(onProximity);
   // A range can outlive its HUD during a hot reload or a map change.
+  const wildlifeTrips = useRef(new Map<RangeMapId,number>());
   const checkpoint = useRef<{map: RangeMapId; x:number; z:number; yaw:number; pitch:number} | null>(null);
   const roomPrompt = useRef<string | null>(null);
   const roomSink = useRef<Props["onRoomAction"]>(undefined);
@@ -676,8 +678,13 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     aoPass.render = (...args: Parameters<typeof aoPass.render>) => {
       const dome = backdrop?.mesh, shown = dome?.visible ?? false;
       if (dome) dome.visible = false;
-      withOpaqueOccluders(scene, () => renderAO(...args), smallDetails);
-      if (dome) dome.visible = shown;
+      fauna.group.visible = false;
+      try {
+        withOpaqueOccluders(scene, () => renderAO(...args), smallDetails);
+      } finally {
+        fauna.group.visible = true;
+        if (dome) dome.visible = shown;
+      }
     };
     aoPass.enabled = quality === "HIGH";
     aoPass.updateGtaoMaterial({ radius: 0.55, samples: 8, distanceExponent: 1.4, thickness: 0.6, distanceFallOff: 1 });
@@ -690,7 +697,15 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     // Sun shafts are marched against the opaque depth the occlusion pass already produced.
     const volumetricPass = new VolumetricPass(camera, range.sun, aoPass.depthTexture, look.haze.clone());
     volumetricPass.density = look.hazeDensity;
-    if (quality === "HIGH") volumetricPass.useDensityVolume();
+    if (quality === "HIGH") {
+      // GTAO still computes normals, occlusion and denoising. Apply its multiply
+      // before scattering in the same shader, avoiding three full-size HDR passes.
+      scenePass.directResolve = true;
+      aoPass.output = GTAOPass.OUTPUT.Off;
+      aoPass.needsSwap = false;
+      volumetricPass.useOcclusion(aoPass.pdRenderTarget.texture, aoPass.blendIntensity, scenePass.resolvedColor);
+      volumetricPass.useDensityVolume();
+    }
     volumetricPass.resolutionScale = .4;
     volumetricPass.sunScatter = art?.scatter ?? 1.6;
     if (!art) volumetricPass.skylightPitch = 1.15;
@@ -1291,6 +1306,9 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       }
     });
     const batches = batchVisibility(scene);
+    // Keep independent slot lists so alternating views don't invalidate
+    // unchanged instance data or trigger a fresh upload each frame.
+    const reflectedBatches = range.reflection.uniforms.tReflection.value ? batchVisibility(scene) : undefined;
     let darkness = 0;
 
     const keys = new Set<string>();
@@ -1416,6 +1434,10 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       }
       await finishPrograms();
     };
+
+    const trips = wildlifeTrips.current;
+    if (checkpoint.current?.map !== map) trips.set(map, (trips.get(map) ?? -1) + 1);
+    const fauna = rangeFauna(scene, map, trips.get(map) ?? 0, quality === "HIGH", ambience.cue, renderer);
 
     // Wave mode (unlocked with the Konami code).
     let shake = 0;
@@ -2232,6 +2254,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
         refreshShadows = true;
       }
       torch.update(dt, renderer.shadowMap.needsUpdate || horde.active, traceRoom);
+      fauna.update(dt, camera.position, alarm);
       animals?.(dt, now * .001, camera.position, alarm);
       alarm = false;
       ballistics.update(now, dt);
@@ -2297,7 +2320,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       // a room shadow refresh once the complete scene is visible again.
       const shadowsPending = renderer.shadowMap.needsUpdate;
       renderer.shadowMap.needsUpdate = false;
-      range.reflection.render(scene, camera, range.mirrorHidden);
+      range.reflection.render(scene, camera, range.mirrorHidden, reflectedBatches);
       renderer.shadowMap.needsUpdate = shadowsPending;
       range.beforeRender(camera);
       if (dome) { scene.background = flatBackground; dome.setIntensity(scene.backgroundIntensity); dome.mesh.visible = true; }
@@ -2412,8 +2435,15 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       clearTimeout(timeout);
       if (disposed) return;
       warmPasses(renderer, composer, scene, camera);
+      // Build the residents alongside texture uploads and shader compilation.
+      // First sight of a close-up coat must not allocate its buffers mid-turn.
+      let arrivals: Promise<void> | undefined;
+      const prepareAnimals = () => floorPlan.then(plan => {
+        if (!disposed && typeof Worker !== "undefined") return fauna.start(plan);
+      });
       if (baked) {
         scene.environment = baked;
+        arrivals = prepareAnimals();
         scene.environmentIntensity = look.environmentIntensity;
         renderer.initTexture(baked);
         await Promise.all([warm(scene), uploadTextures(scene)]);
@@ -2434,6 +2464,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
           if (disposed) return;
         }
       }
+      arrivals ??= prepareAnimals();
       viewModelScene.environment = scene.environment;
       viewModelScene.environmentIntensity = 1.35;
       // Each weapon's skin is its own shader and its own textures. Have the driver build and take
@@ -2470,7 +2501,14 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       // ANGLE Metal builds render pipelines at first draw, even when its
       // shader programs have already linked. Submit the mirror separately
       // and yield while the GPU drains before drawing the multisampled scene.
-      animals = localWildlife(scene, map, solids, ambience.cue, quality === "HIGH");
+      animals = localWildlife(scene, map, typeof Worker === "undefined" ? solids : null, ambience.cue, quality === "HIGH");
+      await arrivals;
+      if (disposed) return;
+      if (fauna.group.children.length) {
+        // Warm both attachment layouts at the highest active detail tier.
+        // submitAll below draws real vertices even outside the initial view.
+        await warm(fauna.group);
+      }
       if (animals) {
         animals(0, performance.now() * .001, camera.position, false);
         await warm(scene);
@@ -2576,6 +2614,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       // The pointer may already be held: a range picked from the briefing takes it with that click.
       syncPlay();
       readyRef.current();
+
     };
     loadingManager.onLoad = () => {
       finishArt.ready();
@@ -2606,6 +2645,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     return () => {
       checkpoint.current = {map,x:camera.position.x,z:camera.position.z,yaw,pitch};
       disposed = true;
+      fauna.dispose();
       surfaces.dispose();
       restoreLights();
       probeRequest.abort();

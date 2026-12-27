@@ -14,6 +14,7 @@ if (ids.some((id) => !all.includes(id))) throw new Error("Unknown range ID");
 // FIRE_STRESS=1 adds a controlled chain reaction to each map and holds
 // the trigger through a reload. The fixture exists only in dev builds.
 const stress = process.env.FIRE_STRESS === "1";
+const wildlife = process.env.WILDLIFE === "1";
 // Fast offline smoke test for scene edits, independent of GPU timing.
 const sightlines = process.env.SIGHTLINES === "1";
 // A visual or physics regression should always fail the run. Make timing
@@ -48,7 +49,7 @@ for (const preset of presets) {
       page.on("pageerror", (error) => errors.push(error.message));
       page.on("console", (msg) => {
         if (
-          /shader error|INVALID_|GL_INVALID|compile error|rejected:/i.test(
+          /Wildlife build failed|shader error|INVALID_|GL_INVALID|compile error|rejected:/i.test(
             msg.text(),
           )
         )
@@ -68,6 +69,9 @@ for (const preset of presets) {
           origin +
             "/?map=" +
             map +
+            (wildlife && process.env.STUDY
+              ? "&animal=" + encodeURIComponent(process.env.STUDY)
+              : "") +
             (stress ? "&fireStress=1" : "") +
             (preset === "HIGH" ? "" : "&lean=0&touch=1"),
         );
@@ -81,6 +85,51 @@ for (const preset of presets) {
         const entryMs = Math.round(performance.now() - start);
         await deploy.click();
         await page.waitForTimeout(80);
+        if (wildlife) {
+          await page.waitForFunction(
+            () => {
+              const group =
+                window.__hsRange?.scene.getObjectByName("Range wildlife");
+              return (
+                group &&
+                group.children.length === group.userData.expected &&
+                group.children.every((a) => a.userData.at?.lengthSq() > 0)
+              );
+            },
+            null,
+            { timeout: 25000 },
+          );
+          const residents = await page.evaluate(() => {
+            const r = window.__hsRange;
+            const group = r.scene.getObjectByName("Range wildlife");
+            return group.children.map((a) => [
+              a.name,
+              ...a.userData.at.toArray(),
+            ]);
+          });
+          if (
+            process.env.STUDY &&
+            residents[0][0] !== "Wildlife / " + process.env.STUDY
+          )
+            throw Error("Requested animal did not spawn");
+          await page.waitForFunction(
+            (initial) => {
+              const group =
+                window.__hsRange.scene.getObjectByName("Range wildlife");
+              return group.children.every((a, i) => {
+                const p = a.userData.at;
+                const distance = Math.hypot(
+                  p.x - initial[i][1],
+                  p.z - initial[i][3],
+                );
+                return Number.isFinite(distance) && distance > 0.003;
+              });
+            },
+            residents,
+            { timeout: 10000 },
+          );
+          console.log(JSON.stringify({ map, residents }));
+        }
         if (sightlines) {
           const result = await page.evaluate((preset) => {
             const r = window.__hsRange;
@@ -235,13 +284,21 @@ for (const preset of presets) {
               intervals.sort((a, b) => a - b);
               const ms = (q) =>
                 +intervals[Math.floor(q * (intervals.length - 1))].toFixed(2);
+              const fps = (durations) =>
+                +(
+                  (1000 * durations.length) /
+                  durations.reduce((sum, dt) => sum + dt, 0)
+                ).toFixed(1);
               return {
+                fps: fps(intervals),
                 frames: intervals.length,
                 shots,
                 peak,
                 overBudget: intervals.filter((d) => d > budget).length,
                 traversal: {
+                  fps: fps(run),
                   frames: run.length,
+                  p99: +run[Math.floor((run.length - 1) * 0.99)].toFixed(2),
                   overBudget: run.filter((d) => d > budget).length,
                   p95: +run[Math.floor((run.length - 1) * 0.95)].toFixed(2),
                   worst: +run.at(-1).toFixed(2),

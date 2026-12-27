@@ -219,7 +219,7 @@ it.each([true, false])(
     expect(fire()[0][4]).toBeGreaterThan(mid);
     fx.update(5);
     expect(fire()).toHaveLength(0);
-    expect(fx.mesh.count).toBeGreaterThan(0);
+    expect(fx.smoke.count).toBeGreaterThan(0);
     fx.dispose();
   },
 );

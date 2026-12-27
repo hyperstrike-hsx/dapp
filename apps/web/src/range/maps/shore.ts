@@ -184,7 +184,7 @@ export function lagoon({ kit, rand, mat, put }: SetDress, sun: T.Vector3) {
       z = 12 - rand() * 45,
       size = 0.49 + rand() * 0.53;
     // Leave room for the ray's wings as it turns in the reef channel.
-    if (Math.abs(x - 6.88) < 2.65 && Math.abs(z - 1) < 5) {
+    if ((Math.abs(x - 6.88) < 2.65 && Math.abs(z - 1) < 5) || (x>7 && z>-5.5 && z<6) || Math.hypot(x-5.48,z+9.6)<1.8) {
       // Keep downstream prop placement deterministic.
       for (let j = 0; j < 6; j++) rand();
       continue;
@@ -225,6 +225,7 @@ export function reedBed(
     bounds = new T.Vector4(1, 1, -1, -1),
     trail = Array.from({ length: 6 }, () => new T.Vector4(0, 0, -10, 0));
   const force = new T.Vector2(1, 0);
+  const animal = new T.Vector2(100,100);
   const geo = new T.PlaneGeometry(1, 1, 1, 3).translate(0, 0.5, 0);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++)
@@ -235,10 +236,11 @@ export function reedBed(
   material.onBeforeCompile = (shader) => {
     shader.uniforms.reedTime = time;
     shader.uniforms.force = { value: force };
+    shader.uniforms.forager = { value: animal };
     shader.uniforms.trail = { value: trail };
     shader.uniforms.trailBounds = { value: bounds };
     shader.vertexShader =
-      "uniform vec2 force; uniform float reedTime; uniform vec4 trail[6]; uniform vec4 trailBounds;\n" +
+      "uniform vec2 forager; uniform vec2 force; uniform float reedTime; uniform vec4 trail[6]; uniform vec4 trailBounds;\n" +
       shader.vertexShader.replace(
         "#include <project_vertex>",
         `
@@ -254,6 +256,10 @@ export function reedBed(
        bend+=delta*strength*trail[i].w*3.1;
      }
      bend*=force.x;
+     vec2 separation=root-forager;
+     float contact=1.-smoothstep(.38,1.08,length(separation));
+     bend+=separation*contact*1.6;
+     grass.y*=1.-.84*contact;
      float path=1.-smoothstep(.75,2.,abs(root.x));
      grass.y*=1.-force.y*path*.85;
      grass.xz+=bend*f;
@@ -308,7 +314,11 @@ export function reedBed(
   kit.scene.add(mesh);
   kit.mirrorHidden.push(mesh);
   kit.probeHidden.push(mesh);
-  kit.updates.push(() => force.set(camp.gust, camp.clear));
+  kit.updates.push(() => {
+    force.set(camp.gust,camp.clear);
+    const p=mesh.userData.forager;
+    if(p) animal.set(p.x,p.z);
+  });
   let next = 0;
   kit.updates.push((now) => (time.value = now * 0.001));
   return (p: T.Vector3, e: number) => {

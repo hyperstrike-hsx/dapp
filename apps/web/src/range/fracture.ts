@@ -300,7 +300,7 @@ export function destruction(
     : null;
   const sand=Array.from(eligible).some(m=>m.userData.granular)?grains(scene,high):undefined;
   const fx = hazards(scene, cue, range.reflection, high);
-  if (!high) range.mirrorHidden.push(fx.mesh);
+  if (!high) range.mirrorHidden.push(fx.mesh, fx.smoke);
   const matrix = new T.Matrix4(),
     size = new T.Vector3(),
     scale = new T.Vector3();
@@ -753,7 +753,7 @@ export function destruction(
   }
   const api = {
     toss: stacks.toss,
-    transient: [chips.mesh, fx.mesh],
+    transient: [chips.mesh, fx.mesh, fx.smoke],
     changed() {
       const state = dirty;
       dirty = false;

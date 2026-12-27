@@ -192,7 +192,7 @@ The original visual review covered the first 18 ranges from spawn, the left and 
 
 Use the range volume control. In a quiet run, follow a sound from the centre to a side aisle, pause, turn around and return. Check the reflected sound against the room materials in [acoustics.ts](../apps/web/src/range/acoustics.ts). Underline and Vault should return bright, short echoes. Whiteout should sound subdued. The sound of the bench mechanism should rise and fall with its speed and drop away with distance. Listen for interruptions when leaving the range.
 
-Check [wildlife](../apps/web/src/range/wildlife.ts) at the right planter in Piazza and along a clear side aisle in Foundry. Butterflies should rise on approach. Mice need a continuous clear path and should stay out of the collision survey. Keep non-interactive wildlife out of permanent shadows and probe captures.
+Follow the [wildlife guide](RANGE_WILDLIFE.md) to check resident and visiting species. Butterflies should rise on approach. Follow a rat along a clear aisle in Underline and listen for a scurry when you approach. Keep non-interactive wildlife out of permanent shadows and probe captures.
 
 For the [ambience mixer](../apps/web/src/range/ambience.ts), render eight seconds of stereo output with an OfflineAudioContext at both 24 and 48 kHz. Await the sound bank, activate playback and update the listener every 100 ms while rendering. Check both channels for finite samples, audible beds and headroom. Sample filter responses below Nyquist. A single invalid response can mute a whole noise layer.
 

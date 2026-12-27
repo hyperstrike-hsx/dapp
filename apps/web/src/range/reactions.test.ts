@@ -96,9 +96,10 @@ it("arcs, ignites, smokes, and lets falling liquid reach the floor before it poo
   expect(kinds()).toEqual(expect.arrayContaining([1, 2, 3, 5, 6]));
   expect(kinds()).not.toContain(4);
   fx.update(0.8);
-  expect(kinds()).toEqual(expect.arrayContaining([0, 1, 3, 4]));
+  expect(kinds()).toEqual(expect.arrayContaining([1, 3, 4]));
+  expect(fx.smoke.visible).toBe(true);
   fx.update(7);
-  expect(kinds()).toContain(0);
+  expect(fx.smoke.count).toBeGreaterThan(0);
   expect(kinds()).not.toContain(1);
   fx.update(5);
   expect(kinds()).toEqual([4]);
@@ -107,6 +108,7 @@ it("arcs, ignites, smokes, and lets falling liquid reach the floor before it poo
   expect(fx.mesh.count).toBeLessThanOrEqual(fx.mesh.instanceMatrix.count);
   fx.update(24);
   expect(fx.mesh.visible).toBe(false);
+  expect(fx.smoke.visible).toBe(false);
   fx.dispose();
 });
 

@@ -18,6 +18,7 @@ const guarded = original
   #else
     for (int lightIndex = 0; lightIndex < NUM_POINT_LIGHTS; ++lightIndex) {
       pointLight = pointLights[lightIndex];
+      if (all(equal(pointLight.color, vec3(0.0)))) continue;
       vec3 offsetToLight = pointLight.position - geometryPosition;
       if (pointLight.distance > 0. && dot(offsetToLight, offsetToLight) >= pointLight.distance * pointLight.distance) continue;
       // Skip the half-vector, GGX and attenuation when the source lies

@@ -1,6 +1,7 @@
 import {
   vertexShader,
   fragmentShader,
+  smokeShader,
   turbulenceVolume,
 } from "./hazardShaders";
 import * as T from "three";
@@ -109,7 +110,27 @@ export function hazards(
   mesh.frustumCulled = mesh.visible = false;
   mesh.count = 0;
   mesh.renderOrder = 3;
-  scene.add(mesh);
+  // Circumscribe the circular support so no visible billow gets clipped.
+  const smoke = new T.InstancedMesh(
+    new T.CircleGeometry(0.5 / Math.cos(Math.PI / 16), 16),
+    new T.ShaderMaterial({
+      vertexShader,
+      fragmentShader: smokeShader,
+      uniforms: { field: { value: field } },
+      transparent: true,
+      premultipliedAlpha: true,
+      depthWrite: false,
+    }),
+    sources.length * 9,
+  );
+  smoke.name = "Smoke plumes";
+  smoke.userData.walkThrough = true;
+  smoke.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  smoke.visible = smoke.frustumCulled = false;
+  smoke.renderOrder = 2.99;
+  smoke.count = 0;
+  const layers = [mesh, smoke];
+  scene.add(mesh, smoke);
   let cursor = 0,
     liquid = 0;
   const data = mesh.instanceMatrix.array;
@@ -127,7 +148,9 @@ export function hazards(
     alpha: number,
   ) {
     if (alpha <= 0) return;
-    const i = 16 * mesh.count++;
+    const layer = k === 0 ? smoke : mesh;
+    const data = layer.instanceMatrix.array;
+    const i = 16 * layer.count++;
     data[i] = x;
     data[i + 1] = y;
     data[i + 2] = z;
@@ -232,6 +255,7 @@ export function hazards(
   }
   return {
     mesh,
+    smoke,
     ash(point: T.Vector3, height: number, span: number) {
       const bed = ashBeds[ashIndex++ % ashBeds.length];
       bed.p.set(point.x, height, point.z);
@@ -321,7 +345,7 @@ export function hazards(
       }
     },
     update(dt: number, light?: T.PointLight) {
-      mesh.count = 0;
+      mesh.count = smoke.count = 0;
       for (const bed of ashBeds) {
         if (bed.age >= 38) continue;
         const { p, size } = bed;
@@ -718,15 +742,19 @@ export function hazards(
             }
           }
       }
-      mesh.visible = mesh.count > 0;
-      if (mesh.visible) {
-        mesh.instanceMatrix.clearUpdateRanges();
-        mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16);
-        mesh.instanceMatrix.needsUpdate = true;
+      for (const layer of layers) {
+        layer.visible = layer.count > 0;
+        if (!layer.visible) continue;
+        layer.instanceMatrix.clearUpdateRanges();
+        layer.instanceMatrix.addUpdateRange(0, layer.count * 16);
+        layer.instanceMatrix.needsUpdate = true;
       }
     },
     dispose() {
-      scene.remove(mesh);
+      scene.remove(mesh, smoke);
+      smoke.dispose();
+      smoke.material.dispose();
+      smoke.geometry.dispose();
       field.dispose();
       mesh.dispose();
       mesh.material.dispose();

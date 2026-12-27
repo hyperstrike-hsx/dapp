@@ -6,10 +6,19 @@ import type { RangeMapId } from "./mapList";
 // into low/high byte planes for gzip. The result is bit-exact, including the mips.
 export function unpackProbe(bytes: Uint8Array) {
   const count = 768 * 1024 * 4;
-  if (bytes.length !== count * 2) throw new Error("Unexpected lighting atlas size");
+  if (bytes.length !== count * 2)
+    throw new Error("Unexpected lighting atlas size");
   const values = new Uint16Array(count);
-  for (let i = 0; i < count; i++) values[i] = (bytes[i] | (bytes[i + count] << 8)) + (i < 4 ? 0 : values[i - 4]);
-  const texture = new THREE.DataTexture(values, 768, 1024, THREE.RGBAFormat, THREE.HalfFloatType);
+  for (let i = 0; i < count; i++)
+    values[i] =
+      (bytes[i] | (bytes[i + count] << 8)) + (i < 4 ? 0 : values[i - 4]);
+  const texture = new THREE.DataTexture(
+    values,
+    768,
+    1024,
+    THREE.RGBAFormat,
+    THREE.HalfFloatType,
+  );
   texture.mapping = THREE.CubeUVReflectionMapping;
   texture.magFilter = texture.minFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
@@ -17,7 +26,11 @@ export function unpackProbe(bytes: Uint8Array) {
 }
 
 export async function fetchProbe(map: RangeMapId, signal: AbortSignal) {
-  if (typeof DecompressionStream === "undefined" || new URLSearchParams(location.search).has("liveProbe")) return;
+  if (
+    typeof DecompressionStream === "undefined" ||
+    new URLSearchParams(location.search).has("liveProbe")
+  )
+    return;
   try {
     const response = await fetch(`/probes/${map}.bin`, { signal });
     if (!response.ok || !response.body) return;
@@ -27,4 +40,64 @@ export async function fetchProbe(map: RangeMapId, signal: AbortSignal) {
   } catch {
     /* Missing, truncated or unsupported. Generate from the scene as usual. */
   }
+}
+
+// Custom fur and feather shaders take diffuse irradiance as spherical
+// harmonics. Integrate the same six CubeUV faces the props reflect, once per
+// room. Sample the filtered 32px mip for a stable estimate of small lights.
+export function probeLight(texture: THREE.Texture | null) {
+  if (
+    !(texture instanceof THREE.DataTexture) ||
+    texture.type !== THREE.HalfFloatType ||
+    texture.mapping !== THREE.CubeUVReflectionMapping ||
+    texture.image.width !== 768 ||
+    texture.image.height !== 1024
+  )
+    return;
+  const pixels = texture.image.data;
+  if (!pixels) return;
+  const sh = new THREE.SphericalHarmonics3(),
+    basis = Array<number>(9);
+  const dir = new THREE.Vector3(),
+    rgb = new THREE.Vector3();
+  const decode = THREE.DataUtils.fromHalfFloat;
+  let total = 0;
+  for (let f = 0; f < 6; f++)
+    for (let y = 1; y < 31; y++)
+      for (let x = 1; x < 31; x++) {
+        const u = (x - 0.5) / 15 - 1,
+          v = (y - 0.5) / 15 - 1;
+        switch (f) {
+          case 0:
+            dir.set(1, v, u);
+            break;
+          case 1:
+            dir.set(-u, 1, -v);
+            break;
+          case 2:
+            dir.set(-u, v, 1);
+            break;
+          case 3:
+            dir.set(-1, v, -u);
+            break;
+          case 4:
+            dir.set(-u, -1, v);
+            break;
+          case 5:
+            dir.set(u, v, -1);
+            break;
+        }
+        const weight = 1 / dir.length() ** 3;
+        total += weight;
+        THREE.SphericalHarmonics3.getBasisAt(dir.normalize(), basis);
+        const i = 4 * ((896 + (f >= 3 ? 32 : 0) + y) * 768 + 32 * (f % 3) + x);
+        rgb.set(
+          decode(pixels[i]),
+          decode(pixels[i + 1]),
+          decode(pixels[i + 2]),
+        );
+        for (let k = 0; k < 9; k++)
+          sh.coefficients[k].addScaledVector(rgb, weight * basis[k]);
+      }
+  return sh.scale((4 * Math.PI) / total);
 }

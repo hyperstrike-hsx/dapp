@@ -87,7 +87,9 @@ it("packs large rigid batches for drawing, then restores every original shot slo
   const ray = new T.Raycaster(new T.Vector3(), new T.Vector3(0, 0, -1));
   visibility.cull(camera);
   expect(mesh.count).toBe(1);
-  expect(mesh.boundingSphere?.containsPoint(new T.Vector3(20, 0, -6))).toBe(true);
+  expect(mesh.boundingSphere?.containsPoint(new T.Vector3(20, 0, -6))).toBe(
+    true,
+  );
   mesh.getMatrixAt(0, m);
   expect(m.elements[12]).toBe(0);
   const packed = mesh.instanceMatrix;
@@ -111,6 +113,40 @@ it("packs large rigid batches for drawing, then restores every original shot slo
   visibility.restore();
   expect(mesh.count).toBe(10);
   expect(mesh.visible).toBe(true);
+});
+
+it("remaps changed instance tints independently in each view", () => {
+  const mesh = new T.InstancedMesh(
+    new T.SphereGeometry(0.5, 16, 10),
+    new T.MeshStandardMaterial(),
+    20,
+  );
+  for (let i = 0; i < 20; i++) {
+    mesh.setMatrixAt(
+      i,
+      new T.Matrix4().makeTranslation(0, 0, i === 9 ? -6 : 6),
+    );
+    mesh.setColorAt(i, new T.Color(i / 20, 0, 0));
+  }
+  const scene = new T.Scene();
+  scene.add(mesh);
+  const camera = new T.PerspectiveCamera();
+  const main = batchVisibility(scene),
+    mirror = batchVisibility(scene);
+  const original = mesh.instanceColor!;
+  main.cull(camera);
+  expect(mesh.instanceColor!.getX(0)).toBeCloseTo(0.45);
+  main.restore();
+  mesh.setColorAt(9, new T.Color(0, 1, 0));
+  original.needsUpdate = true;
+  mirror.cull(camera);
+  expect(mesh.instanceColor!.getY(0)).toBe(1);
+  mirror.restore();
+  main.cull(camera);
+  expect(mesh.instanceColor!.getY(0)).toBe(1);
+  main.restore();
+  expect(mesh.instanceColor).toBe(original);
+  expect(mesh.count).toBe(20);
 });
 
 it("leaves per-instance variations aligned even when most instances are offscreen", () => {

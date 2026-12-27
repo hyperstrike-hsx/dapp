@@ -221,7 +221,7 @@ export function reef(kit: Kit, cue?: Cue) {
     alarm(p: T.Vector3, energy: number) {
       spook.copy(p);
       scatter = Math.max(scatter, energy);
-      wildlife.scare();
+      wildlife.scare(p,energy);
     },
     update(t: number) {
       const dt = Math.max(0.001, Math.min(0.075, t - time.value));

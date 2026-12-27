@@ -15,6 +15,9 @@ export function batchVisibility(scene: T.Scene) {
     bounds: T.Box3;
     matrices?: T.InstancedBufferAttribute;
     packed?: T.InstancedBufferAttribute;
+    colors?: T.InstancedBufferAttribute;
+    packedColors?: T.InstancedBufferAttribute;
+    colorVersion?: number;
     slots?: Uint32Array;
     savedCount: number;
     changed: boolean;
@@ -42,14 +45,17 @@ export function batchVisibility(scene: T.Scene) {
     if (!bounds || bounds.isEmpty()) return;
     // Large rigid batches pay vertex and normal-pass costs for every
     // instance if even one is visible. Pack the visible transforms for
-    // those draws only. Any per-instance data would require matching
-    // remapping, so leave those (including foliage and burns) intact.
+    // those draws only. Remap RGB alongside each transform. Leave custom
+    // attributes (including foliage and burns) in their original order.
     const compact =
       mesh.count >= 12 &&
       (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) *
         mesh.count >=
         6000 &&
-      !mesh.instanceColor &&
+      (!mesh.instanceColor ||
+        (mesh.instanceColor.itemSize === 3 &&
+          mesh.instanceColor.array instanceof Float32Array &&
+          mesh.instanceColor.meshPerAttribute === 1)) &&
       !mesh.material.transparent &&
       !Object.values(mesh.geometry.attributes).some(
         (a) =>
@@ -63,6 +69,13 @@ export function batchVisibility(scene: T.Scene) {
             16,
           ).setUsage(T.DynamicDrawUsage)
         : undefined,
+      packedColors:
+        compact && mesh.instanceColor
+          ? new T.InstancedBufferAttribute(
+              new Float32Array(mesh.instanceColor.array.length),
+              3,
+            ).setUsage(T.DynamicDrawUsage)
+          : undefined,
       slots: compact
         ? new Uint32Array(mesh.instanceMatrix.count).fill(0xffffffff)
         : undefined,
@@ -112,7 +125,11 @@ export function batchVisibility(scene: T.Scene) {
         if (i === mesh.count) {
           mesh.visible = false;
           skipped.push(mesh);
-        } else if (entry.packed && entry.slots && !mesh.instanceColor) {
+        } else if (
+          entry.packed &&
+          entry.slots &&
+          !!entry.packedColors === !!mesh.instanceColor
+        ) {
           const { slots, packed } = entry;
           let n = 0;
           for (; i < mesh.count; i++) {
@@ -121,6 +138,24 @@ export function batchVisibility(scene: T.Scene) {
             slots[n++] = i;
           }
           if (n === mesh.count || mesh.count - n < mesh.count / 8) continue;
+          const colors = mesh.instanceColor,
+            rgb = entry.packedColors;
+          if (colors && rgb) {
+            if (
+              entry.changed ||
+              n !== entry.packedCount ||
+              entry.colors !== colors ||
+              entry.colorVersion !== colors.version
+            ) {
+              for (let j = 0; j < n; j++) rgb.copyAt(j, colors, slots[j]);
+              rgb.clearUpdateRanges();
+              rgb.addUpdateRange(0, n * 3);
+              rgb.needsUpdate = true;
+              entry.colorVersion = colors.version;
+              entry.colors = colors;
+            }
+            mesh.instanceColor = rgb;
+          }
           if (entry.changed || n !== entry.packedCount) {
             for (let j = 0; j < n; j++)
               packed.copyAt(j, mesh.instanceMatrix, slots[j]);
@@ -146,6 +181,7 @@ export function batchVisibility(scene: T.Scene) {
       skipped.length = 0;
       for (const entry of compacted) {
         entry.mesh.instanceMatrix = entry.matrices!;
+        if (entry.colors) entry.mesh.instanceColor = entry.colors;
         entry.mesh.count = entry.savedCount;
       }
       compacted.length = 0;

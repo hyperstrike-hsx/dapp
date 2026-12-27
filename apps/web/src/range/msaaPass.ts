@@ -14,6 +14,10 @@ import { CopyShader } from "three/addons/shaders/CopyShader.js";
  * coverage that was never sampled.
  */
 export class MultisampledRenderPass extends RenderPass {
+  // A downstream composite that reads the resolve directly can skip the HDR blit.
+  directResolve = false;
+  get resolvedColor() { return this.target?.texture ?? null; }
+
   private readonly target: THREE.WebGLRenderTarget | null;
   private readonly quad: FullScreenQuad | null;
 
@@ -64,6 +68,7 @@ export class MultisampledRenderPass extends RenderPass {
       return;
     }
     super.render(renderer, writeBuffer, this.target, deltaTime, maskActive);
+    if (this.directResolve) return;
     (this.quad.material as THREE.ShaderMaterial).uniforms.tDiffuse.value = this.target.texture;
     renderer.setRenderTarget(readBuffer);
     this.quad.render(renderer);

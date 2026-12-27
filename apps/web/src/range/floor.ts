@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { batchVisibility } from "./batchVisibility";
 import { bakeFloorShade } from "./roomLight";
 import type { FloorWater } from "./puddles";
 
@@ -25,7 +26,7 @@ export type FloorReflection = {
     reflectionMatrix: { value: THREE.Matrix4 };
     reflectionStrength: { value: number };
   };
-  render: (scene: THREE.Scene, camera: THREE.PerspectiveCamera, hidden: THREE.Object3D[]) => void;
+  render: (scene: THREE.Scene, camera: THREE.PerspectiveCamera, hidden: THREE.Object3D[], batches?: ReturnType<typeof batchVisibility>) => void;
   setSize: (width: number, height: number) => void;
   dispose: () => void;
 };
@@ -66,7 +67,7 @@ export function createFloorReflection(renderer: THREE.WebGLRenderer, enabled: bo
       last = -Infinity;
       if (enabled) target.setSize(Math.max(2, Math.floor(width)), Math.max(2, Math.floor(height)));
     },
-    render(scene, camera, hidden) {
+    render(scene, camera, hidden, batches) {
       if (!enabled) return;
       if (idleMs > 0) {
         const now = performance.now();
@@ -99,8 +100,10 @@ export function createFloorReflection(renderer: THREE.WebGLRenderer, enabled: bo
       try {
         renderer.setRenderTarget(target);
         renderer.clear();
+        batches?.cull(mirror);
         renderer.render(scene, mirror);
       } finally {
+        batches?.restore();
         renderer.setRenderTarget(previous);
         for (const object of hiddenNow) object.visible = true;
         hiddenNow.length = 0;

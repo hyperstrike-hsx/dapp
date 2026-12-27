@@ -157,23 +157,6 @@ export const fragmentShader = /* glsl */ `
     return vec4(radiance/max(1.-trans,.001),1.-trans);
   }
 
-  vec4 smoke(float t,float seed){
-    // Cool soot rolls over the hot underside. Estimate the light leaking
-    // through the next billow by sampling upwind of the local density.
-    vec3 uvw=vec3(v*2.,seed*.83+t*.47);
-    vec4 wind=eddy(uvw);
-    vec3 q=uvw*1.87+wind.xyz*1.55;
-    vec4 lobe=eddy(q);
-    float r=length(v+wind.xy*.32);
-    float body=.79-r+.43*wind.w+.3*lobe.w+.18*eddy(q*2.4+lobe.xyz).w;
-    float cover=smoothstep(-.09,.47,body)*(1.-smoothstep(.72,1.,length(v)));
-    float light=clamp(.38-body*.48+.48*(lobe.w-eddy(q+vec3(.29,.41,0.)).w)+v.y*.19,0.,1.);
-    vec3 soot=mix(vec3(.012,.011,.014),vec3(.24,.23,.22),light);
-    if(liquid<.5)soot+=vec3(1.,.21,.023)*exp(-t*1.65)*max(.0,.68-v.y);
-    else soot=mix(soot,vec3(.29,.34,.41),.36);
-    return vec4(soot,cover*.81);
-  }
-
   vec4 spill(float t,float seed,vec3 tint){
     // The puddle has a stable footprint. Ripples follow the moving impact
     // point of the weakening jet, not the centre of the original pool.
@@ -231,12 +214,11 @@ export const fragmentShader = /* glsl */ `
   void main(){
     float k=fx.x,t=fx.y,s=fx.z,r=length(v);
     vec3 tint=liquid>1.5 ? vec3(.32,.006,.026) : liquid>.5 ? vec3(.76,.255,.016) : vec3(.084,.19,.24);
-    if((k==0. || k==7. || k==8.) && r>=1.) discard;
+    if((k==7. || k==8.) && r>=1.) discard;
     if((k==4. || k==8.) && cameraPosition.y<0.) discard;
     vec4 colour;
     float absorption=1.;
-    if(k==0.) colour=smoke(t,s);
-    else if(k==1. || k==2.){
+    if(k==1. || k==2.){
       colour=combustion(k==2.,t,s);
       absorption=.84;
     } else if(k==3.){
@@ -275,5 +257,39 @@ export const fragmentShader = /* glsl */ `
     // light while the opaque smoke and liquid still attenuate the scene.
     gl_FragColor.rgb*=gl_FragColor.a;
     gl_FragColor.a*=absorption;
+  }
+`;
+
+// A plume covers many more pixels than the burning object. Keep it out of
+// the register-heavy ray marcher and permit early depth rejection.
+export const smokeShader = /* glsl */ `
+  varying float liquid;
+  varying vec2 v;
+  varying vec4 fx;
+  uniform highp sampler3D field;
+  vec4 eddy(vec3 p){return textureLod(field,p/32.,0.)-.5;}
+  vec4 smoke(float t,float seed){
+    // Cool soot rolls over the hot underside. Estimate the light leaking
+    // through the next billow by sampling upwind of the local density.
+    vec3 uvw=vec3(v*2.,seed*.83+t*.47);
+    vec4 wind=eddy(uvw);
+    vec3 q=uvw*1.87+wind.xyz*1.55;
+    vec4 lobe=eddy(q);
+    float r=length(v+wind.xy*.32);
+    float body=.79-r+.43*wind.w+.3*lobe.w+.18*eddy(q*2.4+lobe.xyz).w;
+    float cover=smoothstep(-.09,.47,body)*(1.-smoothstep(.72,1.,length(v)));
+    float light=clamp(.38-body*.48+.48*(lobe.w-eddy(q+vec3(.29,.41,0.)).w)+v.y*.19,0.,1.);
+    vec3 soot=mix(vec3(.012,.011,.014),vec3(.24,.23,.22),light);
+    if(liquid<.5)soot+=vec3(1.,.21,.023)*exp(-t*1.65)*max(.0,.68-v.y);
+    else soot=mix(soot,vec3(.29,.34,.41),.36);
+    return vec4(soot,cover*.81);
+  }
+
+  void main(){
+    gl_FragColor=smoke(fx.y,fx.z);
+    gl_FragColor.a*=fx.w;
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    gl_FragColor.rgb*=gl_FragColor.a;
   }
 `;

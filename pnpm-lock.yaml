@@ -50,6 +50,9 @@ importers:
       ethers:
         specifier: ^6.17.0
         version: 6.17.0
+      procedural-animals:
+        specifier: https://codeload.github.com/majidmanzarpour/threejs-procedural-animals/tar.gz/c95ae49346aa8e140a924376cec6cf0073d99512
+        version: https://codeload.github.com/majidmanzarpour/threejs-procedural-animals/tar.gz/c95ae49346aa8e140a924376cec6cf0073d99512(three@0.186.1)
       react:
         specifier: latest
         version: 19.3.0
@@ -1177,6 +1180,14 @@ packages:
     engines: {node: '>=14'}
     hasBin: true
 
+  procedural-animals@https://codeload.github.com/majidmanzarpour/threejs-procedural-animals/tar.gz/c95ae49346aa8e140a924376cec6cf0073d99512:
+    resolution: {gitHosted: true, integrity: sha512-QsYKGoeCcFAyq0gKEkH2CrQ1TYVmeaK+9hFur4s9e249/ioaC3jJOMdoHbIcILxv4pXoe4VHjEO1Iq+GR4AUDg==, tarball: https://codeload.github.com/majidmanzarpour/threejs-procedural-animals/tar.gz/c95ae49346aa8e140a924376cec6cf0073d99512}
+    version: 0.1.0
+    engines: {node: '>=18'}
+    hasBin: true
+    peerDependencies:
+      three: '>=0.160.0'
+
   react-dom@19.3.0:
     resolution: {integrity: sha512-JDk8dgif51OjFoDE70+OT9ICyYr+69HlmihNwp1+Nsfbna3t5sIiCa9ZJktDmQ4/1b/rn26hIAR2uYXDMr5r0Q==}
     peerDependencies:
@@ -2163,6 +2174,10 @@ snapshots:
       source-map-js: 1.2.1
 
   prettier@3.6.2: {}
+
+  procedural-animals@https://codeload.github.com/majidmanzarpour/threejs-procedural-animals/tar.gz/c95ae49346aa8e140a924376cec6cf0073d99512(three@0.186.1):
+    dependencies:
+      three: 0.186.1
 
   react-dom@19.3.0(react@19.3.0):
     dependencies:

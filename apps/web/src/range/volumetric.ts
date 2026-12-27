@@ -121,6 +121,10 @@ const COMPOSITE_SHADER = {
   vertexShader: MARCH_SHADER.vertexShader,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
+    #ifdef RANGE_AO
+      uniform sampler2D tOcclusion;
+      uniform float aoStrength;
+    #endif
     uniform sampler2D tVolume;
     uniform sampler2D tDepth;
     uniform vec2 texel;
@@ -142,6 +146,10 @@ const COMPOSITE_SHADER = {
       }
       vec4 volume = sum / total;
       vec4 scene = texture2D(tDiffuse, vUv);
+      #ifdef RANGE_AO
+        vec4 ao = texture2D(tOcclusion, vUv);
+        scene *= vec4(mix(vec3(1.), ao.rgb, aoStrength), ao.a);
+      #endif
       gl_FragColor = vec4(scene.rgb * volume.a + volume.rgb, scene.a);
     }
   `,
@@ -171,6 +179,16 @@ export class VolumetricPass extends Pass {
   private elapsed = 0;
   private densityVolume?: THREE.Data3DTexture;
   /** Cache the 8 hash evaluations per march step in a 32 KiB wrapping volume. */
+  private resolvedColor: THREE.Texture | null = null;
+
+  useOcclusion(texture: THREE.Texture, strength: number, sceneColor: THREE.Texture | null) {
+    this.resolvedColor = sceneColor;
+    this.composite.defines.RANGE_AO = 1;
+    this.composite.uniforms.tOcclusion = { value: texture };
+    this.composite.uniforms.aoStrength = { value: strength };
+    this.composite.needsUpdate = true;
+  }
+
   useDensityVolume() {
     if (this.densityVolume) return;
     let seed = 412;
@@ -270,7 +288,7 @@ export class VolumetricPass extends Pass {
     renderer.setRenderTarget(this.target);
     this.quad.render(renderer);
 
-    this.composite.uniforms.tDiffuse.value = readBuffer.texture;
+    this.composite.uniforms.tDiffuse.value = this.resolvedColor ?? readBuffer.texture;
     this.quad.material = this.composite;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     this.quad.render(renderer);
