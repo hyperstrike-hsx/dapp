@@ -31,7 +31,7 @@ export function buildHorizon(options: RangeOptions, kit: Kit, space: boolean) {
     kit.high,
   );
   const sun = kit.sunLight({
-    color: space ? 0xb7e6ff : 0xffbc79,
+    color: space ? 0xb7e6ff : 0xffd8b8,
     intensity: space ? 2.45 : 3.18,
     toSun: new T.Vector3(
       space ? 0.58 : -0.58,
@@ -128,7 +128,7 @@ export function buildHorizon(options: RangeOptions, kit: Kit, space: boolean) {
     opacity: 0.27,
   });
   const furnace = kit.furnace({ ...metals, duct: metals.brushed });
-  const fog = space ? 0x153156 : 0xf69881;
+  const fog = space ? 0x153156 : 0xcb8091;
   return {
     ...kit.finish({
       furnace,
@@ -143,9 +143,9 @@ export function buildHorizon(options: RangeOptions, kit: Kit, space: boolean) {
         skyRotation: 0,
         background: fog,
         fog,
-        fogDensity: space ? 0.008 : 0.013,
+        fogDensity: space ? 0.005 : 0.009,
         haze: new T.Color(space ? 0x324682 : 0xffb779).multiplyScalar(
-          space ? 0.14 : 0.24,
+          space ? 0.095 : 0.16,
         ),
         hazeDensity: space ? 0.006 : 0.009,
         hazeCeiling: 16,

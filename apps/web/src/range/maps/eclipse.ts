@@ -3,6 +3,7 @@ import { canvasTexture } from "../kit";
 import { type SetDress } from "./expedition";
 import { distant, type HorizonLight, type Hardware } from "./horizons";
 
+import { orbitalTraffic } from "./orbit";
 const surface = `
 varying vec3 v;
 void main(){
@@ -22,20 +23,28 @@ float cloud(vec2 p){return .52*noise(p)+.27*noise(p*2.15+8.)+.14*noise(p*4.44)+.
 `;
 function system(s: SetDress) {
   const { rand, kit } = s;
+  const clock = { value: 0 };
   const sky = distant(
     s,
     new T.SphereGeometry(380, 48, 32),
     new T.ShaderMaterial({
+      uniforms: { clock },
       side: T.BackSide,
       depthWrite: false,
       vertexShader: surface,
-      fragmentShader: `varying vec3 v;
+      fragmentShader: `varying vec3 v;uniform float clock;
  ${grain}
  void main(){
  vec3 n=normalize(v);
  vec2 p=n.xz*4.+n.y*vec2(1.7,3.);
  float gal=exp(-abs(n.y-.4*n.x-.25+.15*noise(p*2.))*5.);
  vec3 col=vec3(.001,.002,.013)+gal*pow(cloud(p*2.),3.)*mix(vec3(.04,.18,.55),vec3(.34,.056,.43),noise(p*3.));
+ // Eddies along the illuminated dust front and narrow, dark dust lanes.
+ vec2 q=vec2(n.x-n.z,n.y+.29*n.z-.21*n.x);
+ float billow=cloud(q*4.4+cloud(q*7.5)*.81), stream=exp(-abs(q.y-.29+.43*billow)*8.);
+ col+=stream*mix(vec3(.015,.014,.086),vec3(.078,.39,.66),billow*billow)*(.18+cloud(q*13.));
+ col+=vec3(.36,.055,.17)*pow(billow,3.)*gal;
+ col*=1.-.84*pow(smoothstep(.35,.8,cloud(q*22.+billow*2.)),2.);
  gl_FragColor=vec4(col,1.);}`,
     }),
     0,
@@ -73,13 +82,21 @@ function system(s: SetDress) {
     s,
     new T.SphereGeometry(52, 96, 64),
     new T.ShaderMaterial({
+      uniforms: { clock },
       vertexShader: surface,
       fragmentShader: `
- varying vec3 v;
+ uniform float clock;varying vec3 v;
  ${grain}
  void main(){
  vec3 n=normalize(v);
- vec2 uv=vec2(atan(n.z,n.x)*2.,n.y*7.);
+ // Advect cloud belts at different speeds, with counter-rotating storms.
+ float spin=clock*.031;
+ vec2 uv=vec2(atan(n.z,n.x)*2.+spin*(1.+.14*sin(n.y*13.)),n.y*7.);
+ vec2 eye=vec2(mod(uv.x-2.1-.72*spin+6.283185,12.56637)-6.283185,uv.y+1.62);
+ float storm=length(eye*vec2(1.0,1.22));
+ float flow=exp(-storm*storm*1.63)*2.1;
+ uv+=(mat2(cos(flow),sin(flow),-sin(flow),cos(flow))*eye-eye)*.77;
+
  float gas=cloud(uv*vec2(4.,12.));
  float bands=cloud(uv*vec2(1.,4.)+gas*.62);
  float y=uv.y+.23*bands+.076*gas;
@@ -89,10 +106,19 @@ function system(s: SetDress) {
  c=mix(c,vec3(.99,.52,.33),smoothstep(.59,.83,bands)*.96);
  c=mix(c,vec3(.87,.86,.75),smoothstep(.69,.9,thread));
  c*=.53+.67*thread;
- float light=dot(n,normalize(vec3(.83,.57,.17)));
- float limb=1.-clamp(dot(n,normalize(vec3(.12,-.33,1.))),0.,1.);
- vec3 col=c*(.015+1.51*smoothstep(-.15,.88,light));
- col+=vec3(.09,.57,1.4)*pow(limb,3.8)*(.06+smoothstep(-.33,.14,light));
+ c=mix(c,vec3(.91,.32,.073)*(.61+gas),1.-smoothstep(.15,.55,storm+.16*gas));
+ vec3 sun=normalize(vec3(.97,.44,-.13));
+ float light=dot(n,sun);
+ float plane=-v.y/sun.y;
+ float distanceToRing=length(v+sun*plane);
+ float shade=smoothstep(60.,68.,distanceToRing)*(1.-smoothstep(89.,102.,distanceToRing))*step(0.,plane);
+ light*=1.-.72*shade;
+
+ float limb=1.-clamp(dot(n,normalize(vec3(.016,.03,1.))),0.,1.);
+ vec3 col=c*(.004+1.76*smoothstep(-.13,.91,light));
+ col+=vec3(.045,.52,1.37)*pow(limb,5.6)*(.042+smoothstep(-.33,.14,light));
+ float arcs=abs(n.y-.73-.024*sin(uv.x*16.)-.065*gas);
+ col+=vec3(.014,.63,.52)*exp(-arcs*27.)*thread*(1.-smoothstep(-.66,.15,light));
  gl_FragColor=vec4(col,1.);
  }`,
     }),
@@ -100,7 +126,8 @@ function system(s: SetDress) {
     41,
     -123,
   );
-  planet.rotation.z = 0.24;
+  planet.rotation.order = "ZXY";
+  planet.rotation.set(0.37, 0, 0.24);
   const ring = distant(
     s,
     new T.RingGeometry(60, 102, 192),
@@ -110,14 +137,19 @@ function system(s: SetDress) {
       transparent: true,
       depthWrite: false,
       forceSinglePass: true,
-      fragmentShader: `varying vec3 v;
+      fragmentShader: `varying vec3 v;uniform float clock;
  ${grain}
  void main(){
  float r=length(v.xy);
  float gap=smoothstep(.15,.55,abs(r-82.))*smoothstep(.6,1.1,abs(r-77.));
- float grit=noise(vec2(r*4.,1.))*.3+noise(vec2(r*1.1,0.))*.31;
+ float grit=mix(noise(vec2(r*4.,1.)),.5,smoothstep(.06,.32,fwidth(r)))*.3+noise(vec2(r*1.1,0.))*.31;
  float a=gap*smoothstep(60.,68.,r)*(1.-smoothstep(89.,102.,r))*(grit+.38);
- gl_FragColor=vec4(mix(vec3(.26,.35,.64),vec3(1.,.82,.68),grit+.33)*(.46+.78*smoothstep(-62.,-8.,v.x)),a);
+ vec3 light=normalize(vec3(.97,.44,-.13));
+ vec3 local=vec3(v.x,0.,v.y);
+ float across=length(cross(light,local));
+ float sunlit=mix(.055,1.,smoothstep(50.,55.,across)+step(0.,dot(local,light))*(1.-smoothstep(50.,55.,across)));
+ float ice=mix(noise(vec2(r*18.,0.)),.5,smoothstep(.011,.09,fwidth(r)));
+ gl_FragColor=vec4(mix(vec3(.12,.22,.46),vec3(1.,.72,.47),grit+.23)*(.35+ice*1.25)*sunlit,a);
  }`,
     }),
     -13,
@@ -125,14 +157,15 @@ function system(s: SetDress) {
     -123,
   );
   ring.rotation.order = "ZXY";
-  ring.rotation.set(1.48, 0, 0.24);
+  ring.rotation.set(Math.PI / 2 + 0.37, 0, 0.24);
   const moon = distant(
     s,
     new T.SphereGeometry(8, 40, 28),
     new T.ShaderMaterial({
+      uniforms: { clock },
       vertexShader: surface,
       fragmentShader: `
- varying vec3 v;
+ uniform float clock;varying vec3 v;
  ${grain}
  void main(){vec3 n=normalize(v);float t=max(0.,dot(n,normalize(vec3(.9,.33,.13))));
  gl_FragColor=vec4(vec3(.012,.008,.026)+vec3(1.4,.78,.46)*t*(.25+cloud(n.xy*9.)),1.);}`,
@@ -142,11 +175,22 @@ function system(s: SetDress) {
     -92,
   );
   moon.rotation.z = 0.3;
+  kit.updates.push((now) => {
+    const t = now * 0.001;
+    clock.value = t;
+    moon.position.set(
+      58 * Math.cos(t * 0.023),
+      28 + 14 * Math.sin(t * 0.023),
+      -109 + 38 * Math.sin(t * 0.023),
+    );
+    moon.rotation.y = t * 0.042;
+  });
 }
 
 export function orbital(s: SetDress, fill: HorizonLight, device: Hardware) {
   const { kit, mat, box, put, label } = s;
   system(s);
+  orbitalTraffic(s);
   const edge = mat(0x9cadbd, 0.32, 0.6),
     alloy = mat(0x273b4d, 0.26, 0.7),
     rubber = mat(0x091421, 0.69, 0.36),
@@ -202,6 +246,33 @@ export function orbital(s: SetDress, fill: HorizonLight, device: Hardware) {
       for (let k = 0; k < 6; k++)
         box(alloy, x - side * 0.603, 0.7 + k * 0.105, z, 0.08, 0.056, 0.81);
     }
+    // Stiffeners and inset inspection strips between the pressure frames.
+    for (let i = 0; i < 7; i++) {
+      const z = 7.55 - i * 5.9;
+      box(alloy, side * 9.971, 1.03, z, 0.063, 1.47, 3.72);
+      box(rubber, side * 9.93, 1.15, z, 0.067, 0.75, 3.24);
+      for (let j = 0; j < 14; j++) {
+        box(
+          j % 7 === 0 ? amber : edge,
+          side * 9.88,
+          1.15,
+          z - 1.42 + j * 0.22,
+          0.091,
+          0.53,
+          0.056,
+        );
+      }
+      for (const d of [-1, 1]) {
+        put(
+          strut,
+          alloy,
+          [side * 10.08, 5.37, z + 1.91 * d],
+          [0.17, 2.77, 0.17],
+          [-d * 0.93, 0, 0],
+        );
+        box(amber, side * 9.946, 5.88, z + 1.39 * d, 0.071, 0.128, 0.26);
+      }
+    }
     for (let i = 0; i < 21; i++) {
       const z = 9.6 - i * 2;
       box(rubber, side * 8.92, 0.025, z, 0.21, 0.05, 1.94);
@@ -256,6 +327,8 @@ export function orbital(s: SetDress, fill: HorizonLight, device: Hardware) {
       const z = -24 + i * 13;
       box(alloy, side * 24, 3, z, 27, 0.56, 0.52);
       for (const sign of [-1, 1]) {
+        box(orange, side * 26, 3, z + sign * 1.48, 0.46, 0.39, 3.04);
+        box(ceramic, side * 11.18, 3, z + sign * 0.61, 1.47, 1.03, 1.42);
         const wing = distant(
           s,
           new T.BoxGeometry(15, 4, 0.12),
@@ -334,7 +407,9 @@ export function orbital(s: SetDress, fill: HorizonLight, device: Hardware) {
     approach = T.MathUtils.damp(approach, +called, 1.25, dt);
     blue.color.copy(cool).lerp(warm, blend).multiplyScalar(3.4);
     for (const l of lights) l.color.copy(cool).lerp(warm, blend);
-    for (const w of wings) w.rotation.x = Math.PI / 2 + angle;
+    for (const [i, w] of wings.entries())
+      w.rotation.x =
+        Math.PI / 2 + angle + 0.16 * Math.sin(0.00037 * now + i * 0.14);
     const t = now * 0.000076;
     satellite.position.set(
       44 * Math.sin(t) * (1 - approach) + approach * 4,

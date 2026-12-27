@@ -1301,7 +1301,10 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     const torch = flashlight(camera, renderer, quality === "HIGH", ambience.cue);
     const roomShadows: THREE.LightShadow[] = [];
     scene.traverse(object => {
-      if ((object instanceof THREE.DirectionalLight || object instanceof THREE.SpotLight) && object.castShadow) {
+      // The torch owns both of its shadow maps. It already refreshes them
+      // on activation, motion and damage. Do not resubmit the whole room
+      // from two unlit viewpoints when a prop breaks.
+      if (object.parent !== camera && (object instanceof THREE.DirectionalLight || object instanceof THREE.SpotLight) && object.castShadow) {
         roomShadows.push(object.shadow);
       }
     });

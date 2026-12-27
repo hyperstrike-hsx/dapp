@@ -58,6 +58,10 @@ it("reuses one pose for all shells and fins without modifying the skin", async (
   const roots = fins.geometry.getAttribute("iCoat").clone();
   for (let i = 0; i < roots.count; i += 2) roots.setW(i, 0);
   fins.geometry.setAttribute("iCoat", roots);
+  // A bald triangle and a partially furry boundary shared by all levels.
+  const coat = shells.geometry.getAttribute("aCoat").clone();
+  for (let i = 0; i < 3; i++) coat.setZ(source.index[i], 0);
+  shells.geometry.setAttribute("aCoat", coat);
   const pose = coatPose(renderer, scene, levels);
   try {
     expect(pose).toBeDefined();
@@ -92,10 +96,32 @@ it("reuses one pose for all shells and fins without modifying the skin", async (
       return shells.geometry.drawRange.count;
     };
     const close = drawCoat(0.1, 1024);
-    expect(close).toBe(source.index.length);
+    const expected = [];
+    const tint = shells.geometry.getAttribute("aTint");
+    for (let i = 0; i < source.index.length; i += 3) {
+      const tri = Array.from(source.index.subarray(i, i + 3));
+      const m = tint.getW(tri[0]);
+      if (
+        tri.some(
+          (v) =>
+            coat.getZ(v) * shells.material.uniforms.uFurScale.value >= 0.00059,
+        ) &&
+        tri.some((v) => coat.getW(v) >= 0.00009) &&
+        (!Number.isInteger(m) ||
+          m <= 0 ||
+          [4, 8, 9].includes(m) ||
+          tri.some((v) => tint.getW(v) !== m))
+      )
+        expected.push(...tri);
+    }
+    expect(close).toBeLessThan(source.index.length);
+    expect(close).toBe(expected.length);
+    expect(Array.from(shells.geometry.index!.array.slice(0, close))).toEqual(
+      expected,
+    );
     expect(drawCoat(10, 1024)).toBeLessThan(close);
     expect(drawCoat(0.1, 1024)).toBe(close);
-    expect(shells.geometry.index!.array).toBe(levels.index);
+    expect(levels.index.slice(0, source.index.length)).toEqual(source.index);
     pose!.refresh();
     expect(draw).toHaveBeenCalledOnce();
     expect(base.geometry.index).toBe(originalIndex);

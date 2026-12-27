@@ -3576,6 +3576,7 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
     heli.add(heliLoad);
     heli.rotation.order = "YXZ";
     heli.visible = false;
+    heli.userData.prime = true;
     heli.traverse((part) => { part.userData.walkThrough = true; part.frustumCulled = false; });
     scene.add(heli);
     kit.mirrorHidden.push(heli);

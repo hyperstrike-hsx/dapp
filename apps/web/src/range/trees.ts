@@ -105,6 +105,8 @@ export type Trees = {
 };
 
 export type TreesOptions = {
+  /** Replace the plane-tree crown and sprig slots with flowering cherry. */
+  sakura?: boolean;
   seed?: number;
   /** The map's shared wind (range/wind.ts). */
   wind: Wind;
@@ -818,7 +820,42 @@ function paintSwatches(ink: Ink) {
 type AtlasPixels = { size: number; colour: Uint8ClampedArray; surface: Uint8ClampedArray; surfaceSize: number };
 
 /** Paints the whole foliage sheet at `size` (2048 on HIGH) and its surface sheet at half that. */
-function paintFoliage(size: number, seed: number): AtlasPixels {
+function blossom({ a, d, random }: Ink, rect: Rect) {
+  // Thin pink petal tips transmit light, the darker calyx and wood do not.
+  for (let b = -1; b <= 1; b++) {
+    const x = rect.x + 128, y = rect.y + 250;
+    const dx = b * (68 + random() * 18), dy = -192 + 43 * Math.abs(b);
+    for (const c of [a, d]) {
+      c.lineWidth = 5;
+      c.strokeStyle = c === a ? "#522334" : surf(.6,.81,0);
+      c.beginPath(); c.moveTo(x,y); c.quadraticCurveTo(x + dx*.22,y + dy*.67,x+dx,y+dy); c.stroke();
+    }
+    for (let j = 0; j < 20; j++) {
+      const t = .19 + random()*.82;
+      const px = x + dx*t*t + random()*58-29, py = y + dy*t + random()*36-18;
+      const r = 11+random()*12, phase = random()*TAU;
+      const l = 53 + 18*t + random()*17;
+      for (const c of [a,d]) {
+        c.save(); c.translate(px,py); c.rotate(phase); c.scale(r,r);
+        for (let k=0;k<5;k++) {
+          const g = c.createLinearGradient(0,0,0,-1);
+          g.addColorStop(0,c===a ? "#bd2753" : surf(.32,.54,.35));
+          g.addColorStop(.52,c===a ? hsl(341,91,l) : surf(.7,.57,.91));
+          g.addColorStop(1,c===a ? hsl(355,99,l+12) : surf(.55,.45,.95));
+          c.fillStyle=g; c.beginPath(); c.moveTo(0,0);
+          c.bezierCurveTo(-.64,-.39,-.55,-1.23,-.09,-1.04);
+          c.lineTo(0,-.87); c.lineTo(.1,-1.04);
+          c.bezierCurveTo(.56,-1.22,.65,-.4,0,0); c.fill(); c.rotate(TAU/5);
+        }
+        c.fillStyle=c===a ? "#ffdf85" : surf(.88,.52,.33);
+        for (let k=0;k<7;k++) { c.rotate(TAU/7); c.fillRect(-.044,-.28,.088,.11); }
+        c.restore();
+      }
+    }
+  }
+}
+
+function paintFoliage(size: number, seed: number, sakura = false): AtlasPixels {
   const make = (pixels: number) => {
     const canvas = typeof document === "undefined" ? new OffscreenCanvas(1,1) as unknown as HTMLCanvasElement : document.createElement("canvas");
     canvas.width = canvas.height = pixels;
@@ -840,7 +877,9 @@ function paintFoliage(size: number, seed: number): AtlasPixels {
     ink.random = rng(seed * 31 + (first + k) * 977);
     within(ink, rect, () => spray(ink, rect, { ...look, twigs: twigs + (k % 2), perTwig: perTwig + (k % 3 === 0 ? 1 : 0), fan: (look.fan ?? 0) + (k % 4) * 0.1 }));
   });
-  sprigs(SPRIGS.plane, plane, 40, 3);
+  if (sakura) {
+    for (const rect of SPRIGS.plane) within(ink,rect,()=>blossom(ink,rect));
+  } else sprigs(SPRIGS.plane, plane, 40, 3);
   sprigs(SPRIGS.citrus, citrus, 50, 4);
   sprigs(SPRIGS.olive, { ...olive, length: [50, 72], aspect: 0.22 }, 60, 8, 4);
   cellInk("box", (rect) => spray(ink, rect, box), 7);
@@ -1847,6 +1886,25 @@ const planeSpec = (): TreeSpec => ({
   flex: 0.14, limber: 0.3, tall: 11.5,
 });
 
+function cherry(variant: number, seed: number, lod: Lod) {
+  const shape = planeSpec();
+  Object.assign(shape, { height: 4.12, bark: BARK.furrowed, tint: [.63,.38,.43], gnarl: .084, twist: 1.15, lean: .13 });
+  Object.assign(shape.limbs[0], { angle: [.66,1.06], length: [.83,1.07], gnarl: .15 });
+  Object.assign(shape.limbs[1], { curve: [.04,-.36], kink: .22 });
+  Object.assign(shape.leaves!, { size: [.48,.67], hang: .54, droop: .24, tints: [[1,1.07,1.18],[1.18,1.16,1.26],[1,.85,.98]] });
+  const tree=branching(shape,variant,seed,lod);
+  // Train the outer boughs upwards over the path. Apply to wood and
+  // sprigs together, leaving the trunk and root flare alone.
+  for(const g of [tree.bark,tree.foliage]) {
+    for(let i=0;i<g.p.length;i+=3) {
+      const r=Math.hypot(g.p[i],g.p[i+2]);
+      const low=Math.max(0,4.7-g.p[i+1]);
+      g.p[i+1]+=low*.83*smooth(1.05,3.8,r);
+    }
+  }
+  return tree;
+}
+
 const orangeSpec = (): TreeSpec => ({
   height: 1.35, radius: 0.085, segments: 4, gnarl: 0.04, lean: 0.04, flare: 0.45, lobes: 4,
   bark: BARK.furrowed, tint: [1.12, 1.06, 0.96], metres: 1.5,
@@ -2522,9 +2580,9 @@ const KINDS: Record<TreeKind, KindSpec> = {
 
 const PARTS: TreePart[] = ["bark", "foliage", "pot"];
 
-export function paintTree({part,size,seed,high,limit}:TreeJob,anisotropy:number){
+export function paintTree({part,size,seed,high,limit,sakura}:TreeJob,anisotropy:number){
   if(part==="foliage"){
-    const pixels=paintFoliage(size,seed);
+    const pixels=paintFoliage(size,seed,sakura);
     return {map:foliageTexture(pixels,anisotropy),normal:surfaceTexture(pixels.surface,pixels.surfaceSize,pixels.surfaceSize,.04,anisotropy)};
   }
   const sheet = part === "bark" ? paintBark(size / BARK_H, seed + 1) : paintPots(Math.min(high ? 1 : 0.5, limit / POTS), seed + 2);
@@ -2560,7 +2618,7 @@ export function createTrees(kit: Kit, options: TreesOptions): Trees {
   const material = (part: TreePart) => {
     const ready = materials[part];
     if (ready) return ready;
-    const request = {part,size:atlasSize,seed,high,limit};
+    const request = {part,size:atlasSize,seed,high,limit,sakura:options.sakura};
     const textures = kit.atlases.request(request, () => paintTree(request,kit.anisotropy));
     let made: THREE.MeshStandardMaterial;
     if (part === "foliage") {
@@ -2584,7 +2642,9 @@ export function createTrees(kit: Kit, options: TreesOptions): Trees {
   const build = (kind: TreeKind, variant: number, detail: TreeDetail): Built => {
     const key = `${kind}:${variant}:${detail}`, ready = built.get(key);
     if (ready) return ready;
-    const spec = KINDS[kind], result = spec.build(variant, seed * 7919 + names.indexOf(kind) * 131, lodOf(detail, high));
+    const spec = KINDS[kind];
+    const buildShape = options.sakura && kind === "plane" ? cherry : spec.build;
+    const result = buildShape(variant, seed * 7919 + names.indexOf(kind) * 131, lodOf(detail, high));
     const parts: Built["parts"] = {}, counts: TreeInfo["parts"] = {}, box = new THREE.Box3();
     let triangles = 0;
     for (const part of PARTS) {

@@ -196,3 +196,33 @@ it("leaves per-instance variations aligned even when most instances are offscree
   expect(mesh.visible).toBe(true);
   visibility.restore();
 });
+
+it("culls long side walls and small instance batches without hiding replacements", () => {
+  const scene = new T.Scene(),
+    camera = new T.PerspectiveCamera(60, 1, 0.1, 100);
+  const wall = new T.Mesh(
+    new T.BoxGeometry(0.2, 40, 1),
+    new T.MeshStandardMaterial(),
+  );
+  const posts = new T.InstancedMesh(wall.geometry, wall.material, 2);
+  wall.position.set(12, 0, -6);
+  posts.position.copy(wall.position);
+  scene.add(wall, posts);
+  scene.updateMatrixWorld();
+  const pass = batchVisibility(scene);
+  pass.cull(camera);
+  expect([wall.visible, posts.visible]).toEqual([false, false]);
+  pass.restore();
+  expect([wall.visible, posts.visible]).toEqual([true, true]);
+  wall.position.x = 0;
+  scene.updateMatrixWorld();
+  pass.cull(camera);
+  expect(wall.visible).toBe(true);
+  pass.restore();
+  wall.position.x = 12;
+  scene.updateMatrixWorld();
+  wall.geometry = new T.BoxGeometry(40, 1, 1);
+  pass.cull(camera);
+  expect(wall.visible).toBe(true);
+  pass.restore();
+});

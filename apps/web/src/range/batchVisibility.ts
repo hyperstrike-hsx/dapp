@@ -26,25 +26,70 @@ export function batchVisibility(scene: T.Scene) {
   };
   const batches: Batch[] = [];
   const compacted: Batch[] = [];
-  const skipped: T.InstancedMesh[] = [];
+  const skipped: T.Mesh[] = [];
+  const singles: {
+    mesh: T.Mesh;
+    bounds: T.Box3;
+    world: T.Matrix4;
+    box: T.Box3;
+    material: T.Material;
+    position: T.BufferAttribute;
+    version: number;
+  }[] = [];
   scene.traverse((mesh) => {
     if (
-      !(mesh instanceof T.InstancedMesh) ||
+      !(mesh instanceof T.Mesh) ||
+      mesh instanceof T.SkinnedMesh ||
+      mesh instanceof T.BatchedMesh ||
+      mesh.morphTargetInfluences ||
       !mesh.frustumCulled ||
-      mesh.count < 3 ||
       mesh.children.length ||
-      mesh.instanceMatrix.usage !== T.StaticDrawUsage ||
+      (mesh instanceof T.InstancedMesh &&
+        (!mesh.count ||
+          mesh.morphTexture ||
+          mesh.instanceMatrix.usage !== T.StaticDrawUsage)) ||
       !(
         mesh.material instanceof T.MeshStandardMaterial ||
         mesh.material instanceof T.MeshBasicMaterial
       ) ||
-      mesh.morphTexture ||
       ("displacementMap" in mesh.material && mesh.material.displacementMap) ||
       (mesh.material.onBeforeCompile !== T.Material.prototype.onBeforeCompile &&
         mesh.material.customProgramCacheKey() !== "range-room-reflection" &&
         !mesh.material.customProgramCacheKey().startsWith("metro-weather-"))
     )
       return;
+    if (!(mesh instanceof T.InstancedMesh)) {
+      // A wall's sphere can extend through the entire room. Use the actual
+      // bounds for long rigid pieces, retaining Three's normal cull as well.
+      const g = mesh.geometry as T.BufferGeometry,
+        position = g.attributes.position;
+      if (
+        g instanceof T.InstancedBufferGeometry ||
+        !(position instanceof T.BufferAttribute) ||
+        position.usage !== T.StaticDrawUsage ||
+        mesh.material.onBeforeCompile !== T.Material.prototype.onBeforeCompile
+      )
+        return;
+      if (!g.boundingBox) g.computeBoundingBox();
+      const bounds = g.boundingBox;
+      if (!bounds || bounds.isEmpty()) return;
+      const size = bounds.getSize(new T.Vector3());
+      if (
+        Math.max(size.x, size.y, size.z) <
+        2 * Math.min(size.x, size.y, size.z)
+      )
+        return;
+      singles.push({
+        mesh,
+        bounds,
+        material: mesh.material,
+        world: mesh.matrixWorld.clone(),
+        box: bounds.clone().applyMatrix4(mesh.matrixWorld),
+        position,
+        version: position.version,
+      });
+      return;
+    }
     indexRoundedGrid(mesh.geometry);
     if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
     const bounds = mesh.geometry.boundingBox;
@@ -104,6 +149,25 @@ export function batchVisibility(scene: T.Scene) {
           camera.matrixWorldInverse,
         ),
       );
+      for (const entry of singles) {
+        const { mesh, box, world, bounds, position } = entry;
+        if (
+          !mesh.visible ||
+          !mesh.frustumCulled ||
+          mesh.children.length ||
+          mesh.material !== entry.material ||
+          mesh.geometry.boundingBox !== bounds ||
+          mesh.geometry.attributes.position !== position ||
+          position.version !== entry.version
+        )
+          continue;
+        if (!world.equals(mesh.matrixWorld))
+          box.copy(bounds).applyMatrix4(world.copy(mesh.matrixWorld));
+        if (!view.intersectsBox(box)) {
+          skipped.push(mesh);
+          mesh.visible = false;
+        }
+      }
       for (const entry of batches) {
         const { mesh, boxes, bounds } = entry;
         if (

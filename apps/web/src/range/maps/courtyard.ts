@@ -2735,6 +2735,7 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
       const mesh = new THREE.Mesh(geometry, material);
       mesh.frustumCulled = false;
       mesh.visible = false;
+      mesh.userData.prime = true;
       mesh.renderOrder = 3;
       mesh.userData.walkThrough = true;
       scene.add(mesh);

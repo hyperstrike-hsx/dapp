@@ -2305,6 +2305,7 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
   };
   const adrift = <T extends THREE.Object3D>(object: T, order: number) => {
     object.matrixAutoUpdate = false; object.frustumCulled = false; object.visible = false; object.renderOrder = order;
+    object.userData.prime = true;
     scene.add(object);
     kit.mirrorHidden.push(object); kit.probeHidden.push(object);
     return object;

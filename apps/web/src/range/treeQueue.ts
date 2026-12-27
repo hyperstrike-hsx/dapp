@@ -2,7 +2,7 @@ import * as T from "three";
 import { drawnOnce } from "./memory";
 import type { TreePart } from "./trees";
 
-export type TreeJob = { part: TreePart; size: number; seed: number; high: boolean; limit: number };
+export type TreeJob = { sakura?: boolean; part: TreePart; size: number; seed: number; high: boolean; limit: number };
 export type Painted = Pick<T.DataTexture, "image" | "mipmaps" | "wrapS" | "wrapT" | "colorSpace" | "generateMipmaps">;
 type Pair = { map: Painted; normal: Painted };
 

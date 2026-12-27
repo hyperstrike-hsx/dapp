@@ -60,6 +60,12 @@ it("moves the beam with the eye without changing shader variants", () => {
   control.update(0.3, false);
   expect(light.intensity).toBe(0);
   expect(light.visible).toBe(true);
+  light.shadow.needsUpdate = renderer.shadowMap.needsUpdate = false;
+  control.update(0.1, true);
+  expect(light.shadow.needsUpdate).toBe(false);
+  control.toggle();
+  control.update(0.1, false);
+  expect(light.shadow.needsUpdate).toBe(true);
   control.dispose();
   expect(eye.children.length).toBe(0);
 });
