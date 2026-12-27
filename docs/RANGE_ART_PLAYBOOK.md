@@ -2,7 +2,7 @@
 
 Use one playable map and one weapon as the unit of review. Foundry and the AK are the worked example. Keep the camera, interactions, and light direction reproducible. Approve the result while moving, aiming and firing in the browser.
 
-[Original capture](art/foundry/gameplay-v1.jpg) · [Generated target](art/foundry/visual-target-v1.png) · [Exact prompt](art/foundry/visual-target-v1.md) · [Playable result](art/foundry/gameplay-v2.jpg)
+[Art tools and asset trials](RANGE_ART_PIPELINE.md) · [Original capture](art/foundry/gameplay-v1.jpg) · [Generated target](art/foundry/visual-target-v1.png) · [Exact prompt](art/foundry/visual-target-v1.md) · [Playable result](art/foundry/gameplay-v2.jpg)
 
 ![Foundry in Chrome at the firing line](art/foundry/gameplay-v2.jpg)
 

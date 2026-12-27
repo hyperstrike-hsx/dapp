@@ -202,7 +202,14 @@ export function orbitalTraffic(s: SetDress) {
       depthWrite: false,
       side: T.DoubleSide,
       vertexShader: `varying vec2 p;void main(){p=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `varying vec2 p;void main(){float v=pow(p.y,2.5);gl_FragColor=vec4(mix(vec3(.054,.14,1.),vec3(.21,1.24,2.),v),v*.57);}`,
+      // MSAA can interpolate outside a triangle at its silhouette. A
+      // fractional power of a negative UV poisons the entire bloom pyramid.
+      fragmentShader: `
+        varying vec2 p;
+        void main() {
+          float v = pow(clamp(p.y, 0., 1.), 2.5);
+          gl_FragColor = vec4(mix(vec3(.054,.14,1.),vec3(.21,1.24,2.),v),v*.57);
+        }`,
     }),
   );
   for (const d of [-1, 1]) {

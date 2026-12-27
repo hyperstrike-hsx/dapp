@@ -57,7 +57,12 @@ export async function buildCoatLevels(
   const parts: Uint32Array[] = [original];
   const ranges = [{ start: 0, count: original.length, error: 0 }];
   let size = original.length;
-  for (const error of [0.00016, 0.00045, 0.0012, 0.0035]) {
+  // Large animals used to jump from a half-millimetre grid straight to
+  // 1.2 mm. Fill that gap while retaining the same pixel-error ceiling.
+  const tolerances = radius >= 0.55
+    ? [0.00016, 0.0003, 0.00045, 0.00072, 0.00095, 0.0012, 0.0035]
+    : [0.00016, 0.00045, 0.0012, 0.0035];
+  for (const error of tolerances) {
     const [part, deviation] = MeshoptSimplifier.simplifyWithAttributes(
       original,
       pos,

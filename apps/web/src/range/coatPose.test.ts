@@ -1,6 +1,7 @@
 import * as T from "three";
 import { createAnimal } from "procedural-animals";
 import { expect, it, vi } from "vitest";
+import { localAnimalLights } from "./animalLights";
 import { coatPose, coatRange } from "./coatPose";
 import { buildCoatLevels, type CoatData } from "./coatGeometry";
 
@@ -16,6 +17,13 @@ it("reuses one pose for all shells and fins without modifying the skin", async (
   const base = mesh("base"),
     shells = mesh("shells"),
     fins = mesh("fins");
+  localAnimalLights(scene);
+  for (const body of [base, shells, fins]) {
+    const shader = body.material.fragmentShader;
+    expect(shader).toContain("pointLights[lamp]");
+    expect(shader).toContain("getPointShadow(");
+    expect(shader).toContain("greaterThan(spotLight.color");
+  }
   const originalIndex = base.geometry.index;
   const before = new T.WebGLRenderTarget();
   let active: T.WebGLRenderTarget = before;

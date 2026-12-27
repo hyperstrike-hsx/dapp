@@ -226,3 +226,46 @@ it("culls long side walls and small instance batches without hiding replacements
   expect(wall.visible).toBe(true);
   pass.restore();
 });
+
+it("keeps the parked car buffered while the other car enters and leaves view", () => {
+  const scene = new T.Scene(),
+    camera = new T.PerspectiveCamera(60, 1, 0.1, 100);
+  const cars = new T.InstancedMesh(
+    new T.BoxGeometry(),
+    new T.MeshStandardMaterial(),
+    2,
+  );
+  const matrices = cars.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  cars.userData.rigidMotion = true;
+  cars.setMatrixAt(0, new T.Matrix4().makeTranslation(0, 0, -6));
+  cars.count = 0;
+  scene.add(cars);
+  const pass = batchVisibility(scene);
+  const move = (x: number) => {
+    cars.count = 2;
+    cars.setMatrixAt(1, new T.Matrix4().makeTranslation(x, 0, -6));
+    matrices.needsUpdate = true;
+    cars.computeBoundingSphere();
+    pass.cull(camera);
+  };
+  move(18);
+  const buffer = cars.instanceMatrix,
+    version = buffer.version;
+  expect(cars.count).toBe(1);
+  pass.restore();
+  expect(cars.instanceMatrix).toBe(matrices);
+  move(14);
+  expect(cars.instanceMatrix).toBe(buffer);
+  expect(buffer.version).toBe(version);
+  pass.restore();
+  move(1);
+  expect(cars.count).toBe(2);
+  expect(cars.instanceMatrix).toBe(matrices);
+  pass.restore();
+  cars.setMatrixAt(0, new T.Matrix4().makeTranslation(2, 0, -6));
+  move(15);
+  expect(buffer.version).toBeGreaterThan(version);
+  expect(buffer.array[12]).toBe(2);
+  pass.restore();
+  expect(cars.count).toBe(2);
+});

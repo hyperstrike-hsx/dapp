@@ -3,6 +3,26 @@ import { glazeSurface } from "./glazing";
 import { paneFracture, glassDepth,paneFace,isSheet } from "./paneFracture";
 import { Body, Box, Plane, Vec3, World, SAPBroadphase } from "cannon-es";
 
+// The solver writes complete CPU-side arrays. Bridge short gaps between
+// active shards (at most 1 KiB of settled vertices per gap) to avoid a
+// separate bufferSubData call per fragment. Preserve distant ring spans.
+export function mergeShardUpdates(attribute: T.BufferAttribute) {
+  const ranges = attribute.updateRanges;
+  if (ranges.length < 2) return;
+  const gap = 1024 / attribute.array.BYTES_PER_ELEMENT;
+  ranges.sort((a, b) => a.start - b.start);
+  let index = 0;
+  for (let i = 1; i < ranges.length; i++) {
+    const current = ranges[index], next = ranges[i];
+    if (next.start > current.start + current.count + gap) {
+      ranges[++index] = next;
+    } else {
+      current.count = Math.max(current.count, next.start + next.count - current.start);
+    }
+  }
+  ranges.length = index + 1;
+}
+
 type Finish = "wood" | "glass" | "clay" | "solid";
 type Patch = { vertices: number[]; bounds: T.Box3 };
 const recipes = new WeakMap<T.BufferGeometry, Map<Finish, Patch[]>>();
@@ -859,6 +879,8 @@ export function geometryDebris(
         write(piece, settled);
         if (settled) stop(piece);
       }
+      mergeShardUpdates(positions);
+      mergeShardUpdates(normals);
       normals.needsUpdate = positions.needsUpdate = true;
       mesh.visible = true;
     },

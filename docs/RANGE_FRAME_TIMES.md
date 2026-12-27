@@ -4,8 +4,12 @@ The targets are 60 fps on High and 120 fps on Performance. Averages can hide slo
 
 | Preset | Fire | Traversal | Wildlife | Late wildlife frames |
 | --- | ---: | ---: | ---: | ---: |
-| High | 0 / 24 | 3 / 24 | 1 / 29 | 62.4% |
-| Performance | 0 / 24 | 20 / 24 | 12 / 29 | 42.5% |
+| High | 19 / 24 | 22 / 24 | 23 / 29 | 20.8% |
+| Performance | 21 / 24 | 24 / 24 | 29 / 29 | 0.6% |
+
+The median of the 24 sustained-fire averages moved from 40.2 to 78.1 fps on High and from 96.7 to 223.7 fps on Performance relative to f45ee65. High recorded 10 fire frames longer than 50 ms, down from 220. Performance recorded zero in both sweeps. These are whole-system results.
+
+The 60/120 goal remains open. Underline, Dust Court and Whiteout averaged 85.9, 96.3 and 97.7 fps during fire on Performance. Across all 48 map and preset pairs, none of the three slowest sampled fire or movement intervals per pair showed a net increase in the renderer's program count. Some long intervals included time waiting inside a draw call. A GPU trace is needed to separate queued work from the cost of the draw itself.
 
 ## Test conditions
 
@@ -21,31 +25,50 @@ TRACK_WILDLIFE=1 PROFILE=1 FIRE_STRESS=1 node apps/web/benchmark-range.mjs
 
 The benchmark waits for the residents to move. It then samples a 7.6 second burst including reload, three ignitions, one forced explosion and destruction of wood and cardboard. The next 2.3 seconds cover a 16 metre traversal with two fast turns. Entry time is excluded. Frame times are milliseconds. Average fps is the frame count divided by elapsed time for each phase. Worst and late in the fire tables include both fire and traversal. A late frame exceeds 1000/60 ms on High or 1000/120 ms on Performance. Every interval counts, including the first turns. Adding `FRAME_BUDGET=1` makes any late frame fail the command.
 
-## What changed
+## What caused the slowdown
 
-Matsuri renders 6,600 airborne petals and 2,600 on the paving in a single instanced draw. The canopy and petal motion follow the same wind. Eclipse animates the planet, orbital stations, rock belt and shuttle. Both ranges use updated local reflection probes.
+At the start of the investigation the Mac reported 85–91% GPU device utilization with the benchmark closed. Sampling after other graphics work was paused gave about 26–27%. Three samples just before this full sweep were 31%, 20% and 5%. This is system-wide activity. It cannot identify a specific app or establish the load during an earlier run.
 
-The camera pass now tests long rigid objects and small instance batches against the view using boxes. Visibility is restored before gameplay uses the original objects. The wildlife renderer excludes shell triangles that fail the fur shader’s length, density or material test across the entire triangle. The base skin, mixed boundaries, shell count and screen-space detail thresholds remain unchanged.
+The six-range repeat used the previous rendering code with just the Eclipse exhaust fix. Most of the recovery was already visible in that repeat, before the other changes. The large drop across unrelated ranges is consistent with graphics contention. Some rooms also have substantial costs of their own. Compare paired runs with similar background load before attributing a small difference to a code change.
 
-The measurements below are whole-game results. The test does not isolate a particular change or guarantee a frame rate on other hardware.
+### Sustained fire, fps
 
-## Comparison with the previous run
+Each cell gives High / Performance. The first column predates the scenery changes in Matsuri and Eclipse. The columns are individual runs with variable system load and timing, so they do not isolate the cost of each optimization.
 
-The previous [recorded run](https://github.com/hyperstrike-hsx/dapp/blob/012d310407ce046977c7d3c3afa536ca932ec0e4/docs/range-frame-times.csv) was faster overall. These are averages during sustained fire, in fps. The last row gives the median of the 24 map averages. They are separate sessions on the same machine.
-
-| Range | Previous High | Current High | Previous Performance | Current Performance |
+| Range | Earlier (012d310) | Previous (f45ee65) | Six-range repeat | Current sweep |
 | --- | ---: | ---: | ---: | ---: |
-| Underline | 56.4 | 29.5 | 93.8 | 63.9 |
-| Dust Court | 63.1 | 32.0 | 95.2 | 69.2 |
-| Bazaar | 64.7 | 34.3 | 117.6 | 70.8 |
-| Whiteout | 64.3 | 29.9 | 97.4 | 64.9 |
-| Matsuri | 89.8 | 31.5 | 224.8 | 88.7 |
-| Eclipse | 138.9 | 53.9 | 280.4 | 118.7 |
-| Median | 90.7 | 40.2 | 220.9 | 96.7 |
+| Underline | 56.4 / 93.8 | 29.5 / 63.9 | 55.9 / 87.1 | 56.9 / 85.9 |
+| Dust Court | 63.1 / 95.2 | 32 / 69.2 | 58.3 / 100.2 | 62.6 / 96.3 |
+| Bazaar | 64.7 / 117.6 | 34.3 / 70.8 | 61.3 / 133 | 69.4 / 133 |
+| Whiteout | 64.3 / 97.4 | 29.9 / 64.9 | 63.5 / 97 | 63.5 / 97.7 |
+| Matsuri | 89.8 / 224.8 | 31.5 / 88.7 | 61.4 / 195.2 | 77.1 / 209.9 |
+| Eclipse | 138.9 / 280.4 | 53.9 / 118.7 | 125 / 243.4 | 133.6 / 270.1 |
 
-To check the slowdown during development, an additional High run alternated the previous visibility and fur modules from `012d310` with the revised modules on the same server. Whiteout averaged 29.9 then 48.4 fps under fire. Underline averaged 45.2 then 31.4 fps. Both versions ran below the earlier report. The direction changed between rooms, so these single pairs do not establish an overall speedup or explain the full difference.
+### High repeat under the same settings
 
-A separate Whiteout trace caught a depth shader for the radar during the burst. The final sweep excludes unlit camera lamps from destruction shadow refreshes and primes dormant effects before entry. The final measurements still include late frames. The 60 and 120 fps targets remain open.
+Partway through the High sweep, several consecutive maps slowed together. The repeat covers that group, Airframe where the wildlife slowdown first appeared, Cathedral for its longest frame and Underline for its sustained load. Each cell gives the full sweep followed by the separate repeat. The main totals and CSV retain every original sample. Worst covers both shooting and movement.
+
+| Range | Fire fps | Move fps | Close wildlife fps | Worst ms | Fire frames over 50 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Airframe | 75.4 / 81.7 | 87.4 / 86.8 | dog 33.3 / 59.3 | 24.8 / 27.4 | 0 / 0 |
+| Hospital | 58.7 / 118.5 | 63.8 / 136.4 | rat 55.6 / 110.9 | 46.5 / 19.2 | 0 / 0 |
+| Jungle | 42.9 / 78.9 | 56.8 / 124.6 | boar 66.6 / 123, frog 70.6 / 133.6 | 58.5 / 36.8 | 4 / 0 |
+| After Hours | 65.7 / 128 | 82.3 / 170.5 | cat 66.8 / 118.3 | 50.2 / 26.9 | 1 / 0 |
+| Piazza | 51.1 / 90.3 | 50.7 / 93.4 | dog 47.5 / 87.9 | 62.7 / 24.4 | 3 / 0 |
+| Core Hall | 48.7 / 104.7 | 73.9 / 103.8 | rat 82.8 / 114.6 | 49.7 / 27.1 | 0 / 0 |
+| Cathedral | 101.6 / 103.4 | 119.5 / 116.8 | crow 126.3 / 118.9 | 76.2 / 30.3 | 2 / 0 |
+| Underline | 56.9 / 57.5 | 65.5 / 67.3 | rat 74.3 / 74.9 | 42.1 / 41.6 | 0 / 0 |
+
+## Rendering changes
+
+- Unfocused idle previews draw at most ten times per second. Hidden documents skip drawing. Gameplay, a running horde and focused previews keep the full rendering path.
+- Underline culls individual train pieces during the camera and mirror passes. The original transforms remain available for gameplay and shadow refreshes. Nearby debris buffer updates share an upload.
+- Coats keep the existing screen-space error limit and shell counts. Large animals have extra intermediate mesh choices. The animal shader skips zero-contribution lamps and keeps backlighting and shadow support.
+- Normal-mapped surfaces filter narrow highlights as described in the [art pipeline](RANGE_ART_PIPELINE.md). There is no change to rendering resolution or preset effects.
+
+## Eclipse regression check
+
+The moving shuttle's exhaust could take a fractional power of a negative interpolated coordinate near the silhouette. Bloom spread the resulting invalid values across the frame. In a separate capture, 4 of 60 frames with the exhaust visible were affected, with up to 375,200 invalid glow pixels. The corrected shader bounds the input and both presets passed the repeat capture. Run `SIGHTLINES=1 WILDLIFE=1 node apps/web/benchmark-range.mjs eclipse` to check the targets and scan the bloom buffer for non-finite values while following the shuttle for 48 frames per preset. The readback runs outside the timing benchmark.
 
 ## Close wildlife
 
@@ -53,35 +76,35 @@ After traversal the camera follows each resident for three seconds at horizontal
 
 | Range | Animal | High fps | p95 | Worst | Drawn / total | Perf fps | p95 | Worst | Drawn / total |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Foundry | Cat | 34.2 | 59.2 | 72.3 | 103 / 103 | 116.9 | 16.7 | 24.1 | 352 / 352 |
-| Dust Court | Chicken | 46.6 | 41.2 | 62.9 | 141 / 141 | 108.3 | 19.4 | 27.6 | 325 / 325 |
-| Dust Court | Goat | 34.8 | 62 | 73.6 | 105 / 105 | 86.1 | 24.1 | 26.4 | 259 / 259 |
-| Core Hall | Rat | 50.3 | 37.8 | 46.5 | 151 / 151 | 135.6 | 15.8 | 23 | 409 / 409 |
-| Piazza | Dog | 43.3 | 48.6 | 57.8 | 131 / 131 | 120.3 | 18.6 | 24.4 | 361 / 361 |
-| Nightline | Crow | 44.5 | 40.7 | 52.4 | 134 / 134 | 110.6 | 16.8 | 29.6 | 332 / 332 |
-| Underline | Rat | 34.3 | 53.7 | 62.5 | 103 / 103 | 124 | 16.1 | 21.9 | 372 / 372 |
-| Quayside | Cat | 28 | 69.2 | 85.1 | 84 / 84 | 98.3 | 21.2 | 26.8 | 296 / 296 |
-| Airframe | Dog | 28.9 | 66.6 | 82.7 | 87 / 87 | 98 | 20.3 | 34.9 | 294 / 294 |
-| Bazaar | Chicken | 45.2 | 46.5 | 65.3 | 136 / 136 | 97.1 | 21 | 29.4 | 292 / 292 |
-| Bazaar | Cat | 50.4 | 36.8 | 53.5 | 152 / 152 | 114.2 | 18.4 | 24.6 | 343 / 343 |
-| Whiteout | Fox | 25 | 79.2 | 98.5 | 76 / 76 | 94.2 | 22.1 | 32.4 | 283 / 283 |
-| Siding | Fox | 33.1 | 65.8 | 73.2 | 100 / 100 | 106.9 | 17.9 | 24.1 | 322 / 322 |
-| Vault | Spider | 59.1 | 31.9 | 38.5 | 178 / 178 | 139 | 15 | 20.7 | 418 / 418 |
-| Backwater | Cat | 37.2 | 55.5 | 76 | 112 / 112 | 121.2 | 16.6 | 22 | 364 / 364 |
-| Canopy | Snake | 50.3 | 39 | 47.4 | 151 / 151 | 142.9 | 15.6 | 20.9 | 429 / 429 |
-| Glasshouse | Frog | 53.3 | 37.5 | 42.2 | 161 / 161 | 159.9 | 13.4 | 19.4 | 480 / 480 |
-| Glasshouse | Rabbit | 33.2 | 66 | 73.4 | 101 / 101 | 128.5 | 16.1 | 21.8 | 387 / 387 |
-| Spillway | Deer | 28.7 | 73.5 | 92.4 | 87 / 87 | 105.6 | 19.6 | 26.2 | 317 / 317 |
-| Matinée | Rat | 66.2 | 31.5 | 41.1 | 199 / 199 | 135.5 | 15.9 | 22 | 407 / 407 |
-| After Hours | Cat | 53.4 | 39 | 61.8 | 162 / 162 | 108.5 | 19.3 | 25.2 | 326 / 326 |
-| Atoll | Shark | 41.8 | 48.6 | 56.7 | 126 / 126 | 115 | 17.1 | 30.9 | 345 / 345 |
-| Atoll | Fish | 38.7 | 54 | 67.9 | 117 / 117 | 106.3 | 18.7 | 24.7 | 320 / 320 |
-| Hospital | Rat | 51.6 | 38.7 | 48 | 155 / 155 | 144.2 | 14.6 | 20.4 | 433 / 433 |
-| Jungle | Boar | 52.8 | 39.9 | 47 | 159 / 159 | 114.2 | 18.7 | 26.1 | 343 / 343 |
-| Jungle | Frog | 59.4 | 33.9 | 40.2 | 179 / 179 | 113.2 | 18.6 | 25.8 | 340 / 340 |
-| Cathedral | Crow | 50.5 | 44.5 | 54 | 152 / 152 | 130.1 | 15.8 | 24 | 391 / 391 |
-| Matsuri | Fox | 27.2 | 76.7 | 81.1 | 82 / 82 | 107.3 | 19.3 | 26.7 | 322 / 322 |
-| Eclipse | Cat | 42 | 50.2 | 58.9 | 126 / 126 | 132.5 | 15.3 | 24.1 | 399 / 399 |
+| Foundry | Cat | 69 | 26.6 | 29.6 | 208 / 208 | 308.7 | 5.4 | 10.2 | 927 / 927 |
+| Dust Court | Chicken | 103.7 | 17.5 | 21.9 | 312 / 312 | 258 | 7 | 9 | 775 / 775 |
+| Dust Court | Goat | 67.1 | 24.9 | 31.2 | 202 / 202 | 202.6 | 8.9 | 11.3 | 608 / 608 |
+| Core Hall | Rat | 82.8 | 29.5 | 37.3 | 249 / 249 | 338.3 | 4.7 | 8.3 | 1015 / 1015 |
+| Piazza | Dog | 47.5 | 39.1 | 60.9 | 144 / 144 | 313.4 | 5.1 | 6.7 | 941 / 941 |
+| Nightline | Crow | 95 | 18.8 | 26.2 | 285 / 285 | 288.8 | 5.6 | 9.6 | 867 / 867 |
+| Underline | Rat | 74.3 | 19.8 | 31.2 | 223 / 223 | 295.4 | 4.8 | 6.5 | 887 / 887 |
+| Quayside | Cat | 58 | 30.7 | 34.5 | 174 / 174 | 243.9 | 6.8 | 15.6 | 733 / 733 |
+| Airframe | Dog | 33.3 | 67.7 | 78.3 | 100 / 100 | 242.7 | 6.9 | 10.6 | 728 / 728 |
+| Bazaar | Chicken | 104.8 | 16.2 | 21.1 | 315 / 315 | 240.5 | 7.1 | 9.3 | 722 / 722 |
+| Bazaar | Cat | 108.7 | 15.5 | 19.8 | 327 / 327 | 271.4 | 6 | 7.6 | 815 / 815 |
+| Whiteout | Fox | 50.8 | 37.3 | 43.2 | 153 / 153 | 193.2 | 10.1 | 13.2 | 580 / 580 |
+| Siding | Fox | 65.7 | 30.3 | 37.3 | 197 / 197 | 280.6 | 5.7 | 8.8 | 842 / 842 |
+| Vault | Spider | 129 | 13.5 | 17.1 | 387 / 387 | 357.3 | 4.8 | 6.3 | 1073 / 1073 |
+| Backwater | Cat | 80.6 | 23.9 | 26.8 | 242 / 242 | 311.5 | 5.4 | 6.8 | 935 / 935 |
+| Canopy | Snake | 105.2 | 17 | 19.5 | 316 / 316 | 336.5 | 5 | 6.8 | 1010 / 1010 |
+| Glasshouse | Frog | 94.6 | 17.1 | 22.2 | 285 / 285 | 351.5 | 4.5 | 6.6 | 1056 / 1056 |
+| Glasshouse | Rabbit | 70.3 | 25.5 | 29 | 211 / 211 | 307 | 5.3 | 7.6 | 922 / 922 |
+| Spillway | Deer | 60.7 | 32.5 | 43 | 183 / 183 | 277.2 | 5.9 | 9.9 | 833 / 833 |
+| Matinée | Rat | 162 | 11.7 | 16.7 | 486 / 486 | 346.7 | 4.7 | 6.4 | 1040 / 1040 |
+| After Hours | Cat | 66.8 | 29.6 | 45.3 | 202 / 202 | 281.7 | 5.9 | 8 | 846 / 846 |
+| Atoll | Shark | 89.9 | 22.3 | 23.6 | 270 / 270 | 267.2 | 6.1 | 8.1 | 802 / 802 |
+| Atoll | Fish | 76.8 | 25.8 | 31.8 | 231 / 231 | 234 | 7.1 | 9.3 | 702 / 702 |
+| Hospital | Rat | 55.6 | 38.8 | 54.2 | 167 / 167 | 341.3 | 4.6 | 6 | 1024 / 1024 |
+| Jungle | Boar | 66.6 | 32.7 | 37.3 | 200 / 200 | 289.2 | 5.4 | 7.8 | 868 / 868 |
+| Jungle | Frog | 70.6 | 30.6 | 44.5 | 212 / 212 | 280 | 5.8 | 8.2 | 841 / 841 |
+| Cathedral | Crow | 126.3 | 17.4 | 24.1 | 379 / 379 | 311.4 | 4.9 | 8 | 935 / 935 |
+| Matsuri | Fox | 55.7 | 35.6 | 37.9 | 168 / 168 | 273.7 | 5.8 | 8.7 | 822 / 822 |
+| Eclipse | Cat | 83.4 | 25.6 | 29.2 | 251 / 251 | 335.1 | 4.5 | 7.7 | 1006 / 1006 |
 
 ## Fire and traversal by range
 
@@ -89,62 +112,62 @@ After traversal the camera follows each resident for three seconds at horizontal
 
 ## High
 
-24 ranges tested. 6,494 of 10,164 frames (63.9%) exceeded the 16.67 ms budget. 0 ranges averaged at least 60 fps during fire and 3 did during traversal. 0 held the budget on every frame.
+24 ranges tested. 4,034 of 20,217 frames (20.0%) exceeded the 16.67 ms budget. 19 ranges averaged at least 60 fps during fire and 22 did during traversal. 0 held the budget on every frame.
 
 | Range | Fire fps | Fire p50 | Fire p95 | Fire p99 | Move fps | Move p95 | Move p99 | Worst | Late / total |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Foundry | 34.6 | 30.9 | 44.2 | 48.9 | 42.5 | 41.2 | 48.3 | 64.7 | 262 / 361 |
-| Dust Court | 32 | 34.7 | 53.1 | 59.1 | 46.9 | 39.5 | 45.1 | 72.7 | 238 / 352 |
-| Core Hall | 45.1 | 23.8 | 40.1 | 45.2 | 51.2 | 37.7 | 41.3 | 50.8 | 274 / 462 |
-| Piazza | 41.6 | 24.9 | 42.5 | 49.8 | 49 | 37.7 | 40.9 | 58.5 | 283 / 429 |
-| Nightline | 40.9 | 24.5 | 44.4 | 52.1 | 46.8 | 40 | 42.7 | 58.8 | 278 / 419 |
-| Underline | 29.5 | 37.5 | 52.1 | 61.7 | 37.3 | 45.1 | 49.6 | 72 | 239 / 310 |
-| Quayside | 35.3 | 30.4 | 46.9 | 53.5 | 39.3 | 43.8 | 47.9 | 73.2 | 265 / 360 |
-| Airframe | 39.5 | 26 | 44 | 51 | 45.3 | 46.4 | 50.5 | 73.8 | 274 / 405 |
-| Bazaar | 34.3 | 32.5 | 50.3 | 58.9 | 47.7 | 40.5 | 43.4 | 67.4 | 249 / 371 |
-| Whiteout | 29.9 | 36 | 51.1 | 67.3 | 36.7 | 49.9 | 55.7 | 83 | 232 / 313 |
-| Siding | 44.6 | 24.2 | 39.4 | 45.6 | 50.3 | 37.8 | 41.4 | 49.8 | 288 / 456 |
-| Vault | 46.3 | 22.7 | 40.2 | 51.9 | 54.7 | 37.4 | 43.4 | 55.9 | 287 / 479 |
-| Backwater | 47.7 | 20.8 | 39.8 | 50.4 | 55.1 | 36.1 | 41.7 | 58 | 288 / 490 |
-| Canopy | 35.3 | 29.2 | 50.7 | 64.5 | 43.9 | 45.9 | 51.7 | 73.7 | 272 / 370 |
-| Glasshouse | 37.9 | 25.3 | 49.6 | 56 | 46.7 | 43 | 47.9 | 59.9 | 248 / 397 |
-| Spillway | 49.3 | 21.1 | 37.8 | 43.8 | 45.1 | 44.8 | 79.1 | 112.1 | 270 / 480 |
-| Matinée | 47 | 23 | 38 | 41.3 | 63.4 | 31.9 | 36.7 | 46.2 | 302 / 505 |
-| After Hours | 54.2 | 18.7 | 33.1 | 36.3 | 70.2 | 32.5 | 42.1 | 46.7 | 304 / 574 |
-| Atoll | 37.8 | 26.5 | 48.1 | 53.1 | 53.1 | 43.8 | 49.7 | 55.3 | 283 / 411 |
-| Hospital | 50.4 | 20.3 | 37.2 | 45.9 | 59.6 | 33 | 42.4 | 53.5 | 281 / 522 |
-| Jungle | 35.3 | 29 | 49.4 | 56.2 | 48.6 | 44.1 | 46.2 | 69.3 | 292 / 381 |
-| Cathedral | 43 | 22.7 | 48.9 | 58.8 | 48.1 | 41.4 | 47.5 | 72.5 | 265 / 439 |
-| Matsuri | 31.5 | 31.8 | 64.8 | 73.1 | 38.2 | 48.3 | 59.1 | 93.1 | 233 / 328 |
-| Eclipse | 53.9 | 18.4 | 35.9 | 44.7 | 60.4 | 32.4 | 40.6 | 49.1 | 287 / 550 |
+| Foundry | 70 | 15.2 | 21.4 | 33 | 77.7 | 20 | 21.3 | 39.4 | 217 / 712 |
+| Dust Court | 62.6 | 18.1 | 23.2 | 25.2 | 90.9 | 19.8 | 21.4 | 30.9 | 289 / 687 |
+| Core Hall | 48.7 | 20.8 | 37 | 43.4 | 73.9 | 32.1 | 37 | 49.7 | 266 / 541 |
+| Piazza | 51.1 | 17 | 39.2 | 46.9 | 50.7 | 39.4 | 42.1 | 62.7 | 256 / 506 |
+| Nightline | 85.7 | 10.3 | 20.9 | 28.6 | 91.1 | 17.3 | 18.2 | 35.2 | 124 / 862 |
+| Underline | 56.9 | 17.8 | 34.4 | 40.4 | 65.5 | 22.6 | 25.4 | 42.1 | 307 / 584 |
+| Quayside | 79.1 | 12.5 | 26.1 | 30.7 | 78.5 | 19 | 21.3 | 36.7 | 198 / 783 |
+| Airframe | 75.4 | 14 | 20.5 | 22.2 | 87.4 | 18.4 | 20.8 | 24.8 | 161 / 774 |
+| Bazaar | 69.4 | 16.2 | 20.5 | 27 | 103.9 | 15.9 | 17.9 | 31.3 | 254 / 767 |
+| Whiteout | 63.5 | 17 | 21.8 | 23.3 | 74.4 | 20.3 | 21.2 | 25.3 | 322 / 655 |
+| Siding | 94.9 | 9.1 | 22.1 | 27.7 | 99.9 | 16.3 | 17.7 | 38.7 | 88 / 953 |
+| Vault | 118.4 | 8.5 | 14 | 19.6 | 126.8 | 13.6 | 15.7 | 29.6 | 21 / 1193 |
+| Backwater | 124.3 | 6.9 | 14 | 18.6 | 113.5 | 14.8 | 17 | 21.2 | 27 / 1206 |
+| Canopy | 79.3 | 12.5 | 20.9 | 24.6 | 90.3 | 18.3 | 20.6 | 33.8 | 171 / 811 |
+| Glasshouse | 95.3 | 10.9 | 16.8 | 19.6 | 89.3 | 18.8 | 20.5 | 28.9 | 74 / 931 |
+| Spillway | 120.4 | 8 | 13.7 | 15.5 | 96.1 | 17.4 | 32 | 35.2 | 19 / 1137 |
+| Matinée | 104.8 | 8.9 | 16.8 | 20.2 | 180.7 | 10.3 | 12.5 | 28.4 | 45 / 1213 |
+| After Hours | 65.7 | 15.4 | 28.8 | 35.1 | 82.3 | 27.6 | 37 | 50.2 | 264 / 690 |
+| Atoll | 92.9 | 11.7 | 17 | 18 | 119.1 | 17 | 21.3 | 26.3 | 81 / 981 |
+| Hospital | 58.7 | 17.2 | 32.5 | 41.2 | 63.8 | 31.6 | 36.1 | 46.5 | 303 / 594 |
+| Jungle | 42.9 | 23.3 | 44.1 | 48.8 | 56.8 | 37.8 | 41.3 | 58.5 | 287 / 458 |
+| Cathedral | 101.6 | 9.1 | 19.5 | 26.9 | 119.5 | 15.8 | 20.4 | 76.2 | 78 / 1048 |
+| Matsuri | 77.1 | 12.1 | 28.2 | 33.7 | 95.3 | 18.2 | 20.9 | 36.3 | 176 / 807 |
+| Eclipse | 133.6 | 7.3 | 13.1 | 15.6 | 133.6 | 12.9 | 14.1 | 19.6 | 6 / 1324 |
 
 ## Performance
 
-24 ranges tested. 12,539 of 24,065 frames (52.1%) exceeded the 8.33 ms budget. 0 ranges averaged at least 120 fps during fire and 20 did during traversal. 0 held the budget on every frame.
+24 ranges tested. 3,545 of 55,049 frames (6.4%) exceeded the 8.33 ms budget. 21 ranges averaged at least 120 fps during fire and 24 did during traversal. 0 held the budget on every frame.
 
 | Range | Fire fps | Fire p50 | Fire p95 | Fire p99 | Move fps | Move p95 | Move p99 | Worst | Late / total |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Foundry | 87 | 10.4 | 21.7 | 24 | 126 | 16.1 | 20.8 | 27.4 | 538 / 953 |
-| Dust Court | 69.2 | 14.3 | 24.8 | 27.4 | 122.3 | 17.3 | 21.2 | 34.3 | 536 / 808 |
-| Core Hall | 93 | 9.9 | 21.1 | 24.2 | 128.8 | 16.2 | 20.9 | 33 | 529 / 1005 |
-| Piazza | 98.3 | 9.1 | 19 | 23.1 | 131.8 | 16.8 | 20 | 25.4 | 512 / 1052 |
-| Nightline | 98.3 | 9.1 | 19.5 | 22.5 | 124.2 | 17.1 | 21.6 | 26.8 | 528 / 1033 |
-| Underline | 63.9 | 13.8 | 25.3 | 29.1 | 99.9 | 21.2 | 26.1 | 32 | 614 / 716 |
-| Quayside | 89.2 | 9.8 | 21.3 | 24.4 | 123.4 | 18.1 | 20.6 | 27 | 529 / 964 |
-| Airframe | 96.4 | 9.4 | 19.6 | 22.8 | 132.5 | 16.7 | 19.9 | 24.9 | 522 / 1039 |
-| Bazaar | 70.8 | 14.1 | 24.1 | 27 | 108.9 | 18.5 | 21.5 | 33.6 | 527 / 789 |
-| Whiteout | 64.9 | 15.3 | 24.2 | 27.2 | 103.2 | 19.2 | 22.1 | 36.6 | 566 / 731 |
-| Siding | 103.7 | 8.6 | 19.8 | 23.1 | 130.8 | 17.1 | 22.3 | 24.8 | 508 / 1090 |
-| Vault | 95.9 | 9.4 | 19.2 | 22.1 | 133.7 | 16.7 | 21 | 37 | 536 / 1037 |
-| Backwater | 110.5 | 8 | 17 | 20.1 | 138.9 | 15.6 | 18.9 | 21.8 | 490 / 1162 |
-| Canopy | 93.7 | 9.6 | 20.4 | 23.8 | 124.9 | 16.9 | 20.1 | 26.4 | 531 / 1000 |
-| Glasshouse | 102.7 | 8.6 | 19.1 | 22.6 | 140.3 | 15.8 | 19.8 | 26.1 | 505 / 1104 |
-| Spillway | 111.9 | 8 | 16.5 | 19.8 | 142.6 | 15.9 | 22.1 | 37.8 | 479 / 1179 |
-| Matinée | 98.4 | 9.3 | 18.8 | 22.7 | 131.6 | 18.2 | 20.3 | 33.4 | 536 / 1051 |
-| After Hours | 105.2 | 8.5 | 18.4 | 22.5 | 144.7 | 15.3 | 18.9 | 25.1 | 509 / 1133 |
-| Atoll | 97.7 | 9.2 | 19.9 | 22.5 | 127.6 | 15.6 | 19.2 | 24.8 | 514 / 1037 |
-| Hospital | 109.3 | 7.9 | 18 | 21.5 | 148 | 14.3 | 19.2 | 23.8 | 474 / 1172 |
-| Jungle | 66.7 | 14 | 28.3 | 37.3 | 98.7 | 21.2 | 31 | 43.4 | 506 / 735 |
-| Cathedral | 96.9 | 9.3 | 19.8 | 24.6 | 124.2 | 17.9 | 21.6 | 32 | 536 / 1024 |
-| Matsuri | 88.7 | 10.3 | 21.2 | 24.4 | 131.5 | 16.2 | 22.1 | 29.4 | 547 / 979 |
-| Eclipse | 118.7 | 7.4 | 16 | 18.2 | 160.4 | 14 | 18.5 | 21.7 | 467 / 1272 |
+| Foundry | 187.4 | 4.6 | 10.5 | 13.7 | 300.3 | 4.9 | 6.6 | 18.4 | 131 / 2116 |
+| Dust Court | 96.3 | 8 | 17.1 | 19.9 | 231.6 | 7.7 | 12.1 | 31.8 | 385 / 1265 |
+| Core Hall | 220.3 | 3.9 | 8.3 | 10.7 | 332.5 | 4.8 | 5.6 | 12.7 | 80 / 2440 |
+| Piazza | 220.5 | 3.9 | 8.7 | 11.3 | 329.9 | 4.7 | 5.4 | 17.5 | 107 / 2435 |
+| Nightline | 226.9 | 3.9 | 8.1 | 10 | 316 | 5 | 5.9 | 15.7 | 70 / 2455 |
+| Underline | 85.9 | 10.5 | 17.5 | 19.3 | 186.4 | 11.7 | 13.7 | 21.8 | 514 / 1082 |
+| Quayside | 217.2 | 4 | 8.4 | 10.5 | 301.6 | 5.3 | 5.9 | 14.5 | 84 / 2345 |
+| Airframe | 230.6 | 3.8 | 7.7 | 10.6 | 301.1 | 5.2 | 5.9 | 12.4 | 59 / 2446 |
+| Bazaar | 133 | 6.6 | 13.4 | 16 | 233.7 | 7.4 | 11.2 | 20.9 | 339 / 1549 |
+| Whiteout | 97.7 | 7.9 | 16.5 | 18.2 | 179.1 | 11.7 | 13.2 | 19.6 | 414 / 1156 |
+| Siding | 232.2 | 3.6 | 7.9 | 10 | 342.1 | 4.7 | 5.2 | 14.5 | 68 / 2552 |
+| Vault | 245.1 | 3.6 | 7.6 | 10.1 | 347.3 | 4.9 | 5.7 | 23.9 | 76 / 2662 |
+| Backwater | 239.3 | 3.6 | 8.6 | 10 | 344.4 | 4.5 | 5 | 12.5 | 104 / 2612 |
+| Canopy | 216 | 3.9 | 8.8 | 10.5 | 319.7 | 5.5 | 6.6 | 14.5 | 121 / 2378 |
+| Glasshouse | 231.3 | 3.7 | 8.7 | 10.3 | 333 | 4.8 | 5.5 | 16.1 | 111 / 2525 |
+| Spillway | 248.5 | 3.4 | 8.3 | 10 | 343.4 | 4.6 | 6.4 | 12.2 | 89 / 2679 |
+| Matinée | 256 | 3.5 | 6.5 | 9.3 | 334.3 | 5 | 5.9 | 24.7 | 30 / 2715 |
+| After Hours | 260.9 | 3.4 | 6.6 | 9.4 | 340.7 | 4.6 | 6.2 | 16.4 | 34 / 2768 |
+| Atoll | 201.7 | 4 | 9.5 | 12.4 | 300 | 5.7 | 6.3 | 14.7 | 165 / 2223 |
+| Hospital | 256.6 | 3.5 | 7.1 | 9.6 | 363.4 | 4.4 | 5 | 11.4 | 51 / 2787 |
+| Jungle | 179.6 | 4.9 | 9.3 | 11 | 252.1 | 6.8 | 8.5 | 34.1 | 160 / 1946 |
+| Cathedral | 238.6 | 3.4 | 9 | 10.3 | 326.2 | 5.2 | 6.1 | 14.9 | 124 / 2565 |
+| Matsuri | 209.9 | 3.9 | 9.3 | 10.6 | 331.5 | 5 | 5.6 | 15.5 | 170 / 2358 |
+| Eclipse | 270.1 | 3.1 | 7.6 | 9.1 | 407.3 | 4 | 4.6 | 15.1 | 59 / 2990 |

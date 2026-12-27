@@ -6,6 +6,7 @@ import type {
   SpeciesId,
 } from "procedural-animals";
 import type { CoatLevels } from "./coatGeometry";
+import { localAnimalLights } from "./animalLights";
 import { coatPose } from "./coatPose";
 import { probeLight } from "./probes";
 import type { Cue, CueName } from "./cues";
@@ -143,6 +144,7 @@ function guide(
   sh?: T.SphericalHarmonics3,
   coat?: CoatLevels,
 ) {
+  localAnimalLights(a.object);
   const skin = coatPose(renderer, a.object, coat);
   skin?.refresh();
   const shadow = footprint(a.id as SpeciesId, h.aquatic);

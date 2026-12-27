@@ -1,6 +1,20 @@
 import { indexRoundedGrid } from "./roundedGrid";
 import * as T from "three";
 
+function sameTransforms(
+  packed: T.InstancedBufferAttribute,
+  source: T.InstancedBufferAttribute,
+  slots: Uint32Array,
+  count: number,
+) {
+  for (let i = 0; i < count; i++) {
+    const offset = slots[i] * 16;
+    for (let k = 0; k < 16; k++)
+      if (packed.array[i * 16 + k] !== source.array[offset + k]) return false;
+  }
+  return true;
+}
+
 // A station's row of pillars or a whole train can have a bounding sphere
 // enclosing the camera even when every individual instance is off screen.
 // Keep the original buffers and slot order for raycasts and destruction.
@@ -45,9 +59,10 @@ export function batchVisibility(scene: T.Scene) {
       !mesh.frustumCulled ||
       mesh.children.length ||
       (mesh instanceof T.InstancedMesh &&
-        (!mesh.count ||
-          mesh.morphTexture ||
-          mesh.instanceMatrix.usage !== T.StaticDrawUsage)) ||
+        (mesh.morphTexture ||
+          (!mesh.userData.rigidMotion &&
+            (!mesh.count ||
+              mesh.instanceMatrix.usage !== T.StaticDrawUsage)))) ||
       !(
         mesh.material instanceof T.MeshStandardMaterial ||
         mesh.material instanceof T.MeshBasicMaterial
@@ -99,10 +114,12 @@ export function batchVisibility(scene: T.Scene) {
     // those draws only. Remap RGB alongside each transform. Leave custom
     // attributes (including foliage and burns) in their original order.
     const compact =
-      mesh.count >= 4 &&
-      (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count) *
-        mesh.count >=
-        1600 &&
+      (mesh.userData.rigidMotion ||
+        (mesh.count >= 4 &&
+          (mesh.geometry.index?.count ??
+            mesh.geometry.attributes.position.count) *
+            mesh.count >=
+            1600)) &&
       (!mesh.instanceColor ||
         (mesh.instanceColor.itemSize === 3 &&
           mesh.instanceColor.array instanceof Float32Array &&
@@ -226,11 +243,18 @@ export function batchVisibility(scene: T.Scene) {
             mesh.instanceColor = rgb;
           }
           if (entry.changed || n !== entry.packedCount) {
-            for (let j = 0; j < n; j++)
-              packed.copyAt(j, mesh.instanceMatrix, slots[j]);
-            packed.clearUpdateRanges();
-            packed.addUpdateRange(0, n * 16);
-            packed.needsUpdate = true;
+            // A train rolling outside the frustum shouldn't upload the
+            // stationary train on the platform on every tick.
+            if (
+              !mesh.userData.rigidMotion ||
+              !sameTransforms(packed, mesh.instanceMatrix, slots, n)
+            ) {
+              for (let j = 0; j < n; j++)
+                packed.copyAt(j, mesh.instanceMatrix, slots[j]);
+              packed.clearUpdateRanges();
+              packed.addUpdateRange(0, n * 16);
+              packed.needsUpdate = true;
+            }
             entry.packedCount = n;
             entry.changed = false;
           }

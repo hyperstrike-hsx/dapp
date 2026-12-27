@@ -5,7 +5,7 @@ import { it, expect, vi } from "vitest";
 import * as T from "three";
 import { RANGE_MAPS } from "./mapList";
 import { unpackProbe } from "./probes";
-import { usePointLightCulling } from "./pointLights";
+import { useRangeLighting } from "./pointLights";
 import { flashlight } from "./practical";
 import { destruction, uniteParts } from "./fracture";
 import type { RangeEnvironment } from "./kit";
@@ -32,12 +32,15 @@ it("restores signed byte deltas across channels and rejects incomplete probes", 
 });
 it("restores Three's lighting chunks after the last renderer unmounts", () => {
   const initial = T.ShaderChunk.lights_fragment_begin;
-  const a = usePointLightCulling(),
-    b = usePointLightCulling();
+  const originalSurface = T.ShaderChunk.lights_physical_fragment;
+  const a = useRangeLighting(),
+    b = useRangeLighting();
   a();
   expect(T.ShaderChunk.lights_fragment_begin).toContain("offsetToLight");
   expect(T.ShaderChunk.lights_fragment_begin).toContain("greaterThan(spotLight.color");
+  expect(T.ShaderChunk.lights_physical_fragment).toContain("mappedVariance");
   b();
+  expect(T.ShaderChunk.lights_physical_fragment).toBe(originalSurface);
   expect(T.ShaderChunk.lights_fragment_begin).toBe(initial);
 });
 it("moves the beam with the eye without changing shader variants", () => {

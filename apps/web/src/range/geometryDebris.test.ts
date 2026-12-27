@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { fracturePatches, geometryDebris } from "./geometryDebris";
+import { fracturePatches, geometryDebris, mergeShardUpdates } from "./geometryDebris";
 
 it.each([1, 4])(
   "separates planks across UV seams without losing triangles at subdivision %i",
@@ -220,4 +220,17 @@ it("retains instanced label coordinates and atlas offsets after slot reuse", () 
   expect(a.propTint.getY(0)).toBe(0.5);
   expect(a.decalUv.getY(0)).toBe(a.uv.getY(0));
   chips.dispose();
+});
+
+it("coalesces neighbouring shard updates without uploading the entire pool", () => {
+  const a = new T.BufferAttribute(new Float32Array(4096), 3);
+  a.addUpdateRange(80, 60);
+  a.addUpdateRange(4, 120);
+  a.addUpdateRange(2450, 20);
+  a.addUpdateRange(292, 12);
+  mergeShardUpdates(a);
+  expect(a.updateRanges).toEqual([
+    { start: 4, count: 300 },
+    { start: 2450, count: 20 },
+  ]);
 });

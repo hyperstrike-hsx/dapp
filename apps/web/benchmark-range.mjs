@@ -247,6 +247,57 @@ for (const preset of presets) {
               solid: r.hasSolids(),
             };
           }, preset);
+          // A single invalid HDR sample in the shuttle exhaust can turn
+          // into a screen-sized black block after bloom. Track a moving
+          // silhouette on both presets. Keep readbacks out of timing runs.
+          if (map === "eclipse") {
+            await page.evaluate(async () => {
+              const { scene, renderer, composer, view, camera } =
+                window.__hsRange;
+              const ship = scene.getObjectByName("Orbital tender");
+              const bloom = composer.passes.find(
+                (pass) => pass.renderTargetsHorizontal,
+              );
+              const glow = bloom.renderTargetsHorizontal[0];
+              const gl = renderer.getContext();
+              const data = new Float32Array(4 * glow.width * glow.height);
+              if (
+                !ship?.visible ||
+                !ship.children.some((o) => o.material?.transparent)
+              )
+                throw Error("Missing shuttle or exhaust");
+              for (let frame = 0; frame < 48; frame++) {
+                const { x, y, z } = ship.position;
+                view(
+                  0,
+                  0,
+                  Math.atan2(-x, -z),
+                  Math.atan2(y - camera.position.y, Math.hypot(x, z)),
+                );
+                await new Promise(requestAnimationFrame);
+                const before = renderer.getRenderTarget();
+                try {
+                  renderer.setRenderTarget(glow);
+                  gl.readPixels(
+                    0,
+                    0,
+                    glow.width,
+                    glow.height,
+                    gl.RGBA,
+                    gl.FLOAT,
+                    data,
+                  );
+                } finally {
+                  renderer.setRenderTarget(before);
+                }
+                if (gl.getError() !== gl.NO_ERROR)
+                  throw Error("Bloom readback failed");
+                for (let i = 0; i < data.length; i++)
+                  if (!Number.isFinite(data[i]))
+                    throw Error("Invalid Eclipse bloom at frame " + frame);
+              }
+            });
+          }
           await page.waitForTimeout(150);
           console.log(JSON.stringify({ preset, map, ...result, errors }));
           if (

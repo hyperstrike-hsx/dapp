@@ -1632,6 +1632,9 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
   const roll = (meshes: THREE.InstancedMesh[], held: number, per = 1) => {
     for (const mesh of meshes) {
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      // The arriving train shares the parked train's batches. Its position
+      // changes only through rigid instance transforms, including the doors.
+      mesh.userData.rigidMotion = true;
       mesh.count = held;
       mesh.computeBoundingSphere();
       rolling.push({ mesh, held, per, centre: mesh.boundingSphere!.center.clone(), radius: mesh.boundingSphere!.radius });

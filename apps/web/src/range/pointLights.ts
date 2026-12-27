@@ -33,10 +33,36 @@ const guarded = original
     }
   #endif`,
   );
+// Three filters geometric highlights, but a normal map can introduce
+// high-frequency glints even on completely flat geometry. Estimate that
+// additional variance across the pixel quad. Work in squared GGX alpha,
+// then return to perceptual roughness. Bound the correction at UV seams.
+// See https://google.github.io/filament/main/materials.html
+const physical = ShaderChunk.lights_physical_fragment;
+const filtered = physical.replace(
+  "material.roughness += geometryRoughness;",
+  `$&
+   #if defined(USE_NORMALMAP_TANGENTSPACE) && !defined(HS_TRANSLUCENT_LEAF)
+     vec3 perturbation = normal - nonPerturbedNormal;
+     vec3 dxN = dFdx(perturbation), dyN = dFdy(perturbation);
+     float mappedVariance = min(.0016, .08 * (dot(dxN, dxN) + dot(dyN, dyN)));
+     float alphaGGX = material.roughness * material.roughness;
+     material.roughness = sqrt(sqrt(alphaGGX * alphaGGX + mappedVariance));
+   #endif`,
+);
 let users = 0;
-export function usePointLightCulling() {
-  if (!users++ && ShaderChunk.lights_fragment_begin === original) ShaderChunk.lights_fragment_begin = guarded;
+export function useRangeLighting() {
+  if (!users++) {
+    if (ShaderChunk.lights_fragment_begin === original)
+      ShaderChunk.lights_fragment_begin = guarded;
+    if (ShaderChunk.lights_physical_fragment === physical)
+      ShaderChunk.lights_physical_fragment = filtered;
+  }
   return () => {
-    if (!--users && ShaderChunk.lights_fragment_begin === guarded) ShaderChunk.lights_fragment_begin = original;
+    if (--users) return;
+    if (ShaderChunk.lights_fragment_begin === guarded)
+      ShaderChunk.lights_fragment_begin = original;
+    if (ShaderChunk.lights_physical_fragment === filtered)
+      ShaderChunk.lights_physical_fragment = physical;
   };
 }

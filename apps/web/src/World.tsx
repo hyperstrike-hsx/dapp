@@ -20,7 +20,7 @@ import * as THREE from "three";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { fetchProbe } from "./range/probes";
-import { usePointLightCulling } from "./range/pointLights";
+import { useRangeLighting } from "./range/pointLights";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
@@ -574,7 +574,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     const onLost = (event: Event) => { event.preventDefault(); if (!disposed) lostRef.current?.(); };
     renderer.domElement.addEventListener("webglcontextlost", onLost);
 
-    const restoreLights = usePointLightCulling();
+    const restoreLights = useRangeLighting();
     const probeRequest = new AbortController();
     const lighting = fetchProbe(map, probeRequest.signal);
     const sound = createRangeSound(map);
@@ -1897,6 +1897,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     window.addEventListener("beforeunload", onBeforeUnload);
 
     let frame = 0;
+    let lastDraw = -Infinity;
     let fpsFrames = 0;
     let fpsSampleStarted = performance.now();
 
@@ -1911,7 +1912,11 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     let rebuild = false, nextShade = 0, refreshShadows = false;
     const animate = (now: number) => {
       frame = requestAnimationFrame(animate);
-      fpsFrames += 1;
+      // A second unfocused, idle range can saturate the GPU on its own.
+      // Keep simulation and input live. Only park drawing between previews.
+      const background = !wanted() && !horde.active && !document.hasFocus();
+      const draw = !document.hidden && (!background || now - lastDraw >= 100);
+      if (draw) fpsFrames += 1;
       const fpsElapsed = now - fpsSampleStarted;
       if (fpsElapsed >= 1000) {
         const measuredFps = Math.round((fpsFrames * 1000) / fpsElapsed);
@@ -2312,6 +2317,8 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
         furnaceProximityRef.current(furnaceTargeted);
       }
 
+      if (!draw) { scene.updateMatrixWorld(); return; }
+      lastDraw = now;
       // Reflections sample the HDR background; the view itself gets the 8K dome over a flat clear.
       const dome = backdrop?.ready() && skyMap ? backdrop : null;
       if (dome) { scene.background = skyMap; dome.mesh.visible = false; }
