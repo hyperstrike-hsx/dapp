@@ -237,46 +237,9 @@ function atlas(width: number, height: number, seed: number, draw: (pen: Pen) => 
   return { texture, rects, aspect };
 }
 
-/** What shows through the glass: the night over the roofs, and the street behind the hall. */
+/** Paintings and notices inside the hall. */
 function nightAtlas() {
   return atlas(1024, 1024, 733, ({ c, next, cell }) => {
-    // A clerestory window, twice: a deep blue sky going a little green over the roofs, bronze bars across it.
-    const roofs: Array<Array<[number, number]>> = [
-      [[0, 40], [60, 40], [60, 86], [130, 86], [130, 30], [200, 30], [200, 64], [256, 64]],
-      [[0, 58], [44, 58], [44, 34], [96, 34], [96, 46], [150, 46], [150, 98], [176, 98], [176, 52], [256, 52]],
-    ];
-    roofs.forEach((roof, variant) => cell(variant ? "clerestoryB" : "clerestoryA", 256, 384, (w, h) => {
-      const sky = c.createLinearGradient(0, 0, 0, h);
-      sky.addColorStop(0, "#07102a"); sky.addColorStop(0.6, "#12305c"); sky.addColorStop(1, "#2a5a78");
-      c.fillStyle = sky; c.fillRect(0, 0, w, h);
-      for (let i = 0; i < 26; i += 1) { c.fillStyle = `rgba(220,230,255,${0.2 + next() * 0.5})`; c.fillRect(next() * w, next() * h * 0.6, 1.4, 1.4); }
-      c.fillStyle = "#070a0e";
-      c.beginPath(); c.moveTo(0, h);
-      for (const [x, up] of roof) c.lineTo(x, h - up);
-      c.lineTo(w, h); c.fill();
-      c.fillStyle = "rgba(255,196,110,.8)";
-      for (let i = 0; i < 2 + variant; i += 1) c.fillRect(20 + next() * 210, h - 12 - next() * 16, 6, 9);
-      c.fillStyle = "#0b0907";
-      for (const x of [w / 3, (2 * w) / 3]) c.fillRect(x - 4, 0, 8, h);
-      for (let y = h; y > 0; y -= 64) c.fillRect(0, y - 4, w, 8);
-      c.fillRect(0, 0, 7, h); c.fillRect(w - 7, 0, 7, h); c.fillRect(0, h - 8, w, 8);
-    }));
-    // The street behind the hall: the house opposite, most of it asleep.
-    cell("street", 512, 384, (w, h) => {
-      const sky = c.createLinearGradient(0, 0, 0, h);
-      sky.addColorStop(0, "#081230"); sky.addColorStop(1, "#1c3c62");
-      c.fillStyle = sky; c.fillRect(0, 0, w, h);
-      c.fillStyle = "#0a1220"; c.fillRect(0, 70, w, h - 70);
-      c.fillStyle = "#070c16"; c.fillRect(0, 62, w, 10);
-      for (let row = 0; row < 4; row += 1) for (let col = 0; col < 8; col += 1) {
-        const x = 22 + col * 62, y = 92 + row * 70, lit = next() < 0.16;
-        c.fillStyle = lit ? `rgba(255,${180 + Math.floor(next() * 40)},110,.9)` : "#101c30"; c.fillRect(x, y, 30, 46);
-        c.fillStyle = "#070c16"; c.fillRect(x + 14, y, 2, 46); c.fillRect(x, y + 20, 30, 2);
-      }
-      const wet = c.createLinearGradient(0, h - 26, 0, h);
-      wet.addColorStop(0, "#0c1626"); wet.addColorStop(1, "#1a2c44");
-      c.fillStyle = wet; c.fillRect(0, h - 26, w, 26);
-    });
     // The founder's picture: the first case the bank ever held, and its key, in oils.
     cell("painting", 512, 384, (w, h) => {
       const ground = c.createRadialGradient(w * 0.42, h * 0.4, 20, w / 2, h / 2, w * 0.7);
@@ -686,7 +649,6 @@ export function buildVault(options: RangeOptions, kit = createKit(options)): Ran
   const opalFailing = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.8, 0.52).multiplyScalar(2.4), toneMapped: false });
   const layGlass = new THREE.MeshBasicMaterial({ map: drawn(layGlassTexture()), color: new THREE.Color(0.86, 0.93, 1).multiplyScalar(1.25), toneMapped: false });
   const night = nightAtlas();
-  const nightGlass = new THREE.MeshBasicMaterial({ map: drawn(night.texture), color: new THREE.Color(1, 1, 1).multiplyScalar(0.6), toneMapped: false });
   const remap = <T extends THREE.BufferGeometry>(geometry: T, sheet: Atlas, key: string): T => {
     const [u0, v0, u1, v1] = sheet.rects[key], uv = geometry.attributes.uv;
     for (let i = 0; i < uv.count; i += 1) uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), v0 + uv.getY(i) * (v1 - v0));
@@ -771,13 +733,24 @@ export function buildVault(options: RangeOptions, kit = createKit(options)): Ran
   sideWall(1, 0, STRING, (shape, along) => {
     shape.lineTo(along(TELLER.z0), 0); shape.lineTo(along(TELLER.z0), TELLER.top); shape.lineTo(along(TELLER.z1), TELLER.top); shape.lineTo(along(TELLER.z1), 0);
   }, cream);
-  for (const side of sides) sideWall(side, STRING, CEILING + 0.5, () => {}, plaster);
+  const CLERESTORY = { width: 2.5, sill: 5.75, spring: 7.75 };
+  for (const side of sides) sideWall(side, STRING, CEILING + 0.5, (shape, along) => {
+    for (const z of BAYS) {
+      const hole = new THREE.Path(), x = along(z);
+      hole.moveTo(x-1.25, 5.75);
+      hole.lineTo(x-1.25, 7.75);
+      hole.absarc(x, 7.75, 1.25, Math.PI, 0, true);
+      hole.lineTo(x+1.25, 5.75);
+      hole.closePath();
+      shape.holes.push(hole);
+    }
+  }, plaster);
 
   // Back wall: marble to above the chart, with a tall round-headed window either side of it.
   const BACK_WINDOW = { x: 7.85, width: 2.1, sill: 1.5, spring: 5.3 };
   world(archedWall(20.5, 7.2, 0.7, sides.map((side) => ({ x: side * BACK_WINDOW.x, width: BACK_WINDOW.width, spring: BACK_WINDOW.spring, sill: BACK_WINDOW.sill }))), cream, 0, 0, BACK_Z + 0.35, undefined, undefined, { hit: true });
   world(wbox(20.5, CEILING + 0.5 - 7.2, 0.7), plaster, 0, (CEILING + 0.5 + 7.2) / 2, BACK_Z + 0.35, undefined, undefined, { hit: true });
-  world(wbox(20.5, CEILING + 0.5, 0.7), plaster, 0, (CEILING + 0.5) / 2, END_Z - 0.35, undefined, undefined, { hit: true });
+  world(archedWall(20.5, CEILING + 0.5, 0.7, sides.map(side => ({...CLERESTORY, x:side*5.25}))), plaster, 0, 0, END_Z - 0.35, undefined, undefined, { hit: true });
 
   // Dado, its cap and the skirting, wherever the wall is plain.
   const plainRuns: Record<number, Array<[number, number]>> = { [-1]: [[END_Z, -3.0], [0.9, BACK_Z]], 1: [[END_Z, TELLER.z0 - 0.02], [TELLER.z1 + 0.02, BACK_Z]] };
@@ -854,16 +827,25 @@ export function buildVault(options: RangeOptions, kit = createKit(options)): Ran
   }
 
   // Clerestory: a round-headed window in every bay, high on both walls, the night behind its bars.
-  const CLERESTORY = { width: 2.5, sill: 5.75, spring: 7.75 };
-  for (const side of sides) BAYS.forEach((z, k) => {
+  const glaze = (face: typeof world) => {
+    face(archPane(2.5,7.75,5.75),windowGlass,0,0,-.34);
+    for(const x of [-.6,0,.6]) {
+      const height=2+Math.sqrt(1.25**2-x*x);
+      face(box(.045,height,.09),bronze,x,5.75+height/2,-.28);
+    }
+    for(const y of [6.4,7.08,7.75,8.38]) {
+      const width=2*Math.sqrt(1.25**2-Math.max(0,y-7.75)**2);
+      face(box(width,.05,.09),bronze,0,y,-.28);
+    }
+    face(archBand(2.45,7.75,.065,.09,5.75),brass,0,0,-.32);
+  };
+  for (const side of sides) BAYS.forEach((z) => {
     const add = wallFrame(side, z);
     add(archBand(CLERESTORY.width, CLERESTORY.spring, 0.2, 0.09, CLERESTORY.sill), ceilingPlaster, 0, 0, 0);
     add(archBand(CLERESTORY.width - 0.02, CLERESTORY.spring, 0.07, 0.13, CLERESTORY.sill), bronze, 0, 0, 0);
     add(wbox(CLERESTORY.width + 0.7, 0.14, 0.2), cream, 0, CLERESTORY.sill - 0.07, 0.1);
     add(wbox(CLERESTORY.width + 0.4, 0.3, 0.1), ceilingPlaster, 0, CLERESTORY.sill - 0.29, 0.05);
-    const pane = archPane(CLERESTORY.width, CLERESTORY.spring, CLERESTORY.sill);
-    if (k % 3 === 1) for (let i = 0; i < pane.attributes.uv.count; i += 1) pane.attributes.uv.setX(i, 1 - pane.attributes.uv.getX(i));
-    add(remap(pane, night, (k + (side > 0 ? 1 : 0)) % 2 ? "clerestoryB" : "clerestoryA"), nightGlass, 0, 0, 0.02);
+    glaze(add);
     // Keystone.
     add(wbox(0.3, 0.42, 0.16), cream, 0, CLERESTORY.spring + CLERESTORY.width / 2 + 0.12, 0.08);
   });
@@ -1141,12 +1123,40 @@ export function buildVault(options: RangeOptions, kit = createKit(options)): Ran
     world(cyl(0.06, 4.3, "y", 8, false, 0.04), metals.darkMetal, side * 7.25, 2.15, 12.9);
     world(lathe([[0, 0.3], [0.1, 0.26], [0.2, 0.2], [0.21, 0.17], [0.05, 0.17]], 10), metals.darkMetal, side * 7.25, 4.36, 12.9);
     world(new THREE.SphereGeometry(0.17, 12, 8), lampGlow, side * 7.25, 4.42, 12.9);
-    for (const x of [7, 17]) {
-      world(remap(new THREE.PlaneGeometry(10, 7).rotateY(Math.PI), night, "street"), nightGlass, side * x, 3.5, 15.6);
-      world(new THREE.PlaneGeometry(10, 4.5).rotateY(Math.PI), street, side * x, 9.2, 15.6);
+  }
+  world(wbox(56,.06,14),street,0,.03,17.4);
+  // Separate depths for the street, parapets and distant office towers.
+  const enamel = (color:number) => new THREE.MeshBasicMaterial({color,toneMapped:false});
+  const masonry = [0x16233b,0x243450,0x172b43].map(enamel);
+  const reveal = enamel(0x0b1322), ledge = enamel(0x344964);
+  const panes = [0x18263c,0x304866,0xffcb85,0x92bbd7,0xd99051].map(enamel);
+  let seed=903;
+  const roll=()=> (seed=seed*16807%2147483647)/2147483647;
+  for (const side of sides) for(const cross of [false,true]) {
+    const row=frame(cross ? mat4(0,0,side>0?BACK_Z:END_Z,[0,side>0?Math.PI:0,0])
+        : mat4(side*WALL_X,0,hallMid,[0,-side*Math.PI/2,0]));
+    for(let i=-4;i<=4;i++) {
+      const x=i*7.6, d=-6-roll()*4, floors=2+Math.floor(roll()*3), h=floors*2.85+.65;
+      row(box(7.46,h,5),masonry[Math.floor(roll()*3)],x,h/2,d-2.5);
+      row(box(7.58,.26,5.4),ledge,x,h,d-2.5);
+      row(box(7.5,.15,5.3),reveal,x,h-.22,d-2.5);
+      row(box(.65,1.35,.8),masonry[1],x+1.8,h+.63,d-1.4);
+      row(box(.81,.14,.95),ledge,x+1.8,h+1.34,d-1.4);
+      for(let f=0;f<floors;f++) for(let c=-1;c<=1;c++) {
+        const u=x+c*2.24, y=1.65+f*2.85;
+        row(box(1.45,2,.12),reveal,u,y,d+.06);
+        row(box(1.18,1.65,.04),panes[roll()<.24?2+Math.floor(roll()*3):+ (roll()<.42)],u,y,d+.13);
+        row(box(.064,1.7,.09),reveal,u,y,d+.17);
+        row(box(1.24,.07,.09),reveal,u,y+.28,d+.17);
+        row(box(1.62,.12,.38),ledge,u,y-.98,d+.17);
+      }
+      const top=15+roll()*19;
+      row(box(9,top,7),masonry[0],x*1.25,top/2,-24);
+      for(let level=10;level<top-.8;level+=2.6)
+        for(let column=-2;column<=2;column++) if(roll()<.52)
+          row(box(1.12,.86,.06),panes[roll()<.35?2:3],x*1.25+column*1.62,level,-20.47);
     }
   }
-  world(wbox(46, 0.06, 6), street, 0, 0.03, 13.4);
 
 
   // ---- Beside the firing line ------------------------------------------------------------------------
@@ -1314,7 +1324,7 @@ export function buildVault(options: RangeOptions, kit = createKit(options)): Ran
       E(archBand(CLERESTORY.width, CLERESTORY.spring, 0.2, 0.09, CLERESTORY.sill), ceilingPlaster);
       E(archBand(CLERESTORY.width - 0.02, CLERESTORY.spring, 0.07, 0.13, CLERESTORY.sill), bronze);
       E(wbox(CLERESTORY.width + 0.7, 0.14, 0.2), cream, 0, CLERESTORY.sill - 0.07, 0.1);
-      E(remap(archPane(CLERESTORY.width, CLERESTORY.spring, CLERESTORY.sill), night, side > 0 ? "clerestoryB" : "clerestoryA"), nightGlass, 0, 0, 0.02);
+      glaze(E);
       E(wbox(0.3, 0.42, 0.16), cream, 0, CLERESTORY.spring + CLERESTORY.width / 2 + 0.12, 0.08);
       E(remap(new THREE.PlaneGeometry(2.6, 3.3), signs, "doors"), signMaterial, 0, 1.65, 0.06);
       E(wbox(2.9, 0.2, 0.14), cream, 0, 3.4, 0.07);
@@ -1538,7 +1548,7 @@ export function buildVault(options: RangeOptions, kit = createKit(options)): Ran
     glows,
     look: {
       sky: null, skyIntensity: 1, skyRotation: 0,
-      background: 0x050506, fog: 0x14110c, fogDensity: high ? 0.006 : 0.011,
+      background: 0x29466c, fog: 0x14110c, fogDensity: high ? 0.006 : 0.011,
       haze: new THREE.Color(0.03, 0.03, 0.03), hazeDensity: 0.03, hazeCeiling: 10.8, hazeFade: 1.4,
       environmentIntensity: 1.05, exposure: 1, far: 120,
     },

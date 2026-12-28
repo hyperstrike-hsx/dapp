@@ -2517,3 +2517,10 @@ select,
  .market-bar .ticker-strip .spark{display:none}
  .market-bar .ticker-strip button,.market-bar .ticker-strip button:first-child{padding:0 6px;gap:6px}
 }
+
+.index-sources{border-left:2px solid var(--mint);padding:4px 16px;margin:18px 0;color:#b8cfca;font-size:14px;line-height:1.55}
+.index-sources div{display:flex;flex-wrap:wrap;gap:4px 16px;margin:7px 0;font:12px var(--mono)}
+.index-sources span[data-ok=true]::before{content:"● ";color:var(--mint)}
+.index-sources span[data-ok=false]{color:#ffb77d}
+.index-sources summary,.index-sources a{cursor:pointer;color:var(--mint)}
+.index-sources p{max-width:80ch;margin:8px 0}

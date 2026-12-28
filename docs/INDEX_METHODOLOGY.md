@@ -95,7 +95,7 @@ creation needs ≥ 9,000 on chain; settlement samples need ≥ 8,500.
 
 ## Continuity and performance
 
-The first observation uses a scale factor of 1,000. The 6 January 2027 UTC
+The first observation uses a scale factor of 1,000. The 28 December 2026 UTC
 approval locks the initial registry composition. The level carries through
 that event, and preview observations remain identified as such.
 

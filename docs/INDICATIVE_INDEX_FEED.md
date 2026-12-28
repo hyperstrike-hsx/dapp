@@ -25,7 +25,7 @@ The browser marks quotes stale after 15 minutes. Keep full observations for
 visible. Older reconstructed and superseded preview segments are excluded
 from returns.
 
-The job runs `pnpm snapshots:publish --freeze`. On 6 January 2027 UTC it
+The job runs `pnpm snapshots:publish --freeze`. On 28 December 2026 UTC it
 locks the initial registry baskets. Monthly indicative rotations after
 that use the [continuity rules](INDEX_METHODOLOGY.md#continuity-and-performance).
 If the initial freeze misses its day, publication stays in preview and the

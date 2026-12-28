@@ -30,29 +30,12 @@ external audit. An external contract review is required by the release check.
 
 The freeze records membership, weights and reference prices for settlement. Market prices keep updating. Returns compare the latest index reading with a reading near each rolling boundary. Rebalances link the new basket to the outgoing value so changing constituents alone does not move the chart.
 
-The registry launch baskets are frozen on **Wednesday 6 January
-2027 (UTC)**. The snapshot job freezes and commits them on its first run of
-that day. GitHub has been starting that job hours late, so to freeze at 00:00 UTC
-start the "Publish indicative snapshots" workflow by hand at that time, or
-freeze from a trusted machine and commit the result:
-
-```bash
-pnpm genesis:build
-```
+The five launch baskets were frozen on **28 December 2026 at 17:07:41 UTC**. See [the launch weights and venue prices](../apps/web/public/data/launch-baskets.csv) and [the manual Remix route](REMIX.md). No rebuild is needed.
 
 Inspect `config/index-genesis.json` and `config/index-genesis.exclusions.json`
 before deploying. From the freeze the file does not change, and the build
 refuses to replace it: its composition roots are written into `IndexRegistry`
-at deployment and every reported observation must match them. Set
-`HS_CSPRICEAPI_KEY` for the freeze if the relayed venues are wanted: a venue
-without a base in the frozen baskets is never read afterwards.
-
-Do not deploy before the base day. The composition written on chain would be
-the preview, and the on-chain index would keep that earlier base.
-`pnpm production:check` and `pnpm native:deploy --broadcast` refuse baskets
-whose `generatedAt` is not on the base day, after running every other check, so
-the rest of the configuration can be verified beforehand. A rehearsal still runs
-on the preview and notes that a broadcast would refuse it.
+at deployment and every reported observation must match them. Seven direct venues were used. Leave HS_CSPRICEAPI_KEY unset on the reporters for this version. Adding new venues requires new reference prices in a later basket.
 
 ## 3. Rehearse, then deploy
 

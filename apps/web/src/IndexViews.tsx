@@ -146,7 +146,7 @@ export function IndexDetail({
               : `${index.count} equally weighted constituents. ${100 / index.count}% per constituent.`}
           </p>
           <p>
-            Reference prices are the median of the lowest executable asks
+            Reference prices use the weighted median of changes in lowest asks
             across the venues listed above, with outlier rejection and
             liquidity weights capped at 40%. At least three venues read
             directly must agree.
@@ -160,8 +160,7 @@ export function IndexDetail({
             proportionally.
           </p>
           <p>
-            Quarterly rebalances use a continuity divisor. New baskets are
-            announced seven days before activation.
+            The public basket is reviewed monthly. Onchain changes require at least seven days’ notice and use the registered version.
           </p>
         </section>
         <section>

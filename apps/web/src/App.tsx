@@ -1128,10 +1128,22 @@ export default function App() {
                 <span className="overline">THE BENCHMARK BEFORE THE BET</span>
                 <h1>{indexDetail ?? "Know what moves."}</h1>
                 <p>
-                  Five views of the skin economy. Listings from
-                  up to fifteen marketplaces. Compare returns over the same period across all five indexes.
+                  Each index tracks a group of skins or cases. Compare how their asking prices moved over the same period.
                 </p>
               </div>
+              <section className="index-sources">
+                <strong>Price sources {indicativeFeed?.venues?.length ? `· ${indicativeFeed.venues.filter(v=>v.ok).length}/${indicativeFeed.venues.length} responded at last update` : ""}</strong>
+                <div>{indicativeFeed?.venues?.map(v => (
+                  <span key={v.id} data-ok={v.ok}>{v.label}{v.ok ? "" : " · unavailable"}</span>
+                )) ?? "Waiting for venue data"}</div>
+                <details>
+                  <summary>How prices, basket dates and returns work</summary>
+                  <p>The basket date records which items count, how much each one counts and each marketplace’s starting ask. Prices keep updating. A new basket picks up at the old index level.</p>
+                  <p>Each marketplace is measured against its own starting ask. After removing outliers we need at least three direct sources per item. We take a median weighted by listing depth, with a 40% limit per source. These are asking prices, not completed sales.</p>
+                  <p>At a 2% starting weight, a 10% rise in one skin adds 0.2% to the starting index if everything else stays still. The 24H return compares the latest reading with one day earlier, regardless of the basket date.</p>
+                  <a href="/data/launch-baskets.csv" download>Download the December 28, 2026 launch weights and opening asks (CSV)</a>
+                </details>
+              </section>
               <IndexBoard indexes={indicativeFeed?.indexes??[]} detail={!!indexDetail}>
               {indexDetail ? (
                 <IndexDetail

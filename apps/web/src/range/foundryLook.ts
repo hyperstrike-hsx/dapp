@@ -8,7 +8,7 @@ export const FOUNDRY_GRADE = {
     shutter: { value: new THREE.Vector2() },
     toneMappingExposure: { value: 1 },
     shadowTint: { value: new THREE.Color(0.968, 0.99, 1.055) },
-    lightTint: { value: new THREE.Color(1.093, 1.014, 0.934) },
+    lightTint: { value: new THREE.Color(1.058, 1.009, 0.961) },
   },
   vertexShader: `varying vec2 vUv;
     void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,

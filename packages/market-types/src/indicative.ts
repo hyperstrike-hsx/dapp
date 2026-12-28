@@ -1,5 +1,5 @@
 /** First official basket approval day. Publication continues through the transition. */
-export const INDEX_BASE_AT = Date.UTC(2027, 0, 6) / 1000;
+export const INDEX_BASE_AT = Date.UTC(2026, 11, 28) / 1000;
 /**
  * Nothing older is published or drawn. 23 October 2025 is the first full day
  * after the trade-up change that repriced knives and gloves; prices from

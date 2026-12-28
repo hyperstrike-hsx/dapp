@@ -39,10 +39,14 @@ const MARCH_SHADER = {
     uniform vec3 glowColor[MAX_GLOWS];
     varying vec2 vUv;
 
-    // Stable interleaved gradient noise. Avoid a repeating tile behind
-    // high-contrast cutouts and keep the sample phase fixed between frames.
+    // Mix integer pixel coordinates rather than a linear phase ramp. The
+    // old ramp aligned the jitter of neighbouring rays into diagonal rows.
     float marchPhase(vec2 p) {
-      return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));
+      uvec2 pixel = uvec2(p);
+      uint h = pixel.x * 1597334677u ^ pixel.y * 3812015801u;
+      h = (h ^ (h >> 16u)) * 2246822519u;
+      h = (h ^ (h >> 13u)) * 3266489917u;
+      return float(h >> 8u) * (1.0 / 16777216.0);
     }
     #ifdef DENSITY_VOLUME
     uniform highp sampler3D densityVolume;
@@ -82,7 +86,7 @@ const MARCH_SHADER = {
       float transmittance = 1.0;
       vec3 drift = vec3(time * 0.035, time * -0.012, time * 0.02);
       for (int i = 0; i < STEPS; i++) {
-        vec3 p = eye + direction * (float(i) + jitter) * stride;
+        vec3 p = eye + direction * (float(i) + fract(jitter + float(i)*.61803399)) * stride;
         vec4 coordinate = shadowMatrix * vec4(p, 1.0);
         coordinate.xyz /= coordinate.w;
         float lit = 0.0;
@@ -131,19 +135,26 @@ const COMPOSITE_SHADER = {
     uniform float far;
     varying vec2 vUv;
     float linearDepth(float d) { return near * far / (far - d * (far - near)); }
+    // Continuous cubic support reaches zero at the outer taps. A moving
+    // 3x3 neighbourhood dropped nonzero weights along every texel boundary.
+    vec2 cubic(vec2 x) {
+      vec2 a = max(vec2(0.), 2.-abs(x)), b = max(vec2(0.), 1.-abs(x));
+      return a*a*a - 4.*b*b*b;
+    }
     void main() {
       float centre = linearDepth(texture2D(tDepth, vUv).x);
       vec4 sum = vec4(0.0);
       float total = 0.0;
       // Gather actual half-resolution texel centres. Comparing depth at
       // the same centres keeps roof frames and leaves out of adjacent rays.
-      vec2 base=floor(vUv/texel)+.5;
-      for(int i=0;i<9;i++){
-        vec2 tapUV=(base+vec2(i%3-1,i/3-1))*texel;
+      vec2 base=floor(vUv/texel-.5)+.5;
+      for(int i=0;i<16;i++){
+        vec2 tapUV=(base+vec2(i%4-1,i/4-1))*texel;
         vec2 delta=(tapUV-vUv)/texel;
         float z=linearDepth(texture2D(tDepth,tapUV).x);
         float dz=(z-centre)/max(.2,centre);
-        float weight=exp(-.73*dot(delta,delta))/(1.+550.*dz*dz);
+        vec2 kernel=cubic(delta);
+        float weight=kernel.x*kernel.y/(1.+550.*dz*dz);
         sum+=texture2D(tVolume,tapUV)*weight;
         total+=weight;
       }
