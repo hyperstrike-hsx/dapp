@@ -1883,3 +1883,10 @@ body:has(.range-hud.is-horde) .range-bottom span {
 @media (max-width: 760px) {
   .strike-card { left: 12px; top: auto; bottom: 150px; width: min(268px, calc(100vw - 24px)); }
 }
+
+.starter-board { margin: 0 0 24px; }
+.starter-board > div { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:8px; }
+.starter-board button { display:grid; gap:7px; background:#0b1c21; border:1px solid #335354; padding:16px; text-align:left; color:#eefdf8; }
+.starter-board button span { color:#8ce5ce; }
+.starter-board button:disabled { opacity:.62; }
+.starter-board button:enabled:is(:hover,:focus-visible) { border-color:#8ce5ce; }

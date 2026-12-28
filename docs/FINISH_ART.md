@@ -2,7 +2,7 @@
 
 The original 18 unlockable families use original artwork generated with the built-in imagegen tool. The six square sheets each contain three edge-to-edge panoramas. Each 1254 × 418 row is trimmed by four pixels at the top and bottom to prevent bleed and encoded as 1254 × 410 sRGB WebP with `cwebp -sharp_yuv -m 5 -q 93`. Ship only the individual panoramas in `apps/web/public/finishes`. Keep filenames in sync with `families.ts`. Renaming a map in the UI does not change its ID.
 
-Kitsune and Event Horizon use original 2400 × 800 vector-drawn panoramas with matching stencils. Kitsune centres the mask between flowering branches. Event Horizon centres a dark disc inside a tilted accretion ring. Align these landmarks with the receiver when checking the six weapon fits.
+Event Horizon uses a vector panorama. Kitsune uses a 2172 × 724 generated panorama with a matching stencil and enamel palette. Event Horizon centres a dark disc inside a tilted accretion ring. Align these landmarks with the receiver when checking the six weapon fits.
 
 ## Applying a family
 
@@ -49,3 +49,9 @@ For each sheet, concatenate this common brief, one space and the corresponding t
 ### dam / cinema / office
 
 > TOP: An aggressive deep-water anglerfish with glowing cyan eyes, monstrous needle teeth with neon tangerine lure, orange pressure gauges and high pressure currents in electric blue over midnight navy. MIDDLE: An elegant theatrical ivory skull in a dramatic ornate gilded Venetian carnival mask, pearl teeth, flying strips of cinema film and ripped scarlet velvet against black and dark cherry red. BOTTOM: A futuristic chrome black raven, one brilliant coral red eye, beak open with a gemstone, angular mint emerald feathers dissolving into jagged financial chart lines and red candlesticks on pitch black.
+
+### Matsuri revision
+
+Original built-in image generation, WebP quality 96, sharp YUV. The AK places the turquoise eye above the action seam.
+
+> Create an original horizontal 3:1 panoramic artwork for a premium Japanese festival lacquer finish, edge-to-edge flat textile print. A single arresting, elegantly fierce three-quarter ivory porcelain kitsune fox mask at the exact center of the image looking slightly LEFT with piercing luminous teal eyes, pointed upright ears, intricate vermilion kumadori brush markings, gilded raised gold chrysanthemum engraving and two braided shrine cords with tiny golden bells. Make this central mask occupy 82% of image height, surrounded by sweeping S-shaped wave ribbons of deep peacock turquoise and ink indigo, vermilion curling foxfire tails flowing left and right, scattered vivid blush cherry blossoms with detailed stamens, restrained delicate gold seigaiha and delicate gilded contours over midnight navy enamel. Brushwork of a master ukiyo-e woodblock print, bold layered flat spot-color silhouette, exquisite crisp razor-sharp ink microlinework, dramatic contrast, full bleed to both edges. Keep corners mostly midnight blue, no borders no writing no logos no mockup no weapon. Wide cinematic panoramic 3 to 1 aspect ratio.

@@ -101,7 +101,7 @@ export const compositions: Record<RangeMapId, Composition> = {
   atoll:{focal:[300,85,1.105,0],motif:[54,144,122],contour:"M1 194 L15 159 Q4 143 1 103 Q21 134 22 116 L24 91 L30 122 Q49 82 44 116 L78 97 L48 127 L33 154 L61 133 L52 151 L92 145 L62 165 Q109 182 108 160 L117 190 L78 177 L65 195 L61 174 L42 168 L28 196 Z"},
   hospital:{focal:[290,103,.995,0],motif:[61,97,128],contour:"M1 95 H33 L38 85 42 100 50 64 57 109 62 95 H81 L87 101 94 69 100 109 104 95 H124 V101 H107 L98 123 94 89 89 112 80 101 H66 L55 123 50 84 43 111 38 96 36 101 H1 Z"},
   jungle:{focal:[131,95,1.18,-.045],motif:[534,68,132],contour:"M473 68 A61 61 0 1 1 595 68 L574 109 Q537 88 489 94 Z"},
-  matsuri:{focal:[298,95,1.04,-.03],motif:[300,94,156],contour:"M225 13 L280 48 Q300 40 320 48 L375 13 L364 95 L381 102 L300 187 L219 102 L236 95 Z"},
+  matsuri:{focal:[283,103,1.03,-.04],motif:[421,143,93],contour:"M376 161 Q370 133 392 122 Q395 97 422 115 Q456 86 451 122 Q491 122 447 157 Q444 182 417 164 Q385 201 390 163 Z"},
   eclipse:{focal:[300,94,1.07,0],motif:[300,96,162],contour:"M220 96 A80 80 0 1 1 380 96 A80 80 0 1 1 220 96 Z"},
   cathedral:{focal:[300,83,1.02,0],motif:[300,84,123],contour:"M239 84 L263 75 L248 57 L276 66 L269 39 L290 62 L300 29 L310 62 L331 39 L324 66 L352 57 L337 75 L361 84 L337 95 L352 113 L324 104 L331 131 L310 108 L300 142 L290 108 L269 131 L276 104 L248 113 L263 95 Z"},
   office: {
@@ -123,7 +123,7 @@ export const fits: Record<WeaponId, Partial<Record<RangeMapId, Fit>>> = {
     outpost: [26, 10, .85], yard: [-26, 7, .91], vault: [22, 10, .93],
     canal: [26, 14, .91], ruin: [-4, 6, .92], glasshouse: [21, 4, .94],
     dam: [14, 10, .92], cinema: [20, 15, .85], office: [15, 5, .94],
-    atoll: [3,13,.83], hospital: [16,11,.88], jungle: [15,14,.91], cathedral: [18,14,.86], matsuri: [14,10,.89], eclipse: [16,8,.91],
+    atoll: [3,13,.83], hospital: [16,11,.88], jungle: [15,14,.91], cathedral: [18,14,.86], matsuri: [8,20,.89], eclipse: [16,8,.91],
   },
   // Work around the selector and keep the open jaws on the magazine well.
   m4: {

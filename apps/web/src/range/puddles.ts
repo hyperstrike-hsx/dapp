@@ -91,7 +91,7 @@ export function puddleField(
 function splashCrowns(kit: Kit) {
   const capacity = kit.high ? 6 : 3;
   const geometry = kit.track(
-    new THREE.PlaneGeometry(1, 1, kit.high ? 56 : 32, 5),
+    new THREE.PlaneGeometry(1, 1, kit.high ? 72 : 40, 9),
   );
   const material = kit.track(
     new THREE.ShaderMaterial({
@@ -101,27 +101,40 @@ function splashCrowns(kit: Kit) {
       forceSinglePass: true,
       vertexShader: /* glsl */ `
       varying vec3 sheet;
+      varying vec3 splashPosition;
       void main(){
         vec3 center=instanceMatrix[3].xyz;
         float age=instanceMatrix[3].w;
         float energy=instanceMatrix[0].x;
         float a=uv.x*6.2831853;
-        float phase=dot(center.xz,vec2(12.,7.));
-        float rim=.55+.23*sin(9.*a+phase)+.17*cos(14.*a)+.15*sin(21.*a+phase);
+        vec2 drift=instanceMatrix[1].xy;
+        float phase=instanceMatrix[0].y;
+        vec2 radial=vec2(cos(a),sin(a));
+        float peak=pow(.5+.5*sin(a*11.+phase+1.6*sin(a*5.+age*3.)),3.);
+        float rim=.55+.47*peak+.13*cos(7.*a+phase)+.1*sin(19.*a)+.15*dot(radial,drift);
         float h=uv.y*rim*4.*age*(1.-age);
-        float radius=.027+.174*age+.084*h;
-        vec3 world=center+energy*vec3(cos(a)*radius,.214*h,sin(a)*radius);
+        float radius=.018+.27*age+.105*h*h+.023*sin(a*8.+phase)*uv.y;
+        vec2 offset=radial*radius+drift*(age*.15+h*.07);
+        vec3 world=center+energy*vec3(offset.x,.29*h-.025*(1.-uv.y),offset.y);
         sheet=vec3(uv.y,age,rim);
+        splashPosition=world;
         gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
       }
     `,
       fragmentShader: /* glsl */ `
       varying vec3 sheet;
+      varying vec3 splashPosition;
       void main(){
-        float lip=smoothstep(.71,.99,sheet.x);
-        float cover=smoothstep(.08,.38,sheet.z-.5*sheet.y*sheet.x);
-        float alpha=cover*(.18+.26*sheet.z+.54*lip)*(1.-smoothstep(.35,1.,sheet.y));
-        gl_FragColor=vec4(mix(vec3(.23,.41,.5),vec3(1.35,1.56,1.68),lip),alpha);
+        vec3 n=normalize(cross(dFdx(splashPosition),dFdy(splashPosition)));
+        vec3 eye=normalize(cameraPosition-splashPosition);
+        float fresnel=pow(1.-clamp(abs(dot(n,eye)),0.,1.),3.);
+        float lip=smoothstep(.78,.97,sheet.x);
+        vec3 p=splashPosition*84.;
+        float holes=sin(p.x+p.y)*cos(p.z-p.y)+.4*sin(p.z*2.+p.x);
+        float film=smoothstep(.0,.32,sheet.z-.78*sheet.y*sheet.x+.19*holes);
+        float foam=clamp(.17+.5*lip+.42*fresnel+.13*holes,0.,1.);
+        float alpha=film*(.18+.78*foam)*(1.-smoothstep(.42,1.,sheet.y));
+        gl_FragColor=vec4(mix(vec3(.12,.32,.4),vec3(1.,1.15,1.2),foam),alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -142,24 +155,30 @@ function splashCrowns(kit: Kit) {
     center: new THREE.Vector3(),
     age: 1,
     energy: 0,
+    drift: new THREE.Vector2(),
+    phase: 0,
   }));
   let next = 0;
   return {
-    add(p: THREE.Vector3, energy: number, level: number) {
+    add(p: THREE.Vector3, energy: number, level: number, direction?: THREE.Vector3) {
       const slot = slots[next++ % capacity];
       slot.center.copy(p).setY(level + 0.006);
       slot.age = 0;
       slot.energy = energy;
+      slot.phase = Math.random() * Math.PI * 2;
+      slot.drift.set(direction?.x ?? 0, direction?.z ?? 0);
     },
     update(dt: number) {
       mesh.count = 0;
       const data = mesh.instanceMatrix.array;
       for (const slot of slots) {
         if (slot.age >= 1) continue;
-        slot.age += dt / 0.235;
+        slot.age += dt / 0.29;
         if (slot.age >= 1) continue;
         const i = 16 * mesh.count++;
         data[i] = slot.energy;
+        data[i+1] = slot.phase;
+        slot.drift.toArray(data,i+4);
         slot.center.toArray(data, i + 12);
         data[i + 15] = slot.age;
       }
@@ -193,7 +212,7 @@ export function surfaceWater(
     () => new THREE.Vector4(0, 0, 2, 0),
   );
   const crowns = splashCrowns(kit);
-  const drops = Array.from({ length: kit.high ? 144 : 52 }, () => ({
+  const drops = Array.from({ length: kit.high ? 288 : 120 }, () => ({
     p: new THREE.Vector3(),
     v: new THREE.Vector3(),
     life: 0,
@@ -258,32 +277,34 @@ export function surfaceWater(
     spray.visible = count > 0;
     if (count) spray.instanceMatrix.needsUpdate = true;
   });
-  function splash(p: THREE.Vector3, energy: number) {
+  function splash(p: THREE.Vector3, energy: number, direction?: THREE.Vector3) {
     if (!field.wet(p.x, p.z)) return false;
     hits[cursor++ % hits.length].set(p.x, p.z, 0, energy);
-    sprayAt(p, energy, 0);
+    sprayAt(p, energy, 0, direction);
     return true;
   }
-  function sprayAt(p: THREE.Vector3, energy: number, level = p.y) {
+  function sprayAt(p: THREE.Vector3, energy: number, level = p.y, direction?: THREE.Vector3) {
     if (energy > 0.3)
       cue?.("splash", at.set(p.x, level + 0.02, p.z), {
         gain: energy * 0.88,
         pitch: 1.55 - energy * 0.2,
       });
-    if (energy > 0.48) crowns.add(p, energy, level);
-    const n = Math.floor(energy * (kit.high ? 36 : 14));
+    if (energy > 0.48) crowns.add(p, energy, level, direction);
+    const n = Math.floor(energy * (kit.high ? 72 : 36));
+    const phase = Math.random()*6.28;
     for (let i = 0; i < n; i++) {
       const d = drops[next++ % drops.length],
-        a = i * 2.4,
-        speed = (0.25 + Math.random() * 1.55) * energy;
+        a = phase + i * 2.4,
+        jet = energy > .65 && i % 4 === 0,
+        speed = (jet ? .15 + Math.random()*.54 : .45 + Math.random()*1.76) * energy;
       d.radius = (0.0028 + 0.0037 * Math.random()) * Math.min(1, energy + 0.25);
-      d.life = 0.62;
+      d.life = jet ? 1.12 : .74;
       d.level = level;
       d.p.set(p.x, level + 0.025, p.z);
       d.v.set(
-        Math.sin(a) * speed,
-        (0.68 + Math.random() ** 2 * 2.25) * energy,
-        Math.cos(a) * speed,
+        Math.sin(a) * speed + (direction?.x ?? 0)*.91,
+        (jet ? 2.25 + Math.random()*2.13 : .55 + Math.random() ** 2 * 2.15) * energy,
+        Math.cos(a) * speed + (direction?.z ?? 0)*.91,
       );
     }
   }

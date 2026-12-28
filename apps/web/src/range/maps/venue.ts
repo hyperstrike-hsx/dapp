@@ -349,6 +349,7 @@ export function dressVenue(id: Venue, kit: Kit, range: RangeEnvironment, cue?: C
   for (const target of kit.targets) fragile.add(target.parts, target.kind);
   const { material, paint } = kit.floors[0];
   material.userData.impact = art.floor === "stone" ? "concrete" : art.floor;
+  if (id === "jungle") material.userData.grain = "soil";
   const wet = (paint.wet ?? 0) > -0.5 && art.floor !== "snow";
   const water = wet ? surfaceWater(kit, cue, null, paint.wet, paint.drainage) : null;
   if (water) {
@@ -374,12 +375,13 @@ export function dressVenue(id: Venue, kit: Kit, range: RangeEnvironment, cue?: C
   const previous = range.struck;
   range.struck = (object, point, hit) => {
     if (water && object instanceof THREE.Mesh) {
-      if (object.material === material && id !== "atoll" && water.splash(point, 1)) return true;
+      if (object.material === material && id !== "atoll" && water.splash(point, 1, hit?.direction)) return true;
       const wake = object.material.userData?.waterStrike;
       if (wake) {
         if (id === "atoll" && waterLine(point.x, point.z) < 0.01) return false;
         wake(point);
-        water.sprayAt(point, 1.12);
+        const level = object.userData.waveHeight?.(point) ?? point.y;
+        water.sprayAt(point, 1.12, level, hit?.direction);
         return true;
       }
     }

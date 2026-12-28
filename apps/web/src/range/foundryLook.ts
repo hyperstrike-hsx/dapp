@@ -5,9 +5,10 @@ import * as THREE from "three";
 export const FOUNDRY_GRADE = {
   uniforms: {
     tDiffuse: { value: null },
+    shutter: { value: new THREE.Vector2() },
     toneMappingExposure: { value: 1 },
-    shadowTint: { value: new THREE.Color(0.94, 0.99, 1.1) },
-    lightTint: { value: new THREE.Color(1.055, 1, 0.96) },
+    shadowTint: { value: new THREE.Color(0.968, 0.99, 1.055) },
+    lightTint: { value: new THREE.Color(1.093, 1.014, 0.934) },
   },
   vertexShader: `varying vec2 vUv;
     void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
@@ -18,6 +19,7 @@ export const FOUNDRY_GRADE = {
     varying vec2 vUv;
     uniform sampler2D tDiffuse;
     uniform vec3 shadowTint, lightTint;
+    uniform vec2 shutter;
     void main(){
       vec3 rgb = texture2D(tDiffuse,vUv).rgb;
       // Recover small-scale contrast after bloom and multisampling, without dark HDR halos.
@@ -27,9 +29,14 @@ export const FOUNDRY_GRADE = {
       rgb += clamp((rgb-blur)*.36,-.22*rgb,.26*rgb);
       float y = dot(rgb,vec3(.2126,.7152,.0722));
       vec2 uv = 2. * vUv - 1.;
-      rgb = mix(vec3(y),rgb,1.035);
+      if(dot(shutter,shutter)>1.e-7){
+        vec2 offset=shutter*smoothstep(.22,1.,dot(uv,uv));
+        rgb=mix(rgb,(texture2D(tDiffuse,vUv+offset).rgb+texture2D(tDiffuse,vUv-offset).rgb)*.5,.38);
+        y=dot(rgb,vec3(.2126,.7152,.0722));
+      }
+      rgb = mix(vec3(y),rgb,1.099);
       rgb *= mix(shadowTint,lightTint,smoothstep(.0,.28,y));
-      rgb *= .96 + .08*smoothstep(.0,.28,y);
+      rgb *= .917 + .11*smoothstep(.0,.28,y);
       rgb *= 1. - .13*smoothstep(.5,1.95,dot(uv,uv));
       // Same ACES and output transfer as OutputPass, before FXAA. Avoid an
       // intermediate full-resolution HDR store and read between the two.

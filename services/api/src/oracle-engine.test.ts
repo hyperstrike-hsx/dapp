@@ -320,7 +320,8 @@ describe("relayed venues", () => {
         VENUE_IDS.filter((id) => id !== "youpin"),
       );
       const relayed = snapshots.filter((s) => s.channel === "cspriceapi");
-      expect(relayed).toHaveLength(6);
+      expect(relayed).toHaveLength(7);
+      expect(relayed.find(s => s.providerId === "skinplace")?.rows.get("Vault5 Case")?.askE8).toBe(250_000_000n);
       expect(relayed[0].rows.get("Vault5 Case")!.askE8).toBe(250_000_000n);
       expect(observationsOf(relayed, ["Vault5 Case"])[0].channel).toBe(
         "cspriceapi",
@@ -330,10 +331,10 @@ describe("relayed venues", () => {
       ).toBeUndefined();
     });
   });
-  it("fourteen sources price the index, and a compromised aggregator cannot move it", async () => {
+  it("fifteen sources price the index, and a compromised aggregator cannot move it", async () => {
     await withKey(async () => {
       const config = await genesis();
-      expect(config.baskets[0].constituents[0].mappings).toHaveLength(14);
+      expect(config.baskets[0].constituents[0].mappings).toHaveLength(15);
       const honest = await liveQuotes(config, market({ factor: 1.04 }));
       const skew = Object.fromEntries(
         VENUE_IDS.slice(7).map((id) => [id, 1.1]),
@@ -344,7 +345,7 @@ describe("relayed venues", () => {
           Number(candidateOf(basket, buildInput(basket, T, honest))!.valueE8) /
             1e8,
         ).toBeCloseTo(1040, -1);
-        // Seven relayed venues all 10% high: the direct venues still decide.
+        // Eight relayed venues all 10% high: the direct venues still decide.
         expect(
           Number(
             candidateOf(basket, buildInput(basket, T, attacked))!.valueE8,

@@ -109,7 +109,7 @@ export const server = createServer(async (req, res) => {
         return [
           `hyperstrike_index_available{index="${i.ticker}"} ${o && now() - o.observedAt <= 390 ? 1 : 0}`,
           `hyperstrike_publication_latency_seconds{index="${i.ticker}"} ${o ? Math.max(0, now() - o.observedAt - 300) : 1e9}`,
-          `hyperstrike_oracle_signatures{index="${i.ticker}"} ${o?.signatureCount ?? 0}`,
+          `hyperstrike_cre_observation{index="${i.ticker}"} ${o?.workflowId ? 1 : 0}`,
         ];
       });
       const providers = db
@@ -225,7 +225,7 @@ export const server = createServer(async (req, res) => {
       result = {
         status: INDEXES.every((i) => {
           const r = latest(i.indexId);
-          return r && now() - r.observedAt < 390 && r.confidenceBps >= 8500;
+          return r && r.observedAt <= now() && now() - r.observedAt <= 300 && r.confidenceBps >= 9000;
         })
           ? "HEALTHY"
           : "UNAVAILABLE",
@@ -430,5 +430,14 @@ if (process.env.NODE_ENV !== "test")
   server.listen(
     Number(process.env.PORT ?? 8787),
     process.env.HOST ?? "127.0.0.1",
-    () => console.log(`HyperStrike API listening on :${process.env.PORT ?? 8787}`),
+    () => {
+      console.log(`HyperStrike API listening on :${process.env.PORT ?? 8787}`);
+      if (process.env.RANGE_FINISH_ONLY === "true" || process.env.HS_INDICATIVE_ENABLED === "false") return;
+      // Fill rolling history even without visitors. Reads share the same cache and pending request.
+      const refresh = () => void indicativeFeed().catch(() => console.warn("Index refresh unavailable"));
+      refresh();
+      const timer = setInterval(refresh, 30_000);
+      timer.unref();
+      server.once("close", () => clearInterval(timer));
+    },
   );

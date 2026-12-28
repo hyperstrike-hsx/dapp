@@ -10,7 +10,7 @@ import {
   type MarketDefinition,
 } from "@hyperstrike/market-types";
 import { integratedCost, WAD } from "@hyperstrike/sdk";
-import { createNativeMarket } from "./nativeClient";
+import { createNativeMarket, nativeConfig } from "./nativeClient";
 import { MintAction } from "./MintAction";
 import { API_ENABLED } from "./dataMode";
 import { PreviewDetail, SignedChart } from "./IndicativeIndex";
@@ -228,7 +228,8 @@ export function CreatorForm({
   };
   const healthy =
     API_ENABLED &&
-    ref &&
+    nativeConfig.factory && nativeConfig.strike && nativeConfig.collateral &&
+    ref && ref.status === "HEALTHY" && ref.observedAt <= Date.now()/1000 &&
     ref.confidenceBps >= 9000 &&
     Date.now() / 1000 - ref.observedAt <= 300;
   const launch = async () => {
@@ -248,6 +249,9 @@ export function CreatorForm({
       });
       const response = await r.json();
       if (!r.ok) throw new Error(response.error);
+      if (response.chainId !== 999 || response.to?.toLowerCase() !== nativeConfig.factory?.toLowerCase()) {
+        throw Error("Factory mismatch. Check the deployment before approving funds.");
+      }
       onNotice(`Market created: ${await createNativeMarket(d, expiry, seed)}`);
     } catch (e) {
       onNotice(e instanceof Error ? e.message : "Creation failed");
@@ -269,6 +273,20 @@ export function CreatorForm({
           index and settlement rules stay immutable.
         </p>
       </div>
+      {API_ENABLED && <section className="starter-board" aria-label="Weekly starter markets">
+        <h2>Weekly openings</h2>
+        <p>Choose an index to review its nearest weekly level. Each market needs one STRIKE and a separate liquidity deposit.</p>
+        <div>{INDEXES.map(i=>{
+          const mark=canonical[i.indexId], now=Date.now()/1000;
+          const ready=mark?.status==="HEALTHY" && mark.confidenceBps>=9000 && mark.observedAt<=now && now-mark.observedAt<=300;
+          const target=ready?levelThresholds(BigInt(mark.valueE8),"WEEKLY")[2]:undefined;
+          return <button type="button" key={i.indexId} disabled={!target}
+            onClick={()=>{setTicker(i.ticker);setTemplate("LEVEL");setExpiry("WEEKLY");setDirection("UP");setThreshold(2);}}>
+            <strong>{i.ticker}</strong>
+            <span>{target ? "≥ "+human(Number(target)/1e8) : "Awaiting oracle"}</span>
+          </button>
+        })}</div>
+      </section>}
       <div className="creator-form">
         <section>
           <label className="native-input">
@@ -374,7 +392,7 @@ export function CreatorForm({
           </dl>
           <button
             className="primary full"
-            disabled={!healthy || busy || Number(seed) < 100}
+            disabled={!healthy || busy || !Number.isFinite(Number(seed)) || Number(seed) < 100}
             onClick={() => void launch()}
           >
             {busy ? "AWAITING CONFIRMATION…" : "CLAIM & LAUNCH — 1 STRIKE"}
@@ -424,7 +442,7 @@ export function StrikePanel() {
           </p>
         </section>
         <section className="strike-quote">
-          <span className="overline">CURVE EXPLORER / ILLUSTRATION</span>
+          <span className="overline">{API_ENABLED ? "STRIKE / LIVE QUOTE" : "CURVE EXPLORER / ILLUSTRATION"}</span>
           <label className="native-input">
             <span>STRIKE TO MINT</span>
             <input
@@ -435,7 +453,7 @@ export function StrikePanel() {
               onChange={(e) => setAmount(e.target.value)}
             />
           </label>
-          <dl className="ticket-metrics">
+          {!API_ENABLED && <dl className="ticket-metrics">
             <dt>Assumed outstanding</dt>
             <dd>0 STRIKE · demo input</dd>
             <dt>Integrated HSX USD cost</dt>
@@ -448,7 +466,7 @@ export function StrikePanel() {
             <dd>UNAVAILABLE</dd>
             <dt>Resulting supply</dt>
             <dd>{amount} STRIKE · illustration</dd>
-          </dl>
+          </dl>}
           <p>
             Each unit is priced along the curve. The quote integrates the entire
             amount instead of multiplying by the final marginal price.

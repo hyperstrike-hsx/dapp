@@ -1,5 +1,7 @@
 # Launch runbook
 
+See [Opening day](TRADING_DAY.md) for the service sequence, initial markets and wallet walkthrough.
+
 Everything below has been executed against a local fork of HyperEVM mainnet
 (real USDC, real HSX, the real HSX/WHYPE pool). Nothing has been broadcast to
 mainnet. This page lists what is left, in order, and who has to do it.
@@ -13,19 +15,20 @@ mainnet. This page lists what is left, in order, and who has to do it.
 | `HS_COLLATERAL_ADDRESS` | Explicit choice of collateral. Native USDC is `0xb88339CB7199b77E23DB6E890353E22632Ba630f`.                         |
 | `HS_CRE_WORKFLOW_OWNER` | The address that deploys the Chainlink CRE workflow. Index values and the HSX reference price come from it only.   |
 | `HS_CRE_FORWARDER`      | Optional. Chainlink KeystoneForwarder; defaults to HyperEVM mainnet `0x9eF6468C5f37b976E57d52054c693269479A784d`.   |
-| `HS_CSPRICEAPI_KEY`     | Optional, on every reporter and at the freeze: adds the seven relayed venues. All hosts must agree on it.           |
+| `HS_CSPRICEAPI_KEY`     | Optional, on every reporter and at the freeze: adds the eight relayed venues. All hosts must agree on it.           |
 | `HS_DEPLOYER_KEY`       | A funded throwaway deployer. Rehearsals spent 0.07–0.32 HYPE depending on gas price; fund 1 HYPE. It keeps no role. |
 | `HS_KEEPER_KEY`         | A funded hot key on one reporter host that only pays gas for settlement proposals. Holds no role.                   |
 | `HS_REVIEW_REPORT`      | JSON attestation checked by `pnpm production:check`: commit, report URI, HSX and collateral findings.               |
-| `HS_PILOT_CAP`          | Per-market collateral cap in whole USDC. Default 10,000. Seed liquidity is limited to a quarter.                    |
+| `HS_PILOT_CAP`          | Per-market collateral cap in whole USDC. Proposed default 50,000. Maximum seed 12,500 at this cap.                |
 
 `HS_REVIEW_REPORT` is a deliberate gate. The deployment script refuses to
 broadcast without a file naming the reviewed commit and a report URI. The
 contracts have had one internal adversarial review (findings below), not an
-external audit. Decide consciously whether that is sufficient for the cap you
-set.
+external audit. An external contract review is required by the release check.
 
-## 2. Freeze the baskets
+## 2. Fix the basket composition
+
+The freeze records membership, weights and reference prices for settlement. Market prices keep updating. Returns compare the latest index reading with a reading near each rolling boundary. Rebalances link the new basket to the outgoing value so changing constituents alone does not move the chart.
 
 The registry launch baskets are frozen on **Wednesday 6 January
 2027 (UTC)**. The snapshot job freezes and commits them on its first run of
@@ -113,8 +116,7 @@ not yet been run on a DON.
 
 ## 5. Front end
 
-Put the manifest's `VITE_*` addresses into the web build, run `pnpm build` and
-`pnpm static:check`, and deploy. Keep the snapshot job (`pnpm
+Start the API and continuous chain indexer and proxy /v1 as described in [Opening day](TRADING_DAY.md). Put only the public manifest variables into the web build and run `pnpm build` with `VITE_DATA_MODE=api`. Reserve `pnpm static:check` for the static release. Keep the snapshot job (`pnpm
 snapshots:publish`) on a different IP from the oracle hosts.
 
 ## Operations
@@ -157,7 +159,8 @@ snapshots:publish`) on a different IP from the oracle hosts.
    mints, not to market collateral.
 5. **Ask-based index.** No venue except Skinport publishes trades. Moving the
    index needs the lowest ask changed on several directly read venues at once. Baskets hold
-   liquid items, but a $10,000 market cap is the intended bound on the incentive.
+   liquid items. Reassess manipulation incentives at the proposed 50,000 USDC
+   per market, including correlated positions across markets, before launch.
 6. **Data licence.** The seven directly read venue endpoints are public (the
    CSFloat one is undocumented) but none has granted a
    commercial licence. Venue terms need a legal read before fees are charged at

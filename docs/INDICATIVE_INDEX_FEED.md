@@ -3,7 +3,7 @@
 The website shows the five indexes computed with methodology
 [HS-MVA-2](INDEX_METHODOLOGY.md) from seven marketplaces read directly
 (Skinport, Market.CSGO, DMarket, Waxpeer, LIS-SKINS, CSFloat, White.Market) and,
-when `HS_CSPRICEAPI_KEY` is set for the job, seven relayed ones. The publisher reads the active indicative composition and applies the same
+when `HS_CSPRICEAPI_KEY` is set for the job, eight relayed ones. The publisher reads the active indicative composition and applies the same
 integer arithmetic as the oracle. Markets settle only on `IndexOracle`
 observations. Prices are in USD and market collateral is USDC.
 

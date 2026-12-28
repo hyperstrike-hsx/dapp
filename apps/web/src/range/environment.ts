@@ -2473,7 +2473,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
     startle: life.startle,
     footfall: water.splash,
     struck(object, point, hit) {
-      if ((object as THREE.Mesh).material === floorMaterial && water.splash(point, 1)) return true;
+      if ((object as THREE.Mesh).material === floorMaterial && water.splash(point, 1, hit?.direction)) return true;
       if (hit && fragile.strike(hit)) return true;
       if (life.struck(object, point)) return true;
       if (!moving.has(object)) return false;

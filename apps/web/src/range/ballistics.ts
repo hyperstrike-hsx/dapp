@@ -1,13 +1,13 @@
 import { impactAtlas, impactMarks, scarMaterial } from "./impactMarks";
 import type { Cue } from "./cues";
 import * as THREE from "three";
-import { caseGeometry, foundryDebris, impactSurface, smokeTexture, sparkTrails } from "./foundryFx";
+import { caseGeometry, foundryDebris, impactSurface, smokeTexture } from "./foundryFx";
 
-// Shot feedback: tracer streaks, impact sparks, dust, bullet-hole decals and
+// Shot feedback: impact sparks, dust, bullet-hole decals and
 // ejected brass. Everything is pooled, so firing allocates nothing per shot
 // and automatic fire cannot hitch on garbage collection or shader compiles.
 
-const TRACERS = 8, SPARKS = 220, CASINGS = 14;
+const SPARKS = 220, CASINGS = 14;
 
 function radialTexture(stops: Array<[number, string]>) {
   const canvas = document.createElement("canvas");
@@ -33,21 +33,9 @@ export type Ballistics = {
 export function createBallistics(scene: THREE.Scene, cue?: Cue): Ballistics {
   const group = new THREE.Group();
   scene.add(group);
-  const up = new THREE.Vector3(0, 0, 1), axis = new THREE.Vector3(), normal = new THREE.Vector3(), matrix = new THREE.Matrix4(), instanceMatrix = new THREE.Matrix4();
+  const axis = new THREE.Vector3(), normal = new THREE.Vector3(), matrix = new THREE.Matrix4(), instanceMatrix = new THREE.Matrix4();
 
   const normalMatrix = new THREE.Matrix3(), bounce = new THREE.Vector3();
-
-  // Tracers: unit-length streaks stretched between muzzle and impact.
-  const tracerGeometry = new THREE.CylinderGeometry(0.0045, 0.011, 1, 6, 1, true);
-  tracerGeometry.rotateX(Math.PI / 2);
-  const tracers = Array.from({ length: TRACERS }, () => {
-    const mesh = new THREE.Mesh(tracerGeometry, new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.82, 0.5).multiplyScalar(5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-    mesh.visible = false;
-    mesh.frustumCulled = false;
-    group.add(mesh);
-    return { mesh, born: -1e6 };
-  });
-  let tracerCursor = 0;
 
   // Sparks: one draw call, simulated on the CPU.
   const sparkPosition = new Float32Array(SPARKS * 3).fill(-999), sparkColor = new Float32Array(SPARKS * 3);
@@ -56,10 +44,9 @@ export function createBallistics(scene: THREE.Scene, cue?: Cue): Ballistics {
   sparkGeometry.setAttribute("position", new THREE.BufferAttribute(sparkPosition, 3).setUsage(THREE.DynamicDrawUsage));
   sparkGeometry.setAttribute("color", new THREE.BufferAttribute(sparkColor, 3).setUsage(THREE.DynamicDrawUsage));
   const sparkMap = radialTexture([[0, "rgba(255,255,255,1)"], [0.4, "rgba(255,255,255,.5)"], [1, "rgba(255,255,255,0)"]]);
-  const sparks = new THREE.Points(sparkGeometry, new THREE.PointsMaterial({ map: sparkMap, size: 0.05, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  const sparks = new THREE.Points(sparkGeometry, new THREE.PointsMaterial({ map: sparkMap, size: 0.026, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
   sparks.frustumCulled = false;
   group.add(sparks);
-  const trails = sparkTrails(group, SPARKS);
   let sparkCursor = 0;
 
   // Bullet holes: instanced decals laid flat on the struck surface.
@@ -83,15 +70,7 @@ export function createBallistics(scene: THREE.Scene, cue?: Cue): Ballistics {
     transient: [group],
     erase: holes.erase,
     fire(now, start, end, hit) {
-      const tracer = tracers[tracerCursor];
-      tracerCursor = (tracerCursor + 1) % TRACERS;
-      axis.subVectors(end, start);
-      const length = axis.length();
-      tracer.mesh.position.copy(start).addScaledVector(axis, 0.5);
-      tracer.mesh.quaternion.setFromUnitVectors(up, axis.normalize());
-      tracer.mesh.scale.set(1, 1, length);
-      tracer.mesh.visible = true;
-      tracer.born = now;
+      axis.subVectors(end, start).normalize();
       debris.fire(now, start, axis);
       if (!hit) return;
 
@@ -107,6 +86,7 @@ export function createBallistics(scene: THREE.Scene, cue?: Cue): Ballistics {
 
       const materials = (hit.object as THREE.Mesh).material;
       const screen = (Array.isArray(materials) ? materials[hit.face?.materialIndex ?? 0] : materials) as THREE.MeshStandardMaterial | undefined;
+      if (screen?.userData.waterStrike || hit.object.userData.penetrable) return;
       const surface = hit.object.userData.impact ?? impactSurface(screen);
       if (surface === "display") return;
       debris.impact(now, end, normal, surface);
@@ -125,13 +105,13 @@ export function createBallistics(scene: THREE.Scene, cue?: Cue): Ballistics {
       bounce.copy(axis).reflect(normal);
       for (let i = 0; i < 12; i += 1) {
         const o = sparkCursor * 3;
-        const speed = 2.5 + Math.random() * 6.5;
+        const speed = 1.4 + Math.random() * 4.5;
         sparkPosition[o] = end.x; sparkPosition[o + 1] = end.y; sparkPosition[o + 2] = end.z;
         sparkVelocity[o] = (bounce.x * 0.55 + normal.x * 0.45 + (Math.random() - 0.5) * 0.9) * speed;
         sparkVelocity[o + 1] = (bounce.y * 0.55 + normal.y * 0.45 + (Math.random() - 0.5) * 0.9) * speed;
         sparkVelocity[o + 2] = (bounce.z * 0.55 + normal.z * 0.45 + (Math.random() - 0.5) * 0.9) * speed;
         sparkBorn[sparkCursor] = now;
-        sparkLife[sparkCursor] = 180 + Math.random() * 320;
+        sparkLife[sparkCursor] = 70 + Math.random() * 190;
         sparkCursor = (sparkCursor + 1) % SPARKS;
       }
 
@@ -151,12 +131,6 @@ export function createBallistics(scene: THREE.Scene, cue?: Cue): Ballistics {
     update(now, dt) {
       debris.update(now, dt);
       holes.update();
-      for (const tracer of tracers) {
-        if (!tracer.mesh.visible) continue;
-        const age = (now - tracer.born) / 48;
-        if (age >= 1) tracer.mesh.visible = false;
-        else (tracer.mesh.material as THREE.MeshBasicMaterial).opacity = 1 - age;
-      }
       for (let i = 0; i < SPARKS; i += 1) {
         const age = (now - sparkBorn[i]) / sparkLife[i], o = i * 3;
         if (age >= 1) {
@@ -171,9 +145,7 @@ export function createBallistics(scene: THREE.Scene, cue?: Cue): Ballistics {
         // Cool from white-hot through orange to dull red.
         const heat = 1 - age;
         sparkColor[o] = 6 * heat; sparkColor[o + 1] = 3.6 * heat * heat; sparkColor[o + 2] = 1.4 * heat * heat * heat;
-        trails.add(sparkPosition, sparkVelocity, sparkColor, o, now - sparkBorn[i]);
       }
-      trails.flush();
       sparkGeometry.attributes.position.needsUpdate = true;
       sparkGeometry.attributes.color.needsUpdate = true;
       for (const casing of casings) {

@@ -58,30 +58,86 @@ export async function createNativeMarket(
   if (!nativeConfig.factory || !nativeConfig.strike || !nativeConfig.collateral)
     throw new Error("Native deployment is not configured");
   const s = await signer();
-  const token = new Contract(
-    nativeConfig.collateral,
-    ["function decimals() view returns(uint8)"],
-    s,
-  );
-  const amount = parseUnits(seed, Number(await token.decimals()));
-  await approve(nativeConfig.strike, nativeConfig.factory, 10n ** 18n, s);
-  await approve(nativeConfig.collateral, nativeConfig.factory, amount, s);
-  const c = new Contract(
+  const account = await s.getAddress();
+  const factory = new Contract(
     nativeConfig.factory,
     [
+      "function config() view returns(address)",
+      "function strike() view returns(address)",
+      "function markets(bytes32) view returns(address)",
       "function create((uint8 template,bytes32 indexId,uint8 direction,int192 thresholdE8,uint64 creationReferenceTime,uint192 creationReferenceValueE8,uint64 tradeCloseTime,uint64 resolutionTime,bytes32 settlementPolicyId),uint8,uint256) returns(address)",
     ],
     s,
   );
-  const tx = await c.create(
-    {
-      ...d,
-      template: d.template === "LEVEL" ? 0 : 1,
-      direction: d.direction === "UP" ? 0 : 1,
-    },
-    ["DAILY", "WEEKLY", "MONTHLY"].indexOf(expiry),
-    amount,
+  const [configAddress, strike, existing] = await Promise.all([
+    factory.config(),
+    factory.strike(),
+    factory.markets(marketKey(d)),
+  ]);
+  if (BigInt(existing) !== 0n)
+    throw Error("This slot already exists. Open the market to trade.");
+  const config = new Contract(
+    configAddress,
+    [
+      "function collateral() view returns(address)",
+      "function collateralDecimals() view returns(uint8)",
+      "function pilotCap() view returns(uint256)",
+      "function strikeCost() view returns(uint256)",
+      "function validate((uint8,bytes32,uint8,int192,uint64,uint192,uint64,uint64,bytes32),uint8) view",
+    ],
+    s,
   );
+  const [collateral, decimals, cap, cost] = await Promise.all([
+    config.collateral(),
+    config.collateralDecimals(),
+    config.pilotCap(),
+    config.strikeCost(),
+  ]);
+  if (
+    collateral.toLowerCase() !== nativeConfig.collateral.toLowerCase() ||
+    strike.toLowerCase() !== nativeConfig.strike.toLowerCase() ||
+    cost !== 10n ** 18n
+  )
+    throw Error("Factory assets or creation cost differ from this deployment.");
+  const unit = 10n ** decimals,
+    amount = parseUnits(seed, Number(decimals));
+  if (amount < 100n * unit || amount > cap / 4n)
+    throw Error(
+      "Seed must be at least 100 and at most one quarter of the pilot cap.",
+    );
+  const slot = ["DAILY", "WEEKLY", "MONTHLY"].indexOf(expiry);
+  const definition = [
+    d.template === "LEVEL" ? 0 : 1,
+    d.indexId,
+    d.direction === "UP" ? 0 : 1,
+    d.thresholdE8,
+    d.creationReferenceTime,
+    d.creationReferenceValueE8,
+    d.tradeCloseTime,
+    d.resolutionTime,
+    d.settlementPolicyId,
+  ];
+  const balance = (address: string) =>
+    new Contract(
+      address,
+      ["function balanceOf(address) view returns(uint256)"],
+      s,
+    ).balanceOf(account);
+  const [capacity, liquidity] = await Promise.all([
+    balance(strike),
+    balance(collateral),
+    config.validate(definition, slot),
+  ]);
+  if (capacity < cost || liquidity < amount)
+    throw Error(
+      "Fund this wallet with one STRIKE and the full liquidity deposit.",
+    );
+  await approve(strike, nativeConfig.factory, cost, s);
+  await reviewedSigner(account);
+  await approve(collateral, nativeConfig.factory, amount, s);
+  await reviewedSigner(account);
+  await factory.create.staticCall(definition, slot, amount);
+  const tx = await factory.create(definition, slot, amount);
   await tx.wait();
   return tx.hash as string;
 }
@@ -145,6 +201,7 @@ export async function mintNativeStrike(
     ],
     s,
   );
+  const account = await s.getAddress();
   const q = await c.quote(amount);
   if (q[0] > hsxMax || q[1] > hypeMax)
     throw Error("Mint quote exceeded your reviewed maximum");
@@ -155,6 +212,7 @@ export async function mintNativeStrike(
     s,
   );
   // Exact HYPE value is quoted after approval; movement can revert, never silently overpay.
+  await reviewedSigner(account);
   const refreshed = await c.quote(amount);
   if (refreshed[0] > hsxMax || refreshed[1] > hypeMax)
     throw Error("Quote moved. Review a fresh quote.");

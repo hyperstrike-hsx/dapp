@@ -152,7 +152,7 @@ async function deployAll({ provider, signer, addresses, cre, collateralDecimals,
   const config = await deploy("ProtocolConfig", [
     addresses.HS_COLLATERAL_ADDRESS,
     oracle,
-    parseUnits(process.env.HS_PILOT_CAP ?? "10000", collateralDecimals),
+    parseUnits(process.env.HS_PILOT_CAP ?? "50000", collateralDecimals),
     addresses.RANGE_FINISH_ADDRESS ?? ZeroAddress,
   ]);
   const strike = await deploy("STRIKEToken", [signer.address]);
@@ -199,6 +199,7 @@ async function deployAll({ provider, signer, addresses, cre, collateralDecimals,
     HS_CONFIG_TIMELOCK: timelock,
     HS_COLLATERAL_ADDRESS: addresses.HS_COLLATERAL_ADDRESS,
     HS_DEPLOYMENT_BLOCK: String(manifest.deploymentBlock),
+    VITE_DATA_MODE: "api",
     VITE_NATIVE_FACTORY_ADDRESS: factory,
     VITE_COLLATERAL_ADDRESS: addresses.HS_COLLATERAL_ADDRESS,
     VITE_STRIKE_MINTER_ADDRESS: minter,

@@ -30,15 +30,15 @@ reference; it was verified live on 2026-12-11 and may change without notice.
 White.Market rebuilds its export about every eight minutes and stamps it with
 the moment its data describes, which is why the maximum quote age is 15 minutes.
 
-Seven more venues publish no bulk list of their own and are **relayed** by one
+Eight additional venues are **relayed** by one
 aggregator, [CSPriceAPI](https://cspriceapi.com/) (`/v3/prices/latest`, one
 keyed request, lowest listing converted to USD at ECB reference rates): BUFF163,
-YouPin898, C5Game, EcoSteam, SkinBaron, ShadowPay and CS.MONEY. They are read
+YouPin898, C5Game, EcoSteam, SkinBaron, ShadowPay, CS.MONEY and [Skin.Place](https://cspriceapi.com/skinplace-api). They are read
 only when `HS_CSPRICEAPI_KEY` is set (paid plan), and only for constituents
 whose basket was built with them, since each venue needs its own base.
 
 A relayed venue is real market depth but shares one intermediary with the other
-six, so the rules below never let relayed quotes decide a price on their own.
+seven, so the rules below never let relayed quotes decide a price on their own.
 
 Every venue is read as a _return since its own base_ (step 2 below), so
 persistent differences in level (fees, currency conversion, audience) cancel.

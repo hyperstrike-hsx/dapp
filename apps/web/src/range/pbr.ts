@@ -171,8 +171,13 @@ export function collectSurfaces<T>(queue: Submit, build: () => T) {
 
 function recipe<A extends PaintArgs>(name: PaintJob["name"], paint: (...args: A) => PbrSet) {
   return (...args: A) => {
-    if (!submit) return paint(...args);
+    if (!submit) {
+      const result = paint(...args);
+      result.map.userData.source = name;
+      return result;
+    }
     const target = { map: surfaceTexture(args[0], true), normalMap: surfaceTexture(args[0], false), ormMap: surfaceTexture(args[0], false) };
+    target.map.userData.source = name;
     submit({ name, args }, target);
     return target;
   };

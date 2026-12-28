@@ -23,6 +23,22 @@ import * as THREE from "three";
 //   - Never let a ripple be finer than the pixel it lands in. Every train of waves takes the pixel's
 //     footprint on the water and, once too fine to draw, turns into roughness instead of noise.
 
+// A refracted wave field folds where the projected area of a patch
+// approaches zero. Estimate that area from the two screen derivatives.
+export const FOCUS_GLSL = /* glsl */`
+  float wFocus(vec2 p,float t){
+    vec2 k=p*5.2;
+    vec2 a=k+sin(k.yx*1.14+vec2(.73,-.69)*t)*.72;
+    vec2 q=k+.81*sin(a+vec2(.94,-.71)*t)
+      +.36*cos(1.43*a.yx+vec2(-1.17,.82)*t);
+    vec2 u=dFdx(k),v=dFdy(k),x=dFdx(q),y=dFdy(q);
+    float area=abs(x.x*y.y-x.y*y.x)/max(.0000001,abs(u.x*v.y-u.y*v.x));
+    float pixel=max(length(u),length(v));
+    float caustic=1.-smoothstep(.018,.21+pixel*.45,area);
+    return caustic*(1.-smoothstep(.13,.74,pixel))/(1.+pixel*3.);
+  }
+`;
+
 /** Noise, waves, foam, caustics and optics. Every name starts with `w`. Define W_LEAN before it for the cheap forms. */
 export const WATER_GLSL = /* glsl */`
   float wHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -116,7 +132,9 @@ export const WATER_GLSL = /* glsl */`
     float u=r-front, trail=r-.41*age;
     float primary=cos(u*20.)*exp(-u*u*12.)*(1.-smoothstep(.07,.22,pixel));
     float fine=sin(trail*51.)*exp(-trail*trail*26.-age*.78)*(1.-smoothstep(.024,.085,pixel));
-    froth+=ring.w*exp(-age*2.7)*(exp(-u*u*160.)+1.6*exp(-r*r*22.));
+    float bubbles=1.-smoothstep(.0,.51,abs(r-.16-age*.19));
+    froth+=ring.w*exp(-age*2.55)*(exp(-u*u*160.)+2.35*exp(-r*r*22.)
+      +bubbles*(.4+.88*sin(54.*r-age*11.+sin(d.y*39.))*.5));
     return (d/r)*(primary+.64*fine)*ring.w*(1.-age/8.)/(1.+front*1.35);
   }
   /** Rings that never stop, round where a jet or a fall lands: xy where, z how hard, w how far they carry (metres). */
@@ -185,6 +203,7 @@ export const WATER_GLSL = /* glsl */`
    * line, more where lines meet. The net is bent twice over so that none of it runs straight, and its lines
    * swell and thin from place to place as real ones do.
    */
+  ${FOCUS_GLSL}
   float wCaustic(vec2 p, float t) {
     vec2 q = p + (vec2(wNoise(p * 0.7 + t * 0.13), wNoise(p * 0.7 + 5.2 - t * 0.11)) - 0.5) * 1.1;
     vec2 bend = vec2(wNoise(q * 2.1 + 3.0 + t * 0.19), wNoise(q * 2.1 + 8.2 - t * 0.16)) - 0.5;
@@ -204,7 +223,8 @@ export const WATER_GLSL = /* glsl */`
       float fold=1.-smoothstep(.012,.19,abs(focus));
       net=net*.69+fine*.33+net*fine*.98+fold*(.5+net+fine);
     #endif
-    return net;
+    float resolved=1.-smoothstep(.045,.27,length(fwidth(p)));
+    return mix(.12,net*.72,resolved)+wFocus(p,t)*(.69+net*.55);
   }
 
   // ---- Optics --------------------------------------------------------------------------------------
@@ -456,9 +476,11 @@ export function waterMaterial(options: WaterOptions) {
     vec2 bedAt = p + into.xz * run;
     float grain = wNoise(bedAt / waterBody.w) * 0.55 + wNoise(bedAt * 3.1 / waterBody.w + 8.0) * 0.3 + wNoise(bedAt * 0.23 / waterBody.w) * 0.15;
     vec3 bed = waterBed * (0.5 + grain);
-    #ifndef W_LEAN
-      if (waterBody.y > 0.0) bed *= 1.0 + wCaustic(bedAt / waterBody.z, t) * waterBody.y * exp(-depth * 0.5 / waterBody.x);
-    #endif
+    if (waterBody.y > 0.0) {
+      vec2 focusAt=(bedAt+waterSun.xz*depth*.46)/waterBody.z;
+      float sunNet=wCaustic(focusAt,t);
+      bed *= .94 + vec3(1.,1.06,1.08)*sunNet*waterBody.y*exp(-depth*.58/waterBody.x);
+    }
     vec3 transmission = wThrough(max(.001,run+depth+height), waterBody.x);
     vec3 body = mix(waterDeep, bed, transmission);
     // The thin sunlit lip of a moving wave transmits more blue-green light.

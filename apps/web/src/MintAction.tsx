@@ -5,6 +5,7 @@ import { API_ENABLED } from "./dataMode";
 export function MintAction({ amount }: { amount: string }) {
   const [supply, setSupply] = useState<string | null>(null),
     [quote, setQuote] = useState<{
+      amount: string;
       hsxIn: string;
       hypeIn: string;
       observedAt: number;
@@ -35,7 +36,7 @@ export function MintAction({ amount }: { amount: string }) {
         ),
         q = await r.json();
       if (!r.ok) throw Error(q.error);
-      setQuote(q);
+      setQuote({...q, amount});
       setMessage("");
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Quote unavailable");
@@ -44,7 +45,7 @@ export function MintAction({ amount }: { amount: string }) {
     }
   };
   const mint = async () => {
-    if (!quote) return;
+    if (!quote || quote.amount !== amount) return;
     setBusy(true);
     try {
       const tx = await mintNativeStrike(
@@ -70,7 +71,7 @@ export function MintAction({ amount }: { amount: string }) {
             : "MINT NOT ENABLED · STATIC DEMO"}
         </button>
         <small>
-          Live minting requires a reviewed HSX/USD TWAP, independent reference,
+          Live minting requires a reviewed HSX/USD TWAP, CRE reference,
           max-cost limits and a transaction deadline.
         </small>
       </>
@@ -85,7 +86,7 @@ export function MintAction({ amount }: { amount: string }) {
       >
         GET LIVE INTEGRATED QUOTE
       </button>
-      {quote && (
+      {quote && quote.amount === amount && (
         <>
           <dl className="ticket-metrics">
             <dt>HSX burned</dt>

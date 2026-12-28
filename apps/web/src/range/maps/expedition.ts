@@ -333,7 +333,7 @@ export function expedition(id: Site) {
           })),
           { detail: "mid", hit: false },
         );
-        const reef = { limestone: limestone!, polyps: kit.track(surface(options, "polyps", 1.5)) };
+        const reef = { limestone: limestone!, polyps: kit.track(surface(options, "polyps", 1.5)), time: { value: 0 } };
         islands(s, trees, reef);
         coastline(s, options, trees, reef);
         trees.place(
@@ -441,7 +441,7 @@ export function expedition(id: Site) {
     const fog = beach
       ? 0x9edce4
       : jungle
-        ? 0x80977a
+        ? 0x998e79
         : wardRoom
           ? 0x18272a
           : 0x24203d;
@@ -460,8 +460,8 @@ export function expedition(id: Site) {
           skyClamp: 14,
           background: fog,
           fog,
-          fogDensity: beach ? 0.005 : jungle ? 0.038 : wardRoom ? 0.024 : 0.018,
-          haze: new T.Color(fog).multiplyScalar(0.25),
+          fogDensity: beach ? 0.005 : jungle ? 0.021 : wardRoom ? 0.024 : 0.018,
+          haze: new T.Color(fog).multiplyScalar(jungle ? .14 : .25),
           hazeDensity: wardRoom ? 0.004 : outside ? 0.008 : 0.017,
           hazeCeiling: 13,
           hazeFade: 9,

@@ -8,7 +8,7 @@ import { commitPayload, stringify } from "./store";
  *
  * Seven venues are read directly: each publishes one bulk list of lowest asks
  * keyed by Steam market_hash_name, so a whole basket costs one request per
- * venue. Seven more (the Chinese and EUR venues, which offer no public bulk
+ * venue. Eight more (additional cash markets without a suitable direct bulk
  * list) are relayed in USD by one keyed aggregator and are marked with its
  * `channel`: the reference price lets them add depth but never set the band.
  * Every venue is read as a return since its own base, so persistent level
@@ -408,6 +408,7 @@ export const VENUES: readonly Venue[] = [
       { id: "skinbaron", label: "SkinBaron", site: "https://skinbaron.de/" },
       { id: "shadowpay", label: "ShadowPay", site: "https://shadowpay.com/" },
       { id: "csmoney", label: "CS.MONEY", site: "https://cs.money/" },
+      { id: "skinplace", label: "Skin.Place", site: "https://skin.place/" },
     ],
     enabled: () => !!process.env.HS_CSPRICEAPI_KEY,
     async read(names, request, clock) {

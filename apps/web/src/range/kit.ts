@@ -81,7 +81,7 @@ export type RangeEnvironment = {
    * A bullet struck one of this map's `shootable` objects. Return true when the map dealt
    * with it itself (an animal that bursts into feathers), so no bullet hole is left in mid-air.
    */
-  struck?: (object: THREE.Object3D, point: THREE.Vector3, hit?: THREE.Intersection) => boolean;
+  struck?: (object: THREE.Object3D, point: THREE.Vector3, hit?: THREE.Intersection & { direction?: THREE.Vector3 }) => boolean;
   dispose: () => void;
 };
 
@@ -377,6 +377,7 @@ export function createKit(options: RangeOptions) {
       return texture;
     });
     maps[0].colorSpace = THREE.SRGBColorSpace;
+    maps[0].userData.source = root;
     if (/planks|wood|timber/.test(root)) maps[0].userData.impact = "wood";
     else if (/brick|terracotta/.test(root)) maps[0].userData.impact = "brick";
     else if (/stone|concrete|plaster|granite|marble|pavement|cobble|tile|asphalt/.test(root)) maps[0].userData.impact = "concrete";

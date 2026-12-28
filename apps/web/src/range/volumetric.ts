@@ -8,7 +8,7 @@ import { FullScreenQuad, Pass } from "three/addons/postprocessing/Pass.js";
 // at every step, asks the sun's own shadow map whether that point is lit. The
 // result is true light shafts that are occluded by trusses, ducts and props.
 // Local emitters (furnace, lamps) add an analytic in-scatter glow that needs no
-// marching. Marching runs at reduced resolution with an ordered dither that the
+// marching. Marching runs at reduced resolution with an aperiodic jitter that the
 // depth-aware upsample removes.
 
 const MAX_GLOWS = 4;
@@ -39,11 +39,10 @@ const MARCH_SHADER = {
     uniform vec3 glowColor[MAX_GLOWS];
     varying vec2 vUv;
 
-    float bayer(vec2 p) {
-      ivec2 c = ivec2(mod(p, 4.0));
-      int index = c.x + c.y * 4;
-      float pattern[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
-      return (pattern[index] + 0.5) / 16.0;
+    // Stable interleaved gradient noise. Avoid a repeating tile behind
+    // high-contrast cutouts and keep the sample phase fixed between frames.
+    float marchPhase(vec2 p) {
+      return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));
     }
     #ifdef DENSITY_VOLUME
     uniform highp sampler3D densityVolume;
@@ -78,7 +77,7 @@ const MARCH_SHADER = {
       float phase = (1.0 - g * g) / (4.0 * 3.14159 * pow(1.0 + g * g - 2.0 * g * cosine, 1.5));
 
       float stride = reach / float(STEPS);
-      float jitter = bayer(gl_FragCoord.xy);
+      float jitter = marchPhase(gl_FragCoord.xy);
       vec3 scatter = vec3(0.0);
       float transmittance = 1.0;
       vec3 drift = vec3(time * 0.035, time * -0.012, time * 0.02);
@@ -99,8 +98,8 @@ const MARCH_SHADER = {
         }
         float swirl = 0.55 + 0.9 * noise(p * 0.55 + drift);
         // The haze belongs to the venue: nothing scatters above its ceiling.
-        float local = density * swirl * (1.0 + 0.5 * smoothstep(2.4, 0.0, p.y)) * (1.0 - smoothstep(hazeTop - hazeFade, hazeTop, p.y));
-        scatter += transmittance * (sunColor * phase * lit + hazeColor) * local * stride;
+        float local = density * swirl * (1.0 + 0.5 * (1.-smoothstep(0.,2.4,p.y))) * (1.0 - smoothstep(hazeTop - hazeFade, hazeTop, p.y));
+        scatter += transmittance * (sunColor * phase * lit + hazeColor*.78) * local * stride;
         transmittance *= exp(-local * stride * 0.85);
       }
 
@@ -136,13 +135,17 @@ const COMPOSITE_SHADER = {
       float centre = linearDepth(texture2D(tDepth, vUv).x);
       vec4 sum = vec4(0.0);
       float total = 0.0;
-      // 4 bilinear taps cover the 4x4 dither tile; depth weights stop haze bleeding over foreground edges.
-      for (int i = 0; i < 4; i++) {
-        vec2 offset = vec2(i == 0 || i == 2 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0) * texel;
-        float tap = linearDepth(texture2D(tDepth, vUv + offset).x);
-        float weight = 1.0 / (0.02 + abs(tap - centre) / max(centre, 0.1) * 12.0);
-        sum += texture2D(tVolume, vUv + offset) * weight;
-        total += weight;
+      // Gather actual half-resolution texel centres. Comparing depth at
+      // the same centres keeps roof frames and leaves out of adjacent rays.
+      vec2 base=floor(vUv/texel)+.5;
+      for(int i=0;i<9;i++){
+        vec2 tapUV=(base+vec2(i%3-1,i/3-1))*texel;
+        vec2 delta=(tapUV-vUv)/texel;
+        float z=linearDepth(texture2D(tDepth,tapUV).x);
+        float dz=(z-centre)/max(.2,centre);
+        float weight=exp(-.73*dot(delta,delta))/(1.+550.*dz*dz);
+        sum+=texture2D(tVolume,tapUV)*weight;
+        total+=weight;
       }
       vec4 volume = sum / total;
       vec4 scene = texture2D(tDiffuse, vUv);

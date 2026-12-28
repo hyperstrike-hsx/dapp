@@ -245,14 +245,17 @@ export default function App() {
   useEffect(() => {
     let alive = true;
     if (!API_ENABLED) return;
-    fetch("/v1/markets")
+    const refreshMarkets = () => fetch("/v1/markets", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : []))
       .then((rows) => {
         if (alive && Array.isArray(rows))
           setNativeMarkets(rows.map(decodeNativeRecord));
       })
       .catch(() => {});
+    void refreshMarkets();
+    const poll = setInterval(refreshMarkets, 30000);
     return () => {
+      clearInterval(poll);
       alive = false;
     };
   }, [view]);
@@ -296,7 +299,7 @@ export default function App() {
           );
         }
       } catch {
-        if (live) setOracle({ status: "UNAVAILABLE" });
+        if (live) { setOracle({ status: "UNAVAILABLE" }); setCanonical({}); }
       }
     };
     void refresh();
@@ -1094,8 +1097,7 @@ export default function App() {
                 <section>
                   <h3>Recent settlements</h3>
                   <p>
-                    No canonical settlements yet. Signed observations and
-                    resolutions appear here after the native pilot launches.
+                    Open the onchain portfolio to check resolution and redeem settled positions.
                   </p>
                 </section>
                 <section>
@@ -1114,8 +1116,7 @@ export default function App() {
                     {oracle?.status ?? "CONNECTING"}
                   </span>
                   <p>
-                    Canonical prices remain unavailable until the reporter
-                    hosts agree and the Chainlink CRE workflow publishes.
+                    {oracle?.status === "HEALTHY" ? "The latest signed observations are available." : "Canonical pricing requires fresh observations published by Chainlink CRE."}
                   </p>
                 </section>
               </div>
@@ -1127,8 +1128,8 @@ export default function App() {
                 <span className="overline">THE BENCHMARK BEFORE THE BET</span>
                 <h1>{indexDetail ?? "Know what moves."}</h1>
                 <p>
-                  Five views of the skin economy. Real executable prices from
-                  up to fourteen marketplaces. Compare returns over the same period across all five indexes.
+                  Five views of the skin economy. Listings from
+                  up to fifteen marketplaces. Compare returns over the same period across all five indexes.
                 </p>
               </div>
               <IndexBoard indexes={indicativeFeed?.indexes??[]} detail={!!indexDetail}>

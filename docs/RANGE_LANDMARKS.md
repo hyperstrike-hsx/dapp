@@ -81,3 +81,16 @@ Built-in image generation produced four more original sheets. The runtime sample
 Separate crops of the fourth sheet are tiled with mirrored edges. Limestone and polyps have separate repeat scales. The Florentine masonry and oxidized copper wrap around the tower using whole numbers of repeats to close the seam.
 
 > Create a single square high-resolution game material atlas made of exactly four seamless photographic surface scans, perfectly equal square quadrants meeting at center with zero gaps, margins or labels. Pin sharp full bleed macro photography, flat neutral ambient light, straight on orthographic, no perspective, no shadows. TOP LEFT: warm light grey rugged weathered tropical reef limestone, detailed erosive pitting and narrow dark fissures, patches of grey lichen, angular craggy relief. TOP RIGHT: extremely detailed macro of a pale cream living coral surface, hundreds of tiny raised rimmed polyp cups and radial ridges in organic meandering rows covering whole square, no visible edges. BOTTOM LEFT: historic ivory limestone ashlar wall of Florence, six horizontal courses of staggered rectangular cut stone blocks with thin grey mortar joints and worn chipped edges, subtle irregular pearly weather stains. BOTTOM RIGHT: aged hammered burnished copper with teal verdigris at scattered points, hairline scratches, gleaming orange hammered facets. High frequency micro-detail, no blur, no borders.
+
+## Close-up material library
+
+The six [detail sheets](../apps/web/public/scenery/grain) were created using built-in image generation. Each contains four macro photographs in reading order. The shader removes the local average before modulating pigment, roughness and normal slope. It uses object-space coordinates and fades out unresolved detail. It preserves the authored base materials. Transparent panes, luminous signs, water and moving characters use their own shaders. These are approximate surface details, not independently measured PBR channels.
+
+| Sheet | Upper left | Upper right | Lower left | Lower right |
+|---|---|---|---|---|
+| mineral | Pitted concrete | Fired clay | Lime plaster | Marble |
+| metal | Brushed steel | Powder coat | Cast iron | Brass |
+| organic | Oak | Weathered timber | Palm bark | Leaf veins |
+| soft | Linen | Felt | Leather | Paper |
+| ground | Sand | Snow | Asphalt | Soil |
+| manufactured | Rubber | Polymer | Ceramic | Enamel |

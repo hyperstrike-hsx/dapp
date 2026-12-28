@@ -1,3 +1,4 @@
+import { dressSurfaces } from "./range/grain";
 import {vehicleSound} from './range/vehicleSound';
 import {instruments, type Device} from "./range/instruments";
 import { performanceWindow, type IndicativeIndex } from "@hyperstrike/market-types";
@@ -646,10 +647,12 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     const motors=vehicleSound(scene,sound);
     const damage = destruction(scene,range,quality === "HIGH",ambience.cue,stress?.roll);
     const look = range.look;
+    const exposure = look.exposure * .946;
     if (quality === "HIGH") localReflections(scene, range.probeAt, Math.max(6, Math.min(16, look.hazeCeiling)));
+    const releaseGrain = dressSurfaces(mapOptions);
     scene.background = new THREE.Color(look.background);
-    scene.fog = new THREE.FogExp2(look.fog, look.fogDensity);
-    renderer.toneMappingExposure = look.exposure;
+    scene.fog = new THREE.FogExp2(look.fog, look.fogDensity * .78);
+    renderer.toneMappingExposure = exposure;
     camera.far = look.far;
     camera.updateProjectionMatrix();
 
@@ -697,7 +700,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     composer.addPass(aoPass);
     // Sun shafts are marched against the opaque depth the occlusion pass already produced.
     const volumetricPass = new VolumetricPass(camera, range.sun, aoPass.depthTexture, look.haze.clone());
-    volumetricPass.density = look.hazeDensity;
+    volumetricPass.density = look.hazeDensity * .79;
     if (quality === "HIGH") {
       // GTAO still computes normals, occlusion and denoising. Apply its multiply
       // before scattering in the same shader, avoiding three full-size HDR passes.
@@ -707,7 +710,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       volumetricPass.useOcclusion(aoPass.pdRenderTarget.texture, aoPass.blendIntensity, scenePass.resolvedColor);
       volumetricPass.useDensityVolume();
     }
-    volumetricPass.resolutionScale = .4;
+    volumetricPass.resolutionScale = quality === "HIGH" ? .55 : .4;
     volumetricPass.sunScatter = art?.scatter ?? 1.6;
     if (!art) volumetricPass.skylightPitch = 1.15;
     volumetricPass.ceiling = look.hazeCeiling;
@@ -725,7 +728,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       renderWeapon(...args);
     };
     composer.addPass(weaponPass);
-    const bloomStrength = art?.bloom ?? .128;
+    const bloomStrength = (art?.bloom ?? .128) * .81;
     const bloomPass = new UnrealBloomPass(new THREE.Vector2(mount.clientWidth, mount.clientHeight), bloomStrength, .28, 1.32);
     composer.addPass(bloomPass);
     const bodycamPass = new ShaderPass(FOUNDRY_GRADE);
@@ -733,7 +736,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       bodycamPass.uniforms.shadowTint.value.lerp(new THREE.Color(art.shadow), .23).multiplyScalar(.84);
       bodycamPass.uniforms.lightTint.value.lerp(new THREE.Color(art.key), .11).multiplyScalar(1.035);
     }
-    bodycamPass.uniforms.toneMappingExposure.value = look.exposure;
+    bodycamPass.uniforms.toneMappingExposure.value = exposure;
     composer.addPass(bodycamPass);
     // Anti-alias the display-referred image: edge detection is unreliable on HDR values.
     const fxaaPass = new ShaderPass(FXAAShader);
@@ -1322,6 +1325,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     raycaster.far = 60;
     let yaw = 0;
     let pitch = 0.06;
+    let lastYaw = yaw, lastPitch = pitch;
     if(checkpoint.current?.map === map) {
       const pose=checkpoint.current;
       camera.position.set(pose.x,1.62,pose.z);
@@ -1767,7 +1771,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       // A map can own what was hit (a chicken, a hanging lamp): then it reacts and no hole is left in the air.
       const scored = hit?.object === plate && drill.hit();
       const claimed = scored || hit !== undefined && range.shootable.includes(hit.object) &&
-        damage.strike(hit, power, ballistics.erase, traceRoom);
+        damage.strike(Object.assign(hit, { direction: raycaster.ray.direction.clone() }), power, ballistics.erase, traceRoom);
       spawnShotEffects(now, endpoint, claimed ? undefined : hit, modes[current] !== "BOLT");
       // What the action does after the shot. A bolt is only worked if there is a round to chamber, and throws
       // its case out as it opens; a self-loader has already thrown its own.
@@ -1979,6 +1983,13 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       lookKickY = THREE.MathUtils.lerp(lookKickY, 0, Math.min(1, dt * 8));
       camera.position.y = eye + lift + bodyBob - Math.sin(landing * Math.PI) * 0.05;
       shake = THREE.MathUtils.lerp(shake, 0, Math.min(1, dt * 7));
+      // Only a short peripheral shutter on real turns. Leave the reticle,
+      // sights and independently rendered viewmodel sharp.
+      const shutter = bodycamPass.uniforms.shutter.value as THREE.Vector2;
+      if (reducedMotion || dt <= 0 || Math.abs(yaw-lastYaw)+Math.abs(pitch-lastPitch) > .3) shutter.set(0,0);
+      else shutter.set((yaw-lastYaw)/camera.aspect, pitch-lastPitch).multiplyScalar(.0018/dt).clampLength(0,.005);
+      lastYaw = yaw;
+      lastPitch = pitch;
       camera.rotation.set(
         pitch + lookKickY * 0.2 + Math.sin(now * 0.09) * shake * 0.03,
         yaw + Math.sin(now * 0.071) * shake * 0.024,
@@ -2016,7 +2027,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
         for (const light of range.fills) light.intensity *= level;
         fog.color.multiplyScalar(level);
         volumetricPass.haze.multiplyScalar(level);
-        bodycamPass.uniforms.toneMappingExposure.value = look.exposure * (1 - 0.48 * darkness);
+        bodycamPass.uniforms.toneMappingExposure.value = exposure * (1 - 0.48 * darkness);
         viewModelScene.environmentIntensity *= 1 - darkness * 0.75;
         bloomPass.strength = THREE.MathUtils.lerp(bloomStrength, 0.42, m);
         alarmLens.emissiveIntensity = THREE.MathUtils.lerp(0.3, 2.2 + 3.2 * (0.5 + 0.5 * Math.sin(now * 0.0075)), m);
@@ -2663,6 +2674,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       checkpoint.current = {map,x:camera.position.x,z:camera.position.z,yaw,pitch};
       disposed = true;
       fauna.dispose();
+      releaseGrain();
       surfaces.dispose();
       restoreLights();
       probeRequest.abort();

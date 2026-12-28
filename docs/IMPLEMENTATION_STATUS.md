@@ -2,7 +2,7 @@
 
 **Launch candidate. Not deployed to mainnet, not externally audited.** The
 indexes run on real prices from seven directly read marketplaces, optionally
-joined by seven relayed ones
+joined by eight relayed ones
 ([methodology](INDEX_METHODOLOGY.md)). Index values reach the chain as the median of reporter hosts through a
 Chainlink CRE workflow ([CRE_ORACLE.md](CRE_ORACLE.md)), and the HSX reference
 price that STRIKE minting checks comes from the same workflow; it is written

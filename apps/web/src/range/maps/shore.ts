@@ -1,4 +1,4 @@
-import { relief, type Reef } from "./surfaces";
+import { relief, submerged, type Reef } from "./surfaces";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { waterMaterial } from "../water";
@@ -41,7 +41,7 @@ export function lagoon({ kit, rand, mat, put }: SetDress, sun: T.Vector3, tiles:
   dome.userData.infrastructure = true;
   kit.scene.add(dome);
 
-  const time = { value: 0 };
+  const time = tiles.time;
   kit.updates.push((now) => (time.value = now * 0.001));
   const water = kit.track(
     waterMaterial({
@@ -110,6 +110,9 @@ export function lagoon({ kit, rand, mat, put }: SetDress, sun: T.Vector3, tiles:
   const surface = kit.place(new T.Mesh(sea, water), 0, 0, 0, false, true);
   surface.userData.walkThrough = true;
   surface.userData.lagoon = true;
+  surface.userData.waveHeight = ({x,y,z}: T.Vector3) => y +
+    T.MathUtils.smoothstep(y,.03,.48) * (.066*Math.sin(x*1.64 + time.value*1.84 + z*.24)
+      + .027*Math.sin(z*1.6-x*.81+time.value*2.2));
   // Match the visible wet edge, including the shader's discard.
   surface.userData.wet = (p: T.Vector3) =>
     shoreDistance(p.x, p.z) +
@@ -178,8 +181,8 @@ export function lagoon({ kit, rand, mat, put }: SetDress, sun: T.Vector3, tiles:
     plate = new T.SphereGeometry(1, 24, 10),
     base = new T.DodecahedronGeometry(1, 2);
   twigs.forEach((g) => g.dispose());
-  const tones = [0xff663e, 0xffbb53, 0xab598f, 0xf5c18b].map((c) => relief(mat(c), tiles.polyps, .005)),
-    reef = relief(mat(0xa6a086), tiles.limestone, .022);
+  const tones = [0xff663e, 0xffbb53, 0xab598f, 0xf5c18b].map((c) => submerged(relief(mat(c), tiles.polyps, .005), tiles)),
+    reef = submerged(relief(mat(0xa6a086), tiles.limestone, .022), tiles);
   for (let i = 0; i < 70; i++) {
     const x = 4.4 + rand() * 8,
       z = 12 - rand() * 45,

@@ -6,7 +6,7 @@ export function impactSurface(material?: THREE.MeshStandardMaterial): Impact {
   return (
     material?.userData?.impact ??
     material?.map?.userData?.impact ??
-    (material?.metalness === 0 && material.roughness > 0.6 ? "concrete" : "steel")
+    ((material?.metalness ?? 0) < .32 ? "concrete" : "steel")
   );
 }
 
@@ -58,7 +58,7 @@ export function foundryDebris(parent: THREE.Group, texture: THREE.Texture) {
       spin: 0,
     };
   });
-  const chips = Array.from({ length: 96 }, () => ({
+  const chips = Array.from({ length: 256 }, () => ({
     p: new THREE.Vector3(),
     v: new THREE.Vector3(),
     scale: new THREE.Vector3(),
@@ -116,24 +116,31 @@ export function foundryDebris(parent: THREE.Group, texture: THREE.Texture) {
         plume(now, at, normal, 0.68, 0.39, 0.39, 0x778389);
         return;
       }
-      if (kind === "sand" || kind === "snow" || kind === "carpet") {
-        const cloth = kind === "carpet",
-          color = cloth ? 0x918481 : kind === "snow" ? 0xe3f4ff : 0xd49757;
-        plume(now, at, normal, cloth ? 0.14 : 0.74, cloth ? 0.24 : 0.74, cloth ? 0.39 : 0.82, color);
-        if (!cloth) plume(now, at, normal, 1.43, 0.34, 0.57, color);
+      const grains = kind === "sand" || kind === "snow";
+      const wood = kind === "wood";
+      const color = {sand:0xd9b583,snow:0xe3f4ff,carpet:0x918481,wood:0xcd995f,brick:0xb0674b,concrete:0xc0b9a7}[kind];
+      if (kind === "carpet") {
+        plume(now, at, normal, .14, .24, .39, color);
         return;
       }
-      const wood = kind === "wood",
-        color = wood ? 0xcd995f : kind === "brick" ? 0xb0674b : 0xc0b9a7;
-      plume(now, at, normal, 0.37, 0.93, 0.92, color);
-      plume(now, at, normal, 1.64, 0.58, 0.7, color);
-      for (let i = 0; i < 10; i++) {
+      plume(now, at, normal, grains ? .56 : .37, grains ? .64 : .43, .58, color);
+      plume(now, at, normal, grains ? 1.68 : 1.13, .32, .46, color);
+      const phase = Math.random() * 6.28;
+      for (let i = 0; i < (grains ? 42 : 13); i++) {
         const index = nextChip++ % chips.length,
           chip = chips[index];
         chip.p.copy(at).addScaledVector(normal, 0.018);
         chip.v.set(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).multiplyScalar(5);
         chip.v.addScaledVector(normal, 1 + Math.random() * 3 - chip.v.dot(normal));
         chip.scale.set(wood ? 0.006 : 0.014, wood ? 0.045 : 0.018, 0.009).multiplyScalar(0.42 + Math.random());
+        if (grains) {
+          // A fast, narrow core followed by a low skirt of heavier clumps.
+          const angle = phase + 2.4 * i;
+          const spread = Math.random();
+          const speed = (.3 + 1.8 * spread) * (kind === "snow" ? .69 : 1);
+          chip.v.set(Math.sin(angle)*speed, .45 + (1-spread)*2.5 + Math.random()*.55, Math.cos(angle)*speed);
+          chip.scale.set(.004,.006,.003).multiplyScalar((.44 + Math.random()) * (kind === "snow" ? 1.65 : 1));
+        }
         chip.born = now;
         shards.setColorAt(index, tint.setHex(color).multiplyScalar(0.55 + Math.random()));
         shards.count = Math.max(shards.count, index + 1);
@@ -234,43 +241,4 @@ export function flashTexture() {
   const texture = new THREE.CanvasTexture(c);
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
-}
-
-// A short exposure along each hot particle's velocity. Put only live
-// segments into the draw range and fade the trailing end to black.
-export function sparkTrails(group: THREE.Group, capacity: number) {
-  const position = new THREE.BufferAttribute(new Float32Array(capacity * 6), 3).setUsage(THREE.DynamicDrawUsage);
-  const color = new THREE.BufferAttribute(new Float32Array(capacity * 6), 3).setUsage(THREE.DynamicDrawUsage);
-  const geometry = new THREE.BufferGeometry().setAttribute("position", position).setAttribute("color", color);
-  const material = new THREE.LineBasicMaterial({
-    vertexColors: true,
-    transparent: true,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    toneMapped: false,
-  });
-  const lines = new THREE.LineSegments(geometry, material);
-  lines.frustumCulled = false;
-  lines.visible = false;
-  group.add(lines);
-  let count = 0;
-  return {
-    add(p: Float32Array, v: Float32Array, c: Float32Array, offset: number, ageMs: number) {
-      const dt = Math.min(0.022, ageMs * 0.001);
-      const x = p[offset],
-        y = p[offset + 1],
-        z = p[offset + 2];
-      position.setXYZ(count, x, y, z);
-      color.setXYZ(count, c[offset], c[offset + 1] * 0.72, c[offset + 2] * 0.32);
-      position.setXYZ(count + 1, x - v[offset] * dt, Math.max(0.008, y - v[offset + 1] * dt), z - v[offset + 2] * dt);
-      count += 2;
-    },
-    flush() {
-      lines.visible = count > 0;
-      if (!count) return;
-      geometry.setDrawRange(0, count);
-      position.needsUpdate = color.needsUpdate = true;
-      count = 0;
-    },
-  };
 }

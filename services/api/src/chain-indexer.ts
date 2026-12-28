@@ -11,7 +11,7 @@ const definitionTuple =
   "(uint8 template,bytes32 indexId,uint8 direction,int192 thresholdE8,uint64 creationReferenceTime,uint192 creationReferenceValueE8,uint64 tradeCloseTime,uint64 resolutionTime,bytes32 settlementPolicyId)";
 const eventAbi = [
   "event MarketCreated(bytes32 indexed key,address indexed market,address indexed creator,bytes32 indexId,uint64 resolutionTime,uint256 seedLiquidity)",
-  "event Published(bytes32 indexed indexId,uint64 indexed observedAt,uint64 sequence,bytes32 digest,uint192 valueE8,uint32 confidenceBps)",
+  "event Published(bytes32 indexed indexId,uint64 indexed observedAt,uint64 sequence,bytes32 workflowId,uint192 valueE8,uint32 confidenceBps)",
   "event Traded(address indexed trader,uint8 side,bool buy,uint256 collateralAmount,uint256 tokens,uint256 fee)",
   "event StateChanged(uint8 state)",
   "event Redeemed(address indexed account,uint256 yesAmount,uint256 noAmount,uint256 payout)",
@@ -157,13 +157,13 @@ export async function indexChain() {
           provider,
         );
         const o = await c.at(e.args.indexId, e.args.observedAt);
-        const tx = await provider.getTransaction(log.transactionHash);
-        const publisher = new Interface([
-          `function publish(${observationTuple},bytes[])`,
-        ]);
-        const publication = tx
-          ? publisher.parseTransaction({ data: tx.data })
-          : null;
+        // A CRE forwarder transaction can batch reports. Attribute each
+        // accepted observation to the workflow emitted by the oracle itself.
+        if (log.address.toLowerCase() !== process.env.HS_INDEX_ORACLE_ADDRESS.toLowerCase()
+          || o.indexId !== e.args.indexId || o.observedAt !== e.args.observedAt
+          || o.sequence !== e.args.sequence || o.valueE8 !== e.args.valueE8
+          || o.confidenceBps !== e.args.confidenceBps)
+          throw Error("Published observation did not match the configured oracle");
         const data = {
           indexId: o.indexId,
           versionId: o.versionId,
@@ -180,7 +180,7 @@ export async function indexChain() {
           sourceDataRoot: o.sourceDataRoot,
           sequence: String(o.sequence),
           transaction: log.transactionHash,
-          signatureCount: publication?.args[1]?.length ?? 0,
+          workflowId: e.args.workflowId,
         };
         db.prepare(
           "INSERT OR IGNORE INTO index_observations VALUES(?,?,?,?,?)",
@@ -243,4 +243,11 @@ export async function indexChain() {
     provider.destroy();
   }
 }
-if (process.argv[1]?.endsWith("chain-indexer.ts")) await indexChain();
+if (process.argv[1]?.endsWith("chain-indexer.ts")) {
+  const continuous = process.argv.includes("--watch");
+  do {
+    // No overlapping checkpoint writes. Exit on error, including reorgs.
+    await indexChain();
+    if (continuous) await new Promise(resolve => setTimeout(resolve, 12_000));
+  } while (continuous);
+}

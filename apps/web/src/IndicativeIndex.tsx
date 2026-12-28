@@ -162,6 +162,10 @@ export function IndexBoard({
           ))}
         </div>
       </div>
+      <small>
+        Returns roll from the latest quote. A dash means there’s no reliable
+        comparison for that period. Prices move between basket updates.
+      </small>
       {!detail && (
         <div className="index-ranks">
           <table>

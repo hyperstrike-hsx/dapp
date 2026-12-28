@@ -1,4 +1,4 @@
-import { relief, type Reef } from "./surfaces";
+import { relief, submerged, type Reef } from "./surfaces";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { Kit, RangeOptions, Transform } from "../kit";
@@ -121,7 +121,7 @@ export function coastline(s: SetDress, options: RangeOptions, trees: Trees, reef
   }
   install(s.kit, options.loadingManager, "atoll", {
     Karst: { material: limestone, sites: [arch], crowns: foliage },
-    Montipora: { material: relief(s.mat(0xffffff, 0.68), reef.polyps, .006), sites: patches, casts: true },
+    Montipora: { material: submerged(relief(s.mat(0xffffff, 0.68), reef.polyps, .006), reef), sites: patches, casts: true },
   });
 }
 

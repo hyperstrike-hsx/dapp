@@ -2001,22 +2001,27 @@ export function createProps(kit: Kit, options: { seed?: number } = {}): Props {
   const standard = (maps: Maps, parameters: THREE.MeshStandardMaterialParameters = {}) => track(new THREE.MeshStandardMaterial({ map: maps.map, normalMap: maps.normalMap, roughnessMap: maps.ormMap, metalnessMap: maps.ormMap, roughness: 1, metalness: 1, ...parameters }));
 
   // ---- Materials ---------------------------------------------------------------------------
-  const wood = lazy(() => patch(track(new THREE.MeshStandardMaterial({ ...kit.photoSet("/textures/weathered_brown_planks-2k", 1, 1, false), color: new THREE.Color(2.6, 2.7, 2.6), roughness: 1, metalness: 0, envMapIntensity: 0.5 })), { decal: { map: marks(), roughness: 0.9, fray: 1.05 }, noise: noiseMap() }));
-  const paint = lazy(() => patch(track(new THREE.MeshStandardMaterial({ ...kit.photoSet("/textures/green_metal_rust-2k", 1, 1, false), roughness: 0.95, metalness: 0, envMapIntensity: 0.9 })), {
+  const finish = (grain: string, make: () => THREE.MeshStandardMaterial) => lazy(() => {
+    const m = make();
+    m.userData.grain = grain;
+    return m;
+  });
+  const wood = finish("timber", () => patch(track(new THREE.MeshStandardMaterial({ ...kit.photoSet("/textures/weathered_brown_planks-2k", 1, 1, false), color: new THREE.Color(2.6, 2.7, 2.6), roughness: 1, metalness: 0, envMapIntensity: 0.5 })), { decal: { map: marks(), roughness: 0.9, fray: 1.05 }, noise: noiseMap() }));
+  const paint = finish("painted", () => patch(track(new THREE.MeshStandardMaterial({ ...kit.photoSet("/textures/green_metal_rust-2k", 1, 1, false), roughness: 0.95, metalness: 0, envMapIntensity: 0.9 })), {
     key: 13.5, decal: { map: marks(), roughness: 0.6, fray: 0.8 }, wear: { colour: new THREE.Color(0.2, 0.105, 0.06), roughness: 0.62, metalness: 0.55, scale: 2.6, bias: 0.035 }, noise: noiseMap(),
   }));
-  const iron = lazy(() => patch(standard(keep(metalTile(high ? 512 : 256, noise(), anisotropy)), { envMapIntensity: 1 }), { wear: { colour: new THREE.Color(0.105, 0.05, 0.026), roughness: 0.9, metalness: 0.1, scale: 1.3, soft: 0.3 }, noise: noiseMap() }));
-  const plastic = lazy(() => patch(standard(keep(plasticTile(high ? 256 : 128, noise(), anisotropy)), { envMapIntensity: 0.8 }), { decal: { map: marks(), roughness: 0.55, fray: 0.3 }, noise: noiseMap() }));
+  const iron = finish("iron", () => patch(standard(keep(metalTile(high ? 512 : 256, noise(), anisotropy)), { envMapIntensity: 1 }), { wear: { colour: new THREE.Color(0.105, 0.05, 0.026), roughness: 0.9, metalness: 0.1, scale: 1.3, soft: 0.3 }, noise: noiseMap() }));
+  const plastic = finish("polymer", () => patch(standard(keep(plasticTile(high ? 256 : 128, noise(), anisotropy)), { envMapIntensity: 0.8 }), { decal: { map: marks(), roughness: 0.55, fray: 0.3 }, noise: noiseMap() }));
   const glass = lazy(() => patch(track(new THREE.MeshStandardMaterial({
     color: 0xffffff, roughness: 0.05, metalness: 0, envMapIntensity: 1.5, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   })), { glass: true }));
   const smalls = lazy(() => patch(standard(keep(paintSmalls(px, grain(), anisotropy)), { color: 0xcfcfcf }), { mask: true, liquid: true }));
   const produce = lazy(() => patch(standard(keep(paintProduce(px, grain(), anisotropy)), { color: 0xd4d4d4 }), { mask: true, flesh: true }));
-  const ceramic = lazy(() => patch(standard(keep(paintCeramic(px, grain(), anisotropy)), { envMapIntensity: 0.85 }), { mask: true, wear: { colour: new THREE.Color(0.2, 0.105, 0.06), roughness: 0.8, metalness: 0, scale: 3.1, soft: 0.5 }, noise: noiseMap() }));
-  const kraft = lazy(() => patch(standard(keep(kraftTile(high ? 512 : 256, noise(), anisotropy)), { envMapIntensity: 0.6 }), { decal: { map: marks(), roughness: 0.72, fray: 0.3 }, noise: noiseMap() }));
-  const burlap = lazy(() => patch(standard(keep(burlapTile(high ? 512 : 256, noise(), anisotropy)), { envMapIntensity: 0.4 }), { decal: { map: marks(), roughness: 0.95, fray: 1.25 }, noise: noiseMap() }));
-  const wicker = lazy(() => patch(standard(keep(wickerTile(high ? 512 : 256, noise(), anisotropy)), { envMapIntensity: 0.5 }), {}));
+  const ceramic = finish("ceramic", () => patch(standard(keep(paintCeramic(px, grain(), anisotropy)), { envMapIntensity: 0.85 }), { mask: true, wear: { colour: new THREE.Color(0.2, 0.105, 0.06), roughness: 0.8, metalness: 0, scale: 3.1, soft: 0.5 }, noise: noiseMap() }));
+  const kraft = finish("paper", () => patch(standard(keep(kraftTile(high ? 512 : 256, noise(), anisotropy)), { envMapIntensity: 0.6 }), { decal: { map: marks(), roughness: 0.72, fray: 0.3 }, noise: noiseMap() }));
+  const burlap = finish("canvas", () => patch(standard(keep(burlapTile(high ? 512 : 256, noise(), anisotropy)), { envMapIntensity: 0.4 }), { decal: { map: marks(), roughness: 0.95, fray: 1.25 }, noise: noiseMap() }));
+  const wicker = finish("bark", () => patch(standard(keep(wickerTile(high ? 512 : 256, noise(), anisotropy)), { envMapIntensity: 0.5 }), {}));
 
   // ---- Shared builders ------------------------------------------------------------------------
   /** A sawn board: grain along its longest side, end grain on its ends, and a tone of its own. */

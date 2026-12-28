@@ -25,6 +25,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # --freeze: the first run of the official base day freezes the baskets.
       - run: pnpm snapshots:publish --freeze
+        env:
+          HS_CSPRICEAPI_KEY: ${{ secrets.HS_CSPRICEAPI_KEY }}
       - name: Commit only public data
         run: |
           git add apps/web/src/paperOpenings.json apps/web/public/data/indicative-indexes.json apps/web/public/data/hsx-ohlcv.json
