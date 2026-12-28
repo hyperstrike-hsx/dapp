@@ -86,7 +86,7 @@ class Part:
                 if dist is not None:
                     occ += 1-dist/reach
             pixel.color = (*[min(1, max(0, c*(1-.88*occ/rays))) for c in color], 1)
-        if self.name not in {"Karst", "StranglerFig"}:
+        if self.name not in {"Karst", "StranglerFig", "Montipora"}:
             return obj
         # World-unit box projection, independent of the slope of each ledge.
         uv = mesh.uv_layers.new(name="Stone")
@@ -94,7 +94,8 @@ class Part:
             axis = max(range(3), key=lambda k: abs(face.normal[k]))
             for i in face.loop_indices:
                 p = self.points[mesh.loops[i].vertex_index]
-                uv.data[i].uv = (p[1 if axis == 0 else 0]/2.8, p[1 if axis == 2 else 2]/2.8)
+                scale = .36 if self.name == "Montipora" else 2.8
+                uv.data[i].uv = (p[1 if axis == 0 else 0]/scale, p[1 if axis == 2 else 2]/scale)
         return obj
 
 
@@ -283,7 +284,7 @@ def bake(name, options):
         mesh = obj.data
         if mesh.color_attributes.active_color is None:
             raise ValueError(f"Missing vertex colors on {obj.name}")
-        if obj.name in {"Karst", "StranglerFig"} and not mesh.uv_layers:
+        if obj.name in {"Karst", "StranglerFig", "Montipora"} and not mesh.uv_layers:
             raise ValueError(f"Missing UVs on {obj.name}")
         mesh.calc_loop_triangles()
         total += len(mesh.loop_triangles)

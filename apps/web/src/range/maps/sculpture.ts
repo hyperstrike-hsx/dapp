@@ -1,3 +1,4 @@
+import { relief, type Reef } from "./surfaces";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { Kit, RangeOptions, Transform } from "../kit";
@@ -67,9 +68,8 @@ function install(
   );
 }
 
-export function coastline(s: SetDress, options: RangeOptions, trees: Trees) {
-  const limestone = s.photo("sandstone_cracks");
-  limestone.normalScale.setScalar(1.3);
+export function coastline(s: SetDress, options: RangeOptions, trees: Trees, reef: Reef) {
+  const limestone = relief(s.mat(0xffffff, .82), reef.limestone, .038);
   const yaw = -1.65;
   const arch = site(44, 0, 3.8, yaw);
   const patches: Transform[] = [];
@@ -121,7 +121,7 @@ export function coastline(s: SetDress, options: RangeOptions, trees: Trees) {
   }
   install(s.kit, options.loadingManager, "atoll", {
     Karst: { material: limestone, sites: [arch], crowns: foliage },
-    Montipora: { material: s.mat(0xffffff, 0.68), sites: patches, casts: true },
+    Montipora: { material: relief(s.mat(0xffffff, 0.68), reef.polyps, .006), sites: patches, casts: true },
   });
 }
 

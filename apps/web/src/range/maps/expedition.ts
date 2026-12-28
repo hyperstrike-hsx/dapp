@@ -1,3 +1,4 @@
+import { relief, surface } from "./surfaces";
 import { coastline, stranglers } from "./sculpture";
 import { mounts, grove, islands } from "./fieldworks";
 import * as T from "three";
@@ -251,7 +252,8 @@ export function expedition(id: Site) {
         detail: "mid",
         hit: false,
       });
-      const stone = photo("sandstone_cracks", beach ? 0x827759 : 0x52603b);
+      const limestone = beach ? kit.track(surface(options, "limestone", 3.5)) : null;
+      const stone = limestone ? relief(mat(0xece3d6), limestone, .04) : photo("sandstone_cracks", 0x52603b);
       const rock = new T.DodecahedronGeometry(1, 3);
       const vertices = rock.attributes.position;
       for (let i = 0; i < vertices.count; i++) {
@@ -331,8 +333,9 @@ export function expedition(id: Site) {
           })),
           { detail: "mid", hit: false },
         );
-        islands(s, trees);
-        coastline(s, options, trees);
+        const reef = { limestone: limestone!, polyps: kit.track(surface(options, "polyps", 1.5)) };
+        islands(s, trees, reef);
+        coastline(s, options, trees, reef);
         trees.place(
           "shrub",
           Array.from({ length: 62 }, (_, i) => ({
@@ -342,7 +345,7 @@ export function expedition(id: Site) {
           })),
           { detail: "mid", hit: false },
         );
-        lagoon(s, sunward);
+        lagoon(s, sunward, reef);
         scare = tideLife(s, options.cue);
         footfall = (p, e) => {
           if (p.x > 0.05) scare?.(p, e * 0.65);

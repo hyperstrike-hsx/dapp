@@ -52,6 +52,7 @@ export type RangeLook = {
 };
 
 export type RangeEnvironment = {
+  registerBreakable?: (parts: THREE.InstancedMesh[], kind: import("./breakables").BreakableKind) => void;
   shootable: THREE.Object3D[];
   furnaceMeshes: THREE.Mesh[];
   furnace: THREE.Group;

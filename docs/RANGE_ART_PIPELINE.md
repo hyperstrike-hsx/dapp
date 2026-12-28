@@ -9,6 +9,8 @@ Use the [range art playbook](RANGE_ART_PLAYBOOK.md) for camera positions and vis
 
 ## Offline Blender scenery
 
+See [range landmarks and station trim](RANGE_LANDMARKS.md) for all 24 ranges. The following instructions cover the separate coastal, forest and shrine assets.
+
 The [geometry generator](../scripts/scenery/bake.py) and [bark generator](../scripts/scenery/bark.py) are the original source for these assets. They use Blender 4.5.3 through its Python module. Only the baked files in [public/scenery](../apps/web/public/scenery) ship with the game. A normal web build requires neither Python nor Blender.
 
 | Range | Blender mesh names | Triangles before instancing | Placement |

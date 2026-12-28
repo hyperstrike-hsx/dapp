@@ -1,3 +1,4 @@
+import { relief, type Reef } from "./surfaces";
 import * as T from "three";
 import { forestTexture } from "./ruin";
 
@@ -90,9 +91,9 @@ export function mounts(s: SetDress, outdoor: boolean, tropical: boolean) {
 
 // Irregular beach ridges with a pale tide scar, deep water notches and a
 // green crown. Unequal radial spacing keeps the silhouette detailed at sea level.
-export function islands(s: SetDress, trees: Trees) {
-  const { kit, rand, photo } = s;
-  const rock = photo("sandstone_cracks", 0xe9efe2);
+export function islands(s: SetDress, trees: Trees, reef: Reef) {
+  const { kit, rand } = s;
+  const rock = relief(s.mat(0xe9efe2), reef.limestone, .035);
   rock.vertexColors = true;
   const palms: TreeItem[] = [],
     bushes: TreeItem[] = [];

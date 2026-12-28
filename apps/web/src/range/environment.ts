@@ -2468,6 +2468,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   let rang = 0;
   return {
     ...range,
+    registerBreakable: fragile.add,
     // Gunfire flushes the pigeons; a bullet sets whatever hangs swinging.
     startle: life.startle,
     footfall: water.splash,

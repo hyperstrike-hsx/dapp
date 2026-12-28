@@ -36,6 +36,7 @@ import { localReflections } from "./range/roomLight";
 import { displayMaterial, projectUv } from "./range/environment";
 import { directions } from "./range/maps/venue";
 import { workshop, type RoomAction } from "./range/maps/workshop";
+import { addLandmarks } from "./range/maps/landmarks";
 import { buildMap } from "./range/maps";
 import { batchVisibility } from "./range/batchVisibility";
 import { leanShadowMaps, releasePictures } from "./range/memory";
@@ -1081,6 +1082,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     });
 
     const releaseHardware = installHardware(scene, exhibitGroups, heads);
+    addLandmarks(map, mapOptions, range, heads);
     refreshQuotes.current=()=>stations.forEach((list,i)=>{
       const texture=screenMaterials[i].emissiveMap;
       if(!texture)return;
@@ -1681,7 +1683,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       lookKickY = THREE.MathUtils.clamp(lookKickY + event.movementY * 0.00026, -0.028, 0.028);
       pitch = THREE.MathUtils.clamp(pitch, -1.28, 1.28);
     };
-    const traceRoom = shotQuery(shootableObjects);
+    let traceRoom: ReturnType<typeof shotQuery>;
     const projected = new THREE.Vector3();
     // A sight cue follows the top of the next silhouette. At narrow FOVs
     // it becomes an edge arrow, including when aiming away from the rack.
@@ -2429,6 +2431,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       if (disposed) return;
       // Include authored GLBs delivered through the loading manager. Keep
       // independent slot lists for the camera and its mirror.
+      traceRoom = shotQuery(shootableObjects);
       batches = batchVisibility(scene);
       if (range.reflection.uniforms.tReflection.value) reflectedBatches = batchVisibility(scene);
       // Light the room by itself: capture the lit scene, then again so the second

@@ -1,3 +1,4 @@
+import { relief, type Reef } from "./surfaces";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { waterMaterial } from "../water";
@@ -9,7 +10,7 @@ export const shoreDistance = (x: number, z: number) =>
 export const waterLine = (x: number, z: number) =>
   0.86 * T.MathUtils.smoothstep(shoreDistance(x, z), 0, 4.4);
 
-export function lagoon({ kit, rand, mat, put }: SetDress, sun: T.Vector3) {
+export function lagoon({ kit, rand, mat, put }: SetDress, sun: T.Vector3, tiles: Reef) {
   // Mask the HDR panorama's inland horizon while retaining the sky and sun
   // in the reflection probe. Fade to a bank of low maritime clouds.
   const sky = kit.track(
@@ -174,11 +175,11 @@ export function lagoon({ kit, rand, mat, put }: SetDress, sun: T.Vector3) {
       3,
     );
   const coral = mergeGeometries(twigs),
-    plate = new T.SphereGeometry(1, 10, 5),
-    base = new T.DodecahedronGeometry(1, 0);
+    plate = new T.SphereGeometry(1, 24, 10),
+    base = new T.DodecahedronGeometry(1, 2);
   twigs.forEach((g) => g.dispose());
-  const tones = [0xff663e, 0xffbb53, 0xab598f, 0xf5c18b].map((c) => mat(c)),
-    reef = mat(0x736c55);
+  const tones = [0xff663e, 0xffbb53, 0xab598f, 0xf5c18b].map((c) => relief(mat(c), tiles.polyps, .005)),
+    reef = relief(mat(0xa6a086), tiles.limestone, .022);
   for (let i = 0; i < 70; i++) {
     const x = 4.4 + rand() * 8,
       z = 12 - rand() * 45,
