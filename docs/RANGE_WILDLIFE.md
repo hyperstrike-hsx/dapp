@@ -36,6 +36,10 @@ The [worker](../apps/web/src/range/fauna.worker.ts) prepares alternate [triangle
 
 Each camera chooses its own list using its projection, render height and distance to the near side of the animal. The target is an estimated 0.42 pixels of geometric error. This is a rest-pose estimate. Animation and hair shading can change individual pixels. Check transitions in motion, especially across a scope zoom and in a reflection. The rig continues to move outside the camera view. The first view that needs the pose updates the GPU textures, even if a resting animal has not taken a new simulation step.
 
+The pose texture stores the transformed position, normal and comb direction. Each of its three spare alpha channels carries one component of the force at the hair root. The layers still calculate their own displacement and tangent. Keep shell and fin transforms and wind uniforms aligned when changing rigs.
+
+Chickens and crows have short down covering most of their body. The shader discards down above 30% of coat height. The renderer submits all triangles through the cutoff plus one guard layer. Above that height a second draw retains mixed boundaries and longer strands, preserving their original layer heights and triangle order. The base mesh and silhouette stay intact.
+
 The silhouette cards retain the original pose texel indices. The renderer skips roots that the pinned shader rejects at every viewing angle, preserving the order of the surviving cards. On High, the [scene pass](../apps/web/src/range/msaaPass.ts) resolves depth when a coat is visible. It draws the shell layers and silhouette cards with shader strand smoothing at full resolution over that depth, before postprocessing. The opaque body, eyes and room stay multisampled. Devices with direct multisampled texture rendering keep the single scene pass.
 
 Use `TRACK_WILDLIFE=1 node apps/web/benchmark-range.mjs` to follow each resident in turn. Add `FIRE_STRESS=1` to run the same camera movement after fire and traversal on each map. See the [frame-time results](RANGE_FRAME_TIMES.md).

@@ -1,3 +1,4 @@
+import { coastline, stranglers } from "./sculpture";
 import { mounts, grove, islands } from "./fieldworks";
 import * as T from "three";
 import {
@@ -331,6 +332,7 @@ export function expedition(id: Site) {
           { detail: "mid", hit: false },
         );
         islands(s, trees);
+        coastline(s, options, trees);
         trees.place(
           "shrub",
           Array.from({ length: 62 }, (_, i) => ({
@@ -367,6 +369,7 @@ export function expedition(id: Site) {
         });
       } else {
         grove(s, trees);
+        stranglers(s, options, trees);
         life.soaring("swift", {
           centre: [0, 0, -11],
           radius: 13,

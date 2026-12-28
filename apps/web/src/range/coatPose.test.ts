@@ -73,6 +73,15 @@ it("reuses one pose for all shells and fins without modifying the skin", async (
   const pose = coatPose(renderer, scene, levels);
   try {
     expect(pose).toBeDefined();
+    for (const mesh of [shells, fins]) {
+      expect(mesh.material.vertexShader).toContain(
+        "vec3(rootP.w, rootN.w, rootC.w)",
+      );
+      expect(mesh.material.vertexShader).not.toContain("sP = (modelMatrix");
+      expect(mesh.material.vertexShader).not.toContain(
+        "vec3 force = furForce(",
+      );
+    }
     const ids = fins.geometry.getAttribute("poseId");
     const kept = fins.geometry.getAttribute("iCoat");
     expect(ids.count).toBeGreaterThan(0);
@@ -181,3 +190,76 @@ it("preserves subpixel error across scopes and independent reflection sizes", ()
   expect(coatRange(levels, 2, 300, 2).count).toBe(120);
   expect(coatRange(levels, 0.3, 200, 1).count).toBe(600);
 });
+
+it("draws down at the roots and preserves every mixed feather boundary at the tips", async () => {
+  const bird = await createAnimal("chicken", {
+    seed: 9,
+    worker: false,
+    quality: "low",
+  });
+  const mesh = bird.object.getObjectByName(
+    "shells",
+  ) as T.Mesh<T.InstancedBufferGeometry>;
+  const g = mesh.geometry;
+  const src = (bird as unknown as { data: CoatData }).data;
+  const levels = {
+    radius: 0.3,
+    index: new Uint32Array(src.index),
+    ranges: [{ start: 0, count: src.index.length, error: 0 }],
+  };
+  const renderer = {
+    extensions: { has: () => true },
+    getRenderTarget: () => ({ height: 1000 }),
+  } as unknown as T.WebGLRenderer;
+  const pose = coatPose(renderer, bird.object, levels);
+  try {
+    expect(g.groups.length).toBe(2);
+    const skin = (mesh.material as T.ShaderMaterial[])[0];
+    const camera = new T.PerspectiveCamera();
+    const scene = new T.Scene();
+    const tint = g.getAttribute("aTint");
+    const idx = g.index!.array;
+    for (const quality of ["low", "high", "medium"] as const) {
+      bird.setQuality(quality);
+      const full = g.instanceCount;
+      const draw = (i: number) => {
+        const args = [
+          renderer,
+          scene,
+          camera,
+          g,
+          skin,
+          g.groups[i] as unknown as T.Group,
+        ] as const;
+        mesh.onBeforeRender(...args);
+        const info = {
+          ...g.drawRange,
+          layers: g.instanceCount,
+          offset: skin.uniforms.layerStart.value,
+        };
+        mesh.onAfterRender(...args);
+        expect(g.instanceCount).toBe(full);
+        return info;
+      };
+      const inner = draw(0),
+        outer = draw(1);
+      expect(inner.offset).toBe(0);
+      expect(inner.layers / full).toBeGreaterThan(0.3);
+      expect(outer.offset).toBe(inner.layers);
+      expect(outer.layers + inner.layers).toBe(full);
+      const kept = [];
+      for (let j = inner.start; j < inner.start + inner.count; j += 3) {
+        const face = [idx[j], idx[j + 1], idx[j + 2]];
+        if (face.some((i) => tint.getW(i) !== 9)) kept.push(...face);
+      }
+      expect(kept.length).toBeGreaterThan(0);
+      expect(kept.length).toBeLessThan(inner.count / 4);
+      expect(
+        Array.from(idx.slice(outer.start, outer.start + outer.count)),
+      ).toEqual(kept);
+    }
+  } finally {
+    pose?.dispose();
+    bird.dispose();
+  }
+}, 20000);

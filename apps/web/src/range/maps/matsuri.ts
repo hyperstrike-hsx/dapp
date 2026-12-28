@@ -1,3 +1,4 @@
+import { gilding } from "./sculpture";
 import * as T from "three";
 import { gateCraft, petalStorm } from "./sakura";
 import { createWind } from "../wind";
@@ -27,6 +28,7 @@ export function festival(
   options: import("../kit").RangeOptions,
 ) {
   const { kit, mat, put, box, rand } = s;
+  gilding(s, options);
   valley(s);
   const red = mat(0xc13213, 0.37),
     gold = mat(0xffbf55, 0.3, 0.67),

@@ -115,10 +115,10 @@ export function projectUv<T extends THREE.BufferGeometry>(geometry: T, metres: n
 // Keep the index when joining static fittings. Every triangle keeps its
 // original winding, normals, UVs and position in the shot-query face list.
 // Only sources without an index need a sequential one for mergeGeometries.
-export function indexedPart(source: THREE.BufferGeometry) {
+export function indexedPart(source: THREE.BufferGeometry, retainColor = false) {
   const part = source.clone();
   for (const name of Object.keys(part.attributes))
-    if (name !== "position" && name !== "normal" && name !== "uv") part.deleteAttribute(name);
+    if (name !== "position" && name !== "normal" && name !== "uv" && !(retainColor && name === "color")) part.deleteAttribute(name);
   indexRoundedGrid(part);
   if (!part.index) {
     const n = part.attributes.position.count;

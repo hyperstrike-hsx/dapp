@@ -1,3 +1,4 @@
+import { staticCells } from "../staticCells";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { paintedSteel, pbrMaterial } from "../pbr";
@@ -7,7 +8,7 @@ import { createLife } from "../life";
 import { createTrees, type TreeItem } from "../trees";
 import { createWind } from "../wind";
 import {
-  archedWall, canvasTexture, clothGeometry, createKit, projectUv, softBox, sunlitFromBoxes, worldBox,
+  archedWall, canvasTexture, clothGeometry, createKit, indexedPart, projectUv, softBox, sunlitFromBoxes, worldBox,
   type RangeEnvironment, type RangeOptions, type Transform,
 } from "../kit";
 
@@ -180,10 +181,9 @@ function xf(at: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], scale: V3 | number = 1) {
   return new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)), new THREE.Vector3(...s));
 }
 
-/** Non-indexed copy holding only position, normal and uv, so any two pieces can be merged. */
+/** Preserve the original index order, UV seams and shared vertices through batching. */
 function plain(geometry: THREE.BufferGeometry) {
-  const copy = geometry.index ? geometry.toNonIndexed() : geometry.clone();
-  for (const name of Object.keys(copy.attributes)) if (name !== "position" && name !== "normal" && name !== "uv") copy.deleteAttribute(name);
+  const copy = indexedPart(geometry);
   if (!copy.attributes.normal) copy.computeVertexNormals();
   if (!copy.attributes.uv) copy.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(copy.attributes.position.count * 2), 2));
   copy.clearGroups();
@@ -907,11 +907,14 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
   };
   const flush = () => {
     for (const batch of batches.values()) {
-      const mesh = new THREE.Mesh(mergeGeometries(batch.parts), batch.material);
+      const cells = batch.material.transparent ? [batch.parts] : staticCells(batch.parts);
+      for (const parts of cells) {
+        const mesh = new THREE.Mesh(mergeGeometries(parts), batch.material);
+        mesh.castShadow = batch.shadow;
+        mesh.receiveShadow = true;
+        scene.add(mesh);
+      }
       batch.parts.forEach((part) => part.dispose());
-      mesh.castShadow = batch.shadow;
-      mesh.receiveShadow = true;
-      scene.add(mesh);
     }
     batches.clear();
   };

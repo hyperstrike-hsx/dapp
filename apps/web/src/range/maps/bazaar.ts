@@ -1,9 +1,10 @@
+import { staticCells } from "../staticCells";
 import { heightNormals } from "../heightNormals";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import {
-  archedWall, canvasTexture, clothGeometry, createKit, projectUv, softDiscTexture, worldBox,
+  archedWall, canvasTexture, clothGeometry, createKit, indexedPart, projectUv, softDiscTexture, worldBox,
   type RangeEnvironment, type RangeOptions, type Transform,
 } from "../kit";
 import type { CueName } from "../cues";
@@ -1580,8 +1581,8 @@ export function buildBazaar(options: RangeOptions, kit = createKit(options)): Ra
   const IRON = 0x1b1a19, HEMP = 0xb89a6c;
   /** Bakes a locally built piece into the world and files it under a material. A piece that brings its own colours keeps them. */
   const emit = (key: BagKey, source: THREE.BufferGeometry, matrix: THREE.Matrix4, colour: THREE.ColorRepresentation = 0xffffff, gain = 1) => {
-    const geometry = source.index ? source.toNonIndexed() : source;
-    if (geometry !== source) source.dispose();
+    const geometry = indexedPart(source, true);
+    source.dispose();
     geometry.applyMatrix4(matrix);
     if (!geometry.attributes.color) {
       const tint = new THREE.Color(colour).multiplyScalar(gain), count = geometry.attributes.position.count, colours = new Float32Array(count * 3);
@@ -3048,16 +3049,19 @@ export function buildBazaar(options: RangeOptions, kit = createKit(options)): Ra
     scene.add(mesh);
   });
 
-  // One mesh per material for everything gathered above.
+  // Keep one batch for each shootable material and localise large decorative batches.
   const SHADOWED: BagKey[] = ["joinery", "brass", "pottery", "fabric", "gingham", "awning", "tunic", "check"], SOLID: BagKey[] = ["joinery", "brass", "pottery"];
   (Object.keys(bag) as BagKey[]).forEach((key) => {
     if (!bag[key].length) return;
-    const mesh = new THREE.Mesh(mergeGeometries(bag[key]), bagMaterial[key]);
+    const cells = SOLID.includes(key) || key === "hung" || bagMaterial[key].transparent ? [bag[key]] : staticCells(bag[key]);
+    for (const parts of cells) {
+      const mesh = new THREE.Mesh(mergeGeometries(parts), bagMaterial[key]);
+      mesh.castShadow = SHADOWED.includes(key);
+      mesh.receiveShadow = key !== "glow";
+      scene.add(mesh);
+      if (SOLID.includes(key)) kit.shootable.push(mesh);
+    }
     bag[key].forEach((part) => part.dispose());
-    mesh.castShadow = SHADOWED.includes(key);
-    mesh.receiveShadow = key !== "glow";
-    scene.add(mesh);
-    if (SOLID.includes(key)) kit.shootable.push(mesh);
   });
 
   // ---- Furnace -------------------------------------------------------------

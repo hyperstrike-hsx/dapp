@@ -1308,10 +1308,8 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
         roomShadows.push(object.shadow);
       }
     });
-    const batches = batchVisibility(scene);
-    // Keep independent slot lists so alternating views don't invalidate
-    // unchanged instance data or trigger a fresh upload each frame.
-    const reflectedBatches = range.reflection.uniforms.tReflection.value ? batchVisibility(scene) : undefined;
+    let batches: ReturnType<typeof batchVisibility>;
+    let reflectedBatches: typeof batches | undefined;
     let darkness = 0;
 
     const keys = new Set<string>();
@@ -2429,6 +2427,10 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       starting = true;
       await nextFrame();
       if (disposed) return;
+      // Include authored GLBs delivered through the loading manager. Keep
+      // independent slot lists for the camera and its mirror.
+      batches = batchVisibility(scene);
+      if (range.reflection.uniforms.tReflection.value) reflectedBatches = batchVisibility(scene);
       // Light the room by itself: capture the lit scene, then again so the second
       // capture includes one bounce of the first.
       range.update(performance.now());

@@ -101,6 +101,82 @@ function visibleShells(shells: T.Mesh, levels?: CoatLevels) {
   g.setIndex(new T.BufferAttribute(visible.subarray(0, packed[0].count), 1));
 }
 
+// Feather down (material 9) ends at 30% of coat height. Its outer
+// layers would discard every fragment, after transforming and rasterising
+// virtually the entire bird. Split the instanced draw at that exact height.
+// The second draw retains mixed triangles and the original strand heights.
+function splitDown(shells: T.Mesh, levels: CoatLevels) {
+  const g = shells.geometry;
+  const skin = shells.material as T.ShaderMaterial;
+  const tint = g.getAttribute("aTint");
+  const layer = "float(gl_InstanceID) + 1.0";
+  if (
+    !(g instanceof T.InstancedBufferGeometry) ||
+    g.groups.length ||
+    !tint ||
+    !skin.vertexShader.includes(`(${layer}) / uShells`) ||
+    !skin.fragmentShader.includes("if (down && h > 0.3) discard;") ||
+    !skin.fragmentShader.includes("down = abs(mat - 9.0) < 0.5") ||
+    skin.uniforms.uForceMat?.value !== -1
+  )
+    return;
+  let feathers = 0;
+  for (let i = 0; i < tint.count; i++) if (tint.getW(i) === 9) feathers++;
+  if (feathers < tint.count / 2) return;
+
+  const extra: number[] = [];
+  const outside = new Map<number, { start: number; count: number }>();
+  const src = levels.index;
+  for (const { start, count } of levels.ranges) {
+    const first = extra.length;
+    for (let i = start; i < start + count; i += 3) {
+      const a = src[i],
+        b = src[i + 1],
+        c = src[i + 2];
+      if (tint.getW(a) !== 9 || tint.getW(b) !== 9 || tint.getW(c) !== 9)
+        extra.push(a, b, c);
+    }
+    outside.set(start, {
+      start: src.length + first,
+      count: extra.length - first,
+    });
+  }
+  const index = new Uint32Array(src.length + extra.length);
+  index.set(src);
+  index.set(extra, src.length);
+  g.setIndex(new T.BufferAttribute(index, 1));
+  const offset = { value: 0 };
+  skin.uniforms.layerStart = offset;
+  skin.vertexShader =
+    "uniform float layerStart;\n" +
+    skin.vertexShader.replace(layer, layer + " + layerStart");
+  shells.material = [skin, skin];
+  g.addGroup(0, Infinity, 0);
+  g.addGroup(0, Infinity, 1);
+  const select = shells.onBeforeRender;
+  let fullCount = 0;
+  shells.onBeforeRender = function (...args) {
+    select.apply(this, args);
+    fullCount = g.instanceCount;
+    // Keep an extra layer at the cutoff to cover interpolation roundoff.
+    const inner = Math.min(
+      fullCount,
+      Math.floor(skin.uniforms.uShells.value * 0.3) + 1,
+    );
+    const outer = Object.is(args[5], g.groups[1]);
+    if (outer) {
+      const range = outside.get(g.drawRange.start)!;
+      g.setDrawRange(range.start, range.count);
+    }
+    offset.value = outer ? inner : 0;
+    g.instanceCount = outer ? fullCount - inner : inner;
+    skin.uniformsNeedUpdate = true;
+  };
+  shells.onAfterRender = () => {
+    g.instanceCount = fullCount;
+  };
+}
+
 // The pinned rig builds a silhouette card at every skin vertex, even on
 // bare surfaces. Compact only roots the shader rejects at every angle.
 // Preserve the original atlas addresses and blending order of all survivors.
@@ -174,12 +250,29 @@ export function coatPose(
   const end = shader.indexOf("attribute vec4 skinIndex;");
   const shellBlend = "dqsSkin(sP, sN, sC);";
   const finBlend = "dqsSkinW(sP, sN, sC, iSkinIndex, iSkinWeight);";
+  // Shells and fins are siblings on the same rig. Their transform and
+  // wind response are independent of view and hair layer. Evaluate the pinned
+  // rig's own code per root and pack force in the three unused alpha lanes.
+  const transform = shader.match(
+    /sP = \(modelMatrix [^;]+;\s+sN = normalize[^;]+;\s+sC = mat3[^;]+;\s+sC = normalize[^;]+;/,
+  )?.[0];
+  const force = shader.match(
+    /float hash31\(vec3 p\)[\s\S]*?vec3 furForce\([\s\S]*?return force;\s*}/,
+  )?.[0];
   // A different upstream rig can always use its own inline skinning path.
   if (
     start < 0 ||
     end < start ||
     !shader.includes(shellBlend) ||
     !cards.vertexShader.includes(finBlend) ||
+    !transform ||
+    !force ||
+    !cards.vertexShader.includes(transform) ||
+    !shader.includes("vec3 force = furForce(position, sN);") ||
+    !cards.vertexShader.includes("vec3 force = furForce(iPos, sN);") ||
+    !["uTime", "uWind", "uFurForce"].every(
+      (key) => skin.uniforms[key] && skin.uniforms[key] === cards.uniforms[key],
+    ) ||
     !skin.uniforms.uDQ
   )
     return;
@@ -198,7 +291,14 @@ export function coatPose(
   });
   const shaderMaterial = new T.RawShaderMaterial({
     glslVersion: T.GLSL3,
-    uniforms: { uDQ: skin.uniforms.uDQ, rows: { value: height } },
+    uniforms: {
+      uDQ: skin.uniforms.uDQ,
+      rows: { value: height },
+      rigWorld: { value: shells.matrixWorld },
+      uTime: skin.uniforms.uTime,
+      uWind: skin.uniforms.uWind,
+      uFurForce: skin.uniforms.uFurForce,
+    },
     depthTest: false,
     depthWrite: false,
     blending: T.NoBlending,
@@ -208,22 +308,29 @@ export function coatPose(
       in vec3 position, normal, aComb;
       in vec4 skinIndex, skinWeight;
       uniform float rows;
-      flat out vec3 posed, axis, comb;
+      uniform mat4 rigWorld;
+      uniform float uTime, uWind;
+      uniform vec3 uFurForce;
+      flat out vec3 posed, axis, comb, forceAtRoot;
+      ${force}
       ${shader.slice(start, end)}
       void main(){
-        posed=position; axis=normal; comb=aComb;
-        dqsSkinW(posed,axis,comb,skinIndex,skinWeight);
+        vec3 sP=position, sN=normal, sC=aComb;
+        dqsSkinW(sP,sN,sC,skinIndex,skinWeight);
+        ${transform.replaceAll("modelMatrix", "rigWorld")}
+        posed=sP; axis=sN; comb=sC;
+        forceAtRoot=furForce(position,sN);
         vec2 pixel=vec2(gl_VertexID & 255,gl_VertexID >> 8)+0.5;
         gl_Position=vec4(pixel*2.0/vec2(256.0,rows)-1.0,0.0,1.0);
         gl_PointSize=1.0;
       }`,
     fragmentShader: `
       precision highp float;
-      flat in vec3 posed, axis, comb;
+      flat in vec3 posed, axis, comb, forceAtRoot;
       layout(location=0) out vec4 p;
       layout(location=1) out vec4 n;
       layout(location=2) out vec4 c;
-      void main(){p=vec4(posed,1.);n=vec4(axis,0.);c=vec4(comb,0.);}`,
+      void main(){p=vec4(posed,forceAtRoot.x);n=vec4(axis,forceAtRoot.y);c=vec4(comb,forceAtRoot.z);}`,
   });
   const points = new T.Points(vertices, shaderMaterial);
   points.frustumCulled = false;
@@ -232,16 +339,26 @@ export function coatPose(
     material.uniforms.poseAtlas = { value: target.textures };
     material.vertexShader =
       "uniform highp sampler2D poseAtlas[3];\n" +
-      material.vertexShader.replace(
-        blend,
-        `
+      material.vertexShader
+        .replace(transform!, "")
+        .replace(
+          /vec3 force = furForce\((position|iPos), sN\);/,
+          "vec3 force = vec3(rootP.w, rootN.w, rootC.w);",
+        )
+        .replace(
+          blend,
+          `
         ivec2 atPose=ivec2(${index} & 255,${index} >> 8);
-        sP=texelFetch(poseAtlas[0],atPose,0).xyz;
-        sN=texelFetch(poseAtlas[1],atPose,0).xyz;
-        sC=texelFetch(poseAtlas[2],atPose,0).xyz;`,
-      );
+        vec4 rootP=texelFetch(poseAtlas[0],atPose,0);
+        vec4 rootN=texelFetch(poseAtlas[1],atPose,0);
+        vec4 rootC=texelFetch(poseAtlas[2],atPose,0);
+        sP=rootP.xyz;
+        sN=rootN.xyz;
+        sC=rootC.xyz;`,
+        );
   }
   reuse(skin, shellBlend, "gl_VertexID");
+  if (coat) splitDown(shells, coat);
   // Reject the same bald/short roots as the upstream silhouette shader
   // before fetching all three atlas textures for each corner of the card.
   const test = "L < uFinMinLen || !hairy(m) || iCoat.w < 0.05";

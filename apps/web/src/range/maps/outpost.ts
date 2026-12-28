@@ -1,3 +1,4 @@
+import { staticCells } from "../staticCells";
 import { hazardBody } from "../hazards";
 import * as THREE from "three";
 import { followSupports } from "../supportedDetails";
@@ -1067,7 +1068,7 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
   weather([cableMaterial], 0, 0.15, 0.8);
 
   // ---- Batching ------------------------------------------------------------
-  // Static pieces are baked into one mesh per material. "Fine" pieces skip the mirror pass and cast no shadow.
+  // Static pieces share a mesh per material and spatial cell. "Fine" pieces skip the mirror pass and cast no shadow.
   type Flags = { shadow?: boolean; hit?: boolean; fine?: boolean };
   const buckets = new Map<string, { material: THREE.Material; shadow: boolean; hit: boolean; fine: boolean; parts: THREE.BufferGeometry[] }>();
   const baked = { matrix: new THREE.Matrix4(), turn: new THREE.Quaternion(), euler: new THREE.Euler(), at: new THREE.Vector3(), size: new THREE.Vector3() };
@@ -1087,13 +1088,16 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
   };
   const flush = () => {
     for (const bucket of buckets.values()) {
-      const mesh = new THREE.Mesh(mergeGeometries(bucket.parts), bucket.material);
+      const cells = bucket.hit || bucket.material.transparent ? [bucket.parts] : staticCells(bucket.parts);
+      for (const parts of cells) {
+        const mesh = new THREE.Mesh(mergeGeometries(parts), bucket.material);
+        mesh.castShadow = bucket.shadow; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
+        mesh.name = `${bucket.material.name}${bucket.shadow ? "/shadow" : ""}${bucket.hit ? "/hit" : ""}`;
+        scene.add(mesh);
+        if (bucket.hit) kit.shootable.push(mesh);
+        if (bucket.fine) kit.mirrorHidden.push(mesh);
+      }
       bucket.parts.forEach((part) => part.dispose());
-      mesh.castShadow = bucket.shadow; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false;
-      mesh.name = `${bucket.material.name}${bucket.shadow ? "/shadow" : ""}${bucket.hit ? "/hit" : ""}`;
-      scene.add(mesh);
-      if (bucket.hit) kit.shootable.push(mesh);
-      if (bucket.fine) kit.mirrorHidden.push(mesh);
     }
     buckets.clear();
   };

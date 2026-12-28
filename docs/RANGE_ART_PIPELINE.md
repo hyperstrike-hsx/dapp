@@ -7,14 +7,48 @@ Use the [range art playbook](RANGE_ART_PLAYBOOK.md) for camera positions and vis
 - [Filament's material guide](https://google.github.io/filament/main/materials.html) describes filtering bright highlights to reduce shimmer. [Range lighting](../apps/web/src/range/pointLights.ts) uses an independent implementation. It estimates how quickly the normal map changes across adjacent pixels, then slightly broadens the highlight where that variation is high. The correction is capped at seams. It adds shader arithmetic, with no extra textures, draw calls or screen pass. Check a slow inspection of a polished receiver and wet paving at a grazing angle on both presets.
 - HyperStrike already uses 2K floor and brick maps from [Poly Haven](https://polyhaven.com/). Expand the material library where close surfaces still look uniform. Start with bamboo nodes, salt-weathered timber and chipped gilding. Keep albedo free of direct shadows. Match the size of the grain to the prop in metres and store roughness and normal data in linear space.
 
-## First asset trial
+## Offline Blender scenery
 
-**Atoll's waterline** offers one view of near, middle and distant detail. Record the current view from spawn, the shallow water beside the skiff and the opposite beach. Use the same time of day, lens, exposure and camera path after each change.
+The [geometry generator](../scripts/scenery/bake.py) and [bark generator](../scripts/scenery/bark.py) are the original source for these assets. They use Blender 4.5.3 through its Python module. Only the baked files in [public/scenery](../apps/web/public/scenery) ship with the game. A normal web build requires neither Python nor Blender.
 
-1. Make a small set of undercut limestone outcrops and exposed root clusters in Blender using [Infinigen](https://github.com/princeton-vl/infinigen) for variation. Pick three different silhouettes by hand. Keep crevices and overhangs in the silhouette mesh. Bake small pits and grain from a high-resolution sculpt. Put the wet band in world space at the tide line so rotating an instance cannot rotate the waterline.
-2. Clean the meshes with [MeshLab](https://www.meshlab.net/) or Blender. Inspect UV edges, backfaces, normals and the underside visible through the water. Export the render meshes and simple collision shapes separately. Keep every destructible prop, pivot and material identity separate from the rock batch.
-3. Prototype a sun-aligned sky using [Three Geospatial's precomputed scattering](https://github.com/takram-design-engineering/three-geospatial). Bake the distant sky to HDR and refresh the matching reflection probe. Keep the nearest islands as geometry so their overlap changes during a strafe. Check that the sun glint on the sea and the shadows share one direction.
-4. Apply the same process to broken trunks in Jungle and irregular branches in Matsuri. Preserve the existing wind controls and avoid duplicating a complete tree mesh for every variation.
+| Range | Blender mesh names | Triangles before instancing | Placement |
+| --- | --- | ---: | --- |
+| Atoll | Karst, Montipora | 24,072 | Sea arch with wind-driven palm crowns and branching shelves of coral |
+| Jungle | StranglerFig, Epiphyte | 18,128 | Buttress roots, lianas, foliage and wind-driven rosettes with separate bark colour and normal maps |
+| Matsuri | GiltPlumage, Lotus | 13,664 | Gilded feather relief on gate beams and pierced lotus screens on lamps |
+
+### Rebuild
+
+Run from the repository root. Omit the range name to export all three. Use a fresh directory for editable files. The generator refuses to replace an existing Blender file.
+
+```sh
+uv venv --python 3.11 output/sculpt
+uv pip install --python output/sculpt/bin/python -r scripts/scenery/requirements.txt
+output/sculpt/bin/python -B scripts/scenery/bake.py --editable output/artist-sources --output output/artist-build
+# After review, regenerate the shipped set from the scripts
+output/sculpt/bin/python -B scripts/scenery/bake.py
+```
+
+### Edit a source in Blender
+
+Work in metres, Z up. Preserve the origin and names of both meshes. Apply transforms and modifiers, remove any helper objects and limit each range to 30,000 source triangles. Preserve the active colour layer including baked cavity shading. Keep UVs on Karst and StranglerFig. The generator bakes occlusion into vertex colours when building the initial mesh. Exporting an edited file preserves those colours, so repaint shading after substantive shape changes. Save edited sources separately if they become the master for future releases.
+
+```sh
+output/sculpt/bin/python -B scripts/scenery/bake.py jungle --source output/artist-sources --output output/review
+# Publish the reviewed mesh and textures to the local game
+output/sculpt/bin/python -B scripts/scenery/bake.py jungle --source output/artist-sources
+```
+
+The [placement code](../apps/web/src/range/maps/sculpture.ts) owns the materials, crown anchors, wind, shadows and transforms. Update the anchors when moving a summit or branch. Each named part becomes one instanced batch. These pieces are decorative. Keep existing gameplay collision and destructible objects separate. The range loading manager waits for the selected room's geometry and textures before visibility setup.
+
+After checking the live views and target lanes, refresh the map card and rebake the affected reflections with the local server running. See [bake-probes.mjs](../apps/web/bake-probes.mjs) for the capture settings.
+
+```sh
+pnpm --filter @hyperstrike/web dev --port 5147
+# In another terminal with Playwright and Chrome
+RANGE_URL=http://127.0.0.1:5147 node apps/web/bake-probes.mjs atoll jungle matsuri
+SIGHTLINES=1 WILDLIFE=1 node apps/web/benchmark-range.mjs atoll jungle matsuri
+```
 
 ## Other useful experiments
 
@@ -31,7 +65,7 @@ Keep [Spark](https://github.com/sparkjsdev/spark) as a possible distant scenery 
 
 ## Shipping checks
 
-Record the source, license, model version, input rights and attribution with each asset. The projects above are candidates for evaluation. This change installs no external tools, weights or runtime packages.
+Record the source, license, model version, input rights and attribution with each asset. The optional experiments above have separate tool, data and model terms. The baked scenery uses original geometry and procedural vertex paint, with existing game materials applied at runtime.
 
 - Compare a single replacement with the original on the same machine and power source. Alternate the order across runs. Keep camera, GPU background activity and drawing buffer comparable.
 - Inspect seams, mip transitions and highlights while moving. Check market controls, aiming, collision, flashlight, reflection and destruction after export.
