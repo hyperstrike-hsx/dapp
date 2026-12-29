@@ -449,7 +449,7 @@ const HORIZON_FRAGMENT = /* glsl */`
 `;
 
 /** Collects the quads of the city and bakes them into one mesh per wall texture. */
-function createCity(elevation:number,sheets: Array<{ map: THREE.Texture; normalMap: THREE.Texture }>, lite: boolean) {
+function createCity(elevation:number,sheets: Array<{ map: THREE.Texture; normalMap: THREE.Texture }>, lite: boolean, halo:Halo, packed?:Float32Array) {
   const uniforms = { time: { value: 0 }, skyGain: { value: 1 }, moonDir: { value: TO_MOON.clone() } };
   const fogUniforms = () => ({ fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 }, fogNear: { value: 1 }, fogFar: { value: 2000 } });
   const materials = sheets.map((sheet, index) => new THREE.ShaderMaterial({
@@ -460,7 +460,54 @@ function createCity(elevation:number,sheets: Array<{ map: THREE.Texture; normalM
     fragmentShader: CITY_FRAGMENT,
     fog: true,
   }));
-  const STRIDE = 26, ZERO: V3 = [0, 0, 0];
+  /** Bakes what has been described so far, nearest first so the far city is rejected by depth. */
+  const bake = (scene: THREE.Scene, mirrorHidden: THREE.Object3D[], track: <T extends { dispose: () => void }>(item: T) => T) => {
+    const quads = packed ? [] : cityPlan(!lite, halo);
+    let offset = 0;
+    for (let sheet = 0; sheet < materials.length; sheet += 1) for (const mirror of [true, false]) {
+      const list = quads.filter(q => q.sheet === sheet && q.mirror === mirror).sort((a,b) => a.at-b.at);
+      const count = packed ? packed[offset++] : list.length;
+      if (!count) continue;
+      const data = packed ? packed.subarray(offset, offset + count * STRIDE * 4) : new Float32Array(count * STRIDE * 4);
+      offset += data.length;
+      list.forEach((quad,i) => data.set(quad.data,i*STRIDE*4));
+      const index = new Uint32Array(count * 6);
+      for (let i=0;i<count;i++) {
+        if(elevation)for(let k=0;k<4;k++)data[(i*4+k)*STRIDE+1]-=elevation;
+        index.set([i*4,i*4+1,i*4+2,i*4,i*4+2,i*4+3],i*6);
+      }
+      const buffer = new THREE.InterleavedBuffer(data, STRIDE), geometry = track(new THREE.BufferGeometry());
+      if (packed) geometry.name = "Blender / night district";
+      const attribute = (name: string, size: number, offset: number) => geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(buffer, size, offset));
+      attribute("position", 3, 0); attribute("normal", 3, 3); attribute("uv", 2, 6); attribute("aCell", 4, 8);
+      attribute("aWin", 4, 12); attribute("aLook", 4, 16); attribute("aTint", 3, 20); attribute("aWash", 3, 23);
+      geometry.setIndex(new THREE.BufferAttribute(index, 1));
+      geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, -9), 900);
+      const mesh = new THREE.Mesh(geometry, materials[sheet]);
+      mesh.userData.infrastructure = true;
+      mesh.name = `city ${materials[sheet].name}${mirror ? "" : " detail"}`;
+      mesh.frustumCulled = false;
+      mesh.matrixAutoUpdate = false;
+      scene.add(mesh);
+      if (!mirror) mirrorHidden.push(mesh);
+    }
+    if (packed) {
+      for (; offset < packed.length; offset+=6)
+        halo([packed[offset],packed[offset+1],packed[offset+2]],packed[offset+3],packed[offset+4],!!packed[offset+5]);
+    }
+    materials.forEach(track);
+  };
+  return { uniforms, fogUniforms, bake };
+}
+type Halo = (at:V3, colour:number, gain:number, big:boolean)=>void;
+const STRIDE = 26;
+  const screenRect = { x0: -27, x1: -11, y0: 39.6, y1: 50.4, z: -69.36 };
+  const site = { x0: 64, x1: 88, z0: -72, z1: -48, top: 72 };
+  const roadY = -2.4, roadX0 = 45.5, roadX1 = 58.5, roadRun = 520;
+
+// The same authoring plan feeds the Blender bake and the offline fallback.
+export function cityPlan(high:boolean, halo:Halo) {
+  const ZERO: V3 = [0, 0, 0];
   const quads: Array<{ sheet: number; mirror: boolean; at: number; data: Float32Array }> = [];
   // The frame buildings are described in: a turn about the vertical, then an offset.
   let fc = 1, fs = 0, fx = 0, fz = 0;
@@ -573,72 +620,6 @@ function createCity(elevation:number,sheets: Array<{ map: THREE.Texture; normalM
       else slab(sheet, face, x0 - out, x0, y0, y1, z0 + u0, z0 + u1, { ...o, skip: "e" });
     }, side === "n" || side === "s" ? x1 - x0 : z1 - z0);
   };
-  /** Bakes what has been described so far, nearest first so the far city is rejected by depth. */
-  const bake = (scene: THREE.Scene, mirrorHidden: THREE.Object3D[], track: <T extends { dispose: () => void }>(item: T) => T) => {
-    for (let sheet = 0; sheet < materials.length; sheet += 1) for (const mirror of [true, false]) {
-      const list = quads.filter((quad) => quad.sheet === sheet && quad.mirror === mirror).sort((p, q) => p.at - q.at);
-      if (!list.length) continue;
-      const data = new Float32Array(list.length * STRIDE * 4), index = new Uint32Array(list.length * 6);
-      list.forEach((quad, i) => {
-        data.set(quad.data, i * STRIDE * 4);
-        if(elevation)for(let k=0;k<4;k++)data[(i*4+k)*STRIDE+1]-=elevation;
-        index.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
-      });
-      const buffer = new THREE.InterleavedBuffer(data, STRIDE), geometry = track(new THREE.BufferGeometry());
-      const attribute = (name: string, size: number, offset: number) => geometry.setAttribute(name, new THREE.InterleavedBufferAttribute(buffer, size, offset));
-      attribute("position", 3, 0); attribute("normal", 3, 3); attribute("uv", 2, 6); attribute("aCell", 4, 8);
-      attribute("aWin", 4, 12); attribute("aLook", 4, 16); attribute("aTint", 3, 20); attribute("aWash", 3, 23);
-      geometry.setIndex(new THREE.BufferAttribute(index, 1));
-      geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, -9), 900);
-      const mesh = new THREE.Mesh(geometry, materials[sheet]);
-      mesh.userData.infrastructure = true;
-      mesh.name = `city ${materials[sheet].name}${mirror ? "" : " detail"}`;
-      mesh.frustumCulled = false;
-      mesh.matrixAutoUpdate = false;
-      scene.add(mesh);
-      if (!mirror) mirrorHidden.push(mesh);
-    }
-    quads.length = 0;
-    materials.forEach(track);
-  };
-  return { uniforms, fogUniforms, at, wall, plate, pool, slab, mass, tube, bar, relief, bake, count: () => quads.length };
-}
-
-export const SKY_INTENSITY = 1.1;
-
-
-export const nightLook={
-  sky: "/environment/rooftop_night-2k.hdr", skyIntensity: SKY_INTENSITY, skyRotation: 0, skyClamp: 12,
-  background: 0x1a1430, fog: 0x775965, fogDensity: 0.0042,
-};
-
-// The same district is visible from both the roof and the high ward.
-// Keep the road, roofs, room lights and skyline on the same datum.
-export function nightDistrict(kit:Kit,options:RangeOptions,roof?:{
-  brick:Sheet;board:Sheet;iron:Sheet;
-  halo:(at:V3,colour:number,gain:number,big:boolean)=>void;
-}){
-  const {scene,high,anisotropy,track}=kit;
-  const brick=roof?.brick??kit.wall("clinker",2.6);
-  const board=roof?.board??kit.wall("aggregate");
-  const iron=roof?.iron??kit.photoSet("/textures/corrugated_iron_02-2k",1,1,false);
-  const halo=roof?.halo??(()=>{});
-  const elevation=roof?0:69.6;
-  // ---- The city --------------------------------------------------------------
-  // Laid out around the roof like a real district: a lane and two close neighbours down range with
-  // a canyon between them that ends on a tall tower, towers looming over both side walls, an
-  // elevated expressway along the +x avenue, a hotel and an office tower behind the stair core,
-  // then rings of towers out to where the haze takes them.
-  const cityTexture = (url: string, colour: boolean) => {
-    const texture = track(new THREE.TextureLoader(options.loadingManager).load(url));
-    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-    texture.anisotropy = anisotropy;
-    if (colour) texture.colorSpace = THREE.SRGBColorSpace;
-    return texture;
-  };
-  const plaster = { map: cityTexture("/textures/painted_plaster_wall-2k/diffuse.jpg", true), normalMap: cityTexture("/textures/painted_plaster_wall-2k/normal-gl.jpg", false) };
-  const city = createCity(elevation,[brick, board, plaster, iron], !high);
-  const { at, wall, plate, pool, slab, mass, tube, bar, relief } = city;
   const windows = (kind: number, bay: number, storey: number, margin: number, sill: number, head: number, reveal: number, lit: number, warmth: number, tint: V3, seed: number, scale = 0.38): Face =>
     ({ kind, cell: [bay, storey], win: [margin, sill, head, reveal], look: [lit, warmth, 0, scale], tint, seed });
   const plain = (tint: V3, scale = 0.38, gloss = 0.2): Face => ({ kind: 0, cell: [1, 1], win: [0, 0, 0, 0], look: [gloss, 0, 0, scale], tint, seed: 0 });
@@ -819,7 +800,7 @@ export function nightDistrict(kit:Kit,options:RangeOptions,roof?:{
   }
 
   // C: a concrete slab block behind the loft building: ribbon windows, sun shades, a video wall.
-  const screenRect = { x0: -27, x1: -11, y0: 39.6, y1: 50.4, z: -69.36 };
+
   {
     const x0 = -41, x1 = -9, z0 = -100, z1 = -70, top = 64;
     footprints.push([x0, x1, z0, z1]);
@@ -887,7 +868,7 @@ export function nightDistrict(kit:Kit,options:RangeOptions,roof?:{
   }
 
   // E: a tower going up beyond the expressway: bare frame, open floors, a hoist, two cranes.
-  const site = { x0: 64, x1: 88, z0: -72, z1: -48, top: 72 };
+
   {
     const { x0, x1, z0, z1, top } = site;
     footprints.push([x0, x1, z0, z1]);
@@ -1204,7 +1185,7 @@ export function nightDistrict(kit:Kit,options:RangeOptions,roof?:{
   }
 
   // The expressway on its viaduct along the +x avenue, a little below the deck.
-  const roadY = -2.4, roadX0 = 45.5, roadX1 = 58.5, roadRun = 520;
+
   {
     plate(CONCRETE, { kind: 8, cell: [3.25, 28], win: [0, 0, 0, 0], look: [0, 0, 0, 0], tint: [1, 1, 1], seed: 0 }, roadX0 - 1, -roadRun, roadX1 + 1, roadRun, roadY, true, far);
     slab(CONCRETE, concretePlain, roadX0 - 1, roadX1 + 1, roadY - 0.6, roadY, -roadRun, roadRun, { ...far, skip: "tns" });
@@ -1241,6 +1222,43 @@ export function nightDistrict(kit:Kit,options:RangeOptions,roof?:{
 
   // The ground far below, and the haze that closes the horizon over the sky photograph's own foreground.
   plate(CONCRETE, { kind: 9, cell: [1, 1], win: [0, 0, 0, 0], look: [0, 0, 0, 0], tint: [1, 1, 1], seed: 0 }, -640, -649, 640, 631, STREET, true, far);
+  return quads;
+}
+
+export const SKY_INTENSITY = 1.1;
+
+
+export const nightLook={
+  sky: "/environment/rooftop_night-2k.hdr", skyIntensity: SKY_INTENSITY, skyRotation: 0, skyClamp: 12,
+  background: 0x1a1430, fog: 0x775965, fogDensity: 0.0042,
+};
+
+// The same district is visible from both the roof and the high ward.
+// Keep the road, roofs, room lights and skyline on the same datum.
+export function nightDistrict(kit:Kit,options:RangeOptions,roof?:{
+  brick:Sheet;board:Sheet;iron:Sheet;
+  halo:(at:V3,colour:number,gain:number,big:boolean)=>void;
+}){
+  const {scene,high,anisotropy,track}=kit;
+  const brick=roof?.brick??kit.wall("clinker",2.6);
+  const board=roof?.board??kit.wall("aggregate");
+  const iron=roof?.iron??kit.photoSet("/textures/corrugated_iron_02-2k",1,1,false);
+  const halo=roof?.halo??(()=>{});
+  const elevation=roof?0:69.6;
+  // ---- The city --------------------------------------------------------------
+  // Laid out around the roof like a real district: a lane and two close neighbours down range with
+  // a canyon between them that ends on a tall tower, towers looming over both side walls, an
+  // elevated expressway along the +x avenue, a hotel and an office tower behind the stair core,
+  // then rings of towers out to where the haze takes them.
+  const cityTexture = (url: string, colour: boolean) => {
+    const texture = track(new THREE.TextureLoader(options.loadingManager).load(url));
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.anisotropy = anisotropy;
+    if (colour) texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+  };
+  const plaster = { map: cityTexture("/textures/painted_plaster_wall-2k/diffuse.jpg", true), normalMap: cityTexture("/textures/painted_plaster_wall-2k/normal-gl.jpg", false) };
+  const city = createCity(elevation,[brick, board, plaster, iron], !high, halo, options.skyline?.slice());
   city.bake(scene, kit.mirrorHidden, track);
   kit.updates.push((now) => {
     city.uniforms.time.value = now / 1000;

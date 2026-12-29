@@ -92,7 +92,7 @@ function rod(a: V3, b: V3, radius: number, segments = 6) {
 /** A square-section member between two points; `w` lies in the plane of the member and the vertical where it can. */
 function beam(a: V3, b: V3, w: number, d = w) {
   const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b);
-  const geometry = new THREE.BoxGeometry(w, from.distanceTo(to), d);
+  const geometry = structuralBox(w, from.distanceTo(to), d, 2.4);
   geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize()));
   geometry.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
   return geometry;
@@ -2447,7 +2447,7 @@ export function buildDocks(options: RangeOptions, kit = createKit(options)): Ran
   // Crane rails let into the quay, and the paint that keeps people off them.
   const linePaint = new THREE.MeshStandardMaterial({ color: 0xb8891c, roughness: 0.7, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   for (const x of [13.6, 23.4]) {
-    far(new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 173), metals.brushed), [x, 0.012, -68.5]);
+    far(new THREE.Mesh(structuralBox(0.09, 0.05, 173, 2.4), metals.brushed), [x, 0.012, -68.5]);
     for (const side of [-0.75, 0.75]) {
       const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 173), linePaint);
       stripe.rotation.x = -Math.PI / 2;

@@ -1,7 +1,7 @@
-import { architecture, fittedPart } from "../architecture";
+import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import { relief, surface } from "./surfaces";
-import { coastline, stranglers } from "./sculpture";
+import { coastline, longhouses, stranglers } from "./sculpture";
 import { mounts, grove } from "./fieldworks";
 import * as T from "three";
 import {
@@ -242,7 +242,7 @@ export function expedition(id: Site) {
         Array.from({ length: count }, (_, i) => ({
           at: [
             (beach || i % 2 ? -1 : 1) *
-              ((beach ? 13.95 : 10.1) + rand() * spread),
+              ((beach ? 20.25 : 10.1) + rand() * spread),
             0,
             13 - rand() * 54,
           ],
@@ -250,15 +250,18 @@ export function expedition(id: Site) {
           scale: 0.66 + rand() * 0.55,
           lean: rand() * 0.24,
         }));
-      trees.place("datePalm", plants(beach ? 32 : 14, 10), {
+      // Keep trunks and crowns outside the roof and stair footprints.
+      const clearHuts = (items:TreeItem[]) => items.filter(({at:[x,,z]}) =>
+        x < 0 || x > 16.4 || ![-25,-12,1,14].some(c => Math.abs(z-c)<3.35));
+      trees.place("datePalm", clearHuts(plants(beach ? 32 : 14, 10)), {
         detail: "mid",
         hit: false,
       });
-      trees.place("fanPalm", plants(beach ? 16 : 56, 7), {
+      trees.place("fanPalm", clearHuts(plants(beach ? 16 : 56, 7)), {
         detail: "mid",
         hit: false,
       });
-      trees.place("shrub", plants(beach ? 44 : 110, 6), {
+      trees.place("shrub", clearHuts(plants(beach ? 44 : 110, 6)), {
         detail: "mid",
         hit: false,
       });
@@ -284,7 +287,7 @@ export function expedition(id: Site) {
           rock,
           stone,
           [
-            far ? rand() * (beach ? 31 : 60) - 30 : side * (15.8 + rand() * 10),
+            far ? rand() * (beach ? 31 : 60) - 30 : side * ((beach ? 26 : side > 0 ? 23 : 15.8) + rand() * 10),
             -0.28,
             far ? -36 - rand() * 9 : 15 - rand() * 54,
           ],
@@ -296,48 +299,12 @@ export function expedition(id: Site) {
           [rand() * 0.35, rand() * 6, 0.12],
         );
       }
-      const timber = photo("weathered_brown_planks", 0x986c42);
-      // Stilt huts with slatted walls and overhanging pitched eaves.
-      const tin = photo("corrugated_iron_02", beach ? 0x2d99a2 : 0x655a3d);
-      const roofSheet = fittedPart("roofSheet", 1, 1, 1, 1);
-      const stilt = joinery("cedar", 1, 1, 1, 1);
-      for (const z of [-25, -12, 1, 14]) {
-        const x = beach ? -11.87 : 11.87;
-        const front = beach ? 1 : -1;
-        for (let i = 0; i < 5; i++) {
-          box(timber, x - front * 1.6, 1.26 + i * 0.45, z, 0.1, 0.41, 4.1);
-          box(timber, x + front * 1.6, 1.22 + i * 0.185, z, 0.09, 0.18, 4.04);
-        }
-        for (const dz of [-2, 0, 2])
-          box(timber, x, 3.56, z + dz, 4.11, 0.12, 0.17);
-        for (let i = -6; i <= 6; i++)
-          box(timber, x + front * 1.59, 3.18, z + i * 0.29, 0.1, 0.56, 0.091);
-        for (let i = 0; i < 4; i++)
-          box(timber, x, 3.44 + i * 0.224, z - 2, (4 - i) * 0.81, 0.215, 0.1);
-        box(timber, x, 4.45, z, 0.19, 0.16, 5.6);
-        for (const dx of [-1.6, 1.6])
-          for (const dz of [-2, 2])
-            put(stilt, timber, [x + dx, 2, z + dz], [0.17, 4, 0.17]);
-        box(timber, x, 1.04, z, 3.8, 0.2, 5.1);
-        for (const side of [-1, 1]) {
-          for (let i = 0; i < 10; i++)
-            box(timber, x, 1.22 + i * 0.22, z + side * 2, 3.45, 0.212, 0.09);
-          put(
-            roofSheet,
-            tin,
-            [x + side * 1.1, 3.93, z],
-            [2.5, 0.1, 5.5],
-            [0, 0, -side * 0.42],
-          );
-          box(timber, x + side * 1.6, 2.1, z, 0.1, 0.1, 4.2);
-        }
-      }
       if (beach) {
         // A low spit of palms behind the ramp, breaking up the far sand bank.
         trees.place(
           "datePalm",
           Array.from({ length: 11 }, (_, i) => ({
-            at: [-16 + i * 1.72, 0, -29 - rand() * 5] as Vec,
+            at: [-18 + i * 1.72, 0, -28.35 - rand() * .23] as Vec,
             yaw: i * 2.3,
             scale: 0.64 + 0.5 * rand(),
             lean: 0.32 * rand(),
@@ -346,10 +313,14 @@ export function expedition(id: Site) {
         );
         const reef = { limestone: limestone!, polyps: kit.track(surface(options, "polyps", 1.5)), time: { value: 0 } };
         coastline(s, options, trees, reef);
+        trees.place("fanPalm", [-20,-6.5,6.2,17].flatMap((z,i) =>
+          [-12,-15,-17].map((x,j)=>({
+            at: [x,0,z+j*.37] as Vec, scale:.69+.13*j, yaw: i*1.72+j, lean:.16,
+          }))), {detail:"mid",hit:false});
         trees.place(
           "shrub",
           Array.from({ length: 62 }, (_, i) => ({
-            at: [-10.23 - rand() * 3, 0, 13 - i * 0.72] as Vec,
+            at: [-11.4 - rand() * 3, 0, 8.86 - Math.floor(i / 21) * 13 - (i % 21) * 0.215] as Vec,
             yaw: 6.28 * rand(),
             scale: 0.52 + rand() * 0.83,
           })),
@@ -381,6 +352,9 @@ export function expedition(id: Site) {
           count: 4,
         });
       } else {
+        longhouses(s, options);
+        const timber = photo("weathered_brown_planks", 0x986c42);
+        const stilt = joinery("cedar", 1, 1, 1, 1);
         grove(s, trees);
         stranglers(s, options, trees);
         life.soaring("swift", {

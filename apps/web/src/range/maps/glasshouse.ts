@@ -1620,8 +1620,8 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
     const props = createProps(kit, { seed: 5 });
     const P = (x: number, y: number, z: number, yaw = 0, scale = 1): PropItem => ({ position: [x, y, z], rotation: [0, yaw, 0], scale: [scale, scale, scale] });
     const dressing = [
-      props.place("sack", [P(-8.75, 0, 8.62, 0.4), P(-9.18, 0, 8.25, 1.9, 0.92), P(8.95, 0, 8.3, 2.6)]),
-      props.place("sackLying", [P(-7.5, 0, 8.72, 0.25), P(-7.46, 0.2, 8.7, 0.1), P(-7.52, 0.4, 8.74, 0.32)]),
+      props.place("sack", [P(-8.75, 0, 8.62, 0.4), P(-9.23, 0, 8.39, 1.9, 0.92), P(8.95, 0, 8.3, 2.6)]),
+      props.place("sackLying", [P(-7.37, 0, 8.72, 0.25), P(-7.36, 0.2, 8.7, 0.1), P(-7.39, 0.4, 8.74, 0.32)]),
       props.place("sackOpen", [{ ...P(-8.2, 0, 8.6, 1.1), tint2: 0x3a2a1c }]),
       props.place("crateSlat", [P(-7.3, 0, 9.28, 0.05), P(-8.7, 0, 9.3, -0.04), P(8.95, 0, 9.2, 0.1), P(8.93, 0.38, 9.22, -0.12)]),
       props.place("crateSmall", [P(-9.12, 0, 7.75, 1.5)]),

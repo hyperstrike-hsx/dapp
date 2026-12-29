@@ -116,7 +116,7 @@ export function streamFinish(
 
 export function surface(
   options: RangeOptions,
-  name: "granite" | "limestone" | "polyps" | "ashlar" | "copper",
+  name: "cedar" | "sailcloth" | "granite" | "limestone" | "polyps" | "ashlar" | "copper",
   x: number,
   y = x,
 ) {
@@ -131,6 +131,8 @@ export function surface(
     options.renderer.capabilities.getMaxAnisotropy(),
   );
   const depth = {
+    cedar: 0.005,
+    sailcloth: 0.0015,
     polyps: 0.004,
     limestone: 0.012,
     granite: 0.013,

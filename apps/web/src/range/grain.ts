@@ -12,10 +12,30 @@ const sheets = {
   ground: ["sand", "snow", "asphalt", "soil"],
   manufactured: ["rubber", "polymer", "ceramic", "enamel"],
 } as const;
-type Sheet = keyof typeof sheets;
-type Grain = (typeof sheets)[Sheet][number];
+export const districts = {
+  lagoon: ["atoll", "docks", "canal"],
+  temple: ["matsuri", "jungle", "glasshouse"],
+  forge: ["foundry", "reactor", "hangar"],
+  chapel: ["cathedral", "piazza", "cinema"],
+  medina: ["bazaar", "courtyard", "ruin"],
+  uptown: ["rooftop", "office", "hospital"],
+  transit: ["metro", "yard", "dam"],
+  alpine: ["outpost", "vault", "eclipse"],
+} satisfies Record<string, import("./mapList").RangeMapId[]>;
+type District = keyof typeof districts;
+type Sheet = keyof typeof sheets | District;
+const local: Partial<Record<Grain, number>> = {
+  concrete: 0,
+  marble: 0,
+  timber: 1,
+  oak: 1,
+  painted: 2,
+  iron: 2,
+  canvas: 3,
+};
+type Grain = (typeof sheets)[keyof typeof sheets][number];
 const cells = new Map<string, [Sheet, number]>();
-for (const name of Object.keys(sheets) as Sheet[])
+for (const name of Object.keys(sheets) as (keyof typeof sheets)[])
   sheets[name].forEach((value, i) => cells.set(value, [name, i]));
 
 export function grainFor(m: T.MeshStandardMaterial, hint: string): Grain {
@@ -114,11 +134,13 @@ const detail = `
 }
 `;
 
-export function dressSurfaces({
-  renderer,
-  loadingManager,
-  scene,
-}: RangeOptions) {
+export function dressSurfaces(
+  { renderer, loadingManager, scene }: RangeOptions,
+  id?: import("./mapList").RangeMapId,
+) {
+  const district = (Object.keys(districts) as District[]).find((key) =>
+    districts[key].some((range) => range === id),
+  );
   const loader = new T.TextureLoader(loadingManager);
   const textures = new Map<Sheet, T.Texture>();
   const samplers = new Map<Sheet, { value: T.Texture }>();
@@ -159,7 +181,11 @@ export function dressSurfaces({
           " " +
           (mesh.userData.breakKind ?? ""),
       );
-      const [sheet, index] = cells.get(name)!;
+      const slotIndex = local[name];
+      const [sheet, index] =
+        district && slotIndex !== undefined
+          ? ([district, slotIndex] as const)
+          : cells.get(name)!;
       let texture = textures.get(sheet);
       if (!texture) {
         texture = loader.load("/scenery/grain/" + sheet + ".webp");
@@ -202,13 +228,15 @@ export function dressSurfaces({
       const cell = new T.Vector4(
         (index % 2) * 0.5,
         index >= 2 ? 0.5 : 0,
-        sheet === "soft"
-          ? 6
-          : sheet === "mineral"
-            ? 1.8
-            : sheet === "ground"
-              ? 3
-              : 3.8,
+        sheet === district
+          ? [1.32, 1.8, 3.2, 4.2][index]
+          : sheet === "soft"
+            ? 6
+            : sheet === "mineral"
+              ? 1.8
+              : sheet === "ground"
+                ? 3
+                : 3.8,
         m.map ? 1.38 : 2.1,
       );
       const base = m.onBeforeCompile,

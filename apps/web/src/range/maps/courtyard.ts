@@ -16,7 +16,7 @@ import {
 } from "../kit";
 
 const cutStock = architecture("courtyard");
-const structuralBox = (w: number, h: number, d: number, metres: number) => cutStock(w, h, d, metres) ?? worldBox(w, h, d, metres);
+const structuralBox = (w: number, h: number, d: number, metres = 2.4) => cutStock(w, h, d, metres) ?? worldBox(w, h, d, metres);
 
 // Dust Court: a walled desert courtyard under a midday sun.
 //
@@ -1202,7 +1202,7 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
   const buttress = joinery("pier", 0.5, 4.3, 0.6, 3);
   instances(buttress, wallPlaster, buttressZ.flatMap((z) => [-1, 1].map((side) => ({ position: [side * 9.36, 2.15, z] as V3, rotation: [0, 0, side * 0.045] as V3 }))));
   instances(softBox(0.62, 0.16, 0.72, 0.04, 3), capPlaster, buttressZ.flatMap((z) => [-1, 1].map((side) => ({ position: [side * 9.28, 4.36, z] as V3 }))), false);
-  instances(grain(new THREE.BoxGeometry(0.6, 0.6, 0.7), 1.2), brick, buttressZ.flatMap((z) => [-1, 1].map((side) => ({ position: [side * 9.3, 0.3, z] as V3 }))), false, false);
+  instances(grain(structuralBox(0.6, 0.6, 0.7), 1.2), brick, buttressZ.flatMap((z) => [-1, 1].map((side) => ({ position: [side * 9.3, 0.3, z] as V3 }))), false, false);
 
   // Gatehouse behind the firing line and the end wall behind the control centre.
   const GATE_DOOR = { x: -7.9, width: 1.3, spring: 1.95 }, GATE_WINDOW = { x: 7.9, width: 1.0, sill: 1.4, spring: 2.35 }, LOFT = { width: 0.8, sill: 4.7, spring: 5.5 };
@@ -1519,11 +1519,11 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
       for (let floor = 0; floor < floors; floor += 1) for (let column = 0; column < columns; column += 1) {
         if ((index * 3 + floor * 5 + column * 7) % 5 < 2) continue;
         const tall = (index + column) % 4 === 0;
-        add(tier.dark, new THREE.BoxGeometry(tall ? 0.7 : 0.95, tall ? 1.9 : 1.3, 0.3), [x + (column + 0.5 - columns / 2) * (w / columns), top - 1.9 - floor * 3.1, z + d / 2]);
+        add(tier.dark, structuralBox(tall ? 0.7 : 0.95, tall ? 1.9 : 1.3, 0.3), [x + (column + 0.5 - columns / 2) * (w / columns), top - 1.9 - floor * 3.1, z + d / 2]);
       }
-      for (let floor = 0; floor < floors; floor += 1) if ((index + floor) % 2 === 0) add(tier.dark, new THREE.BoxGeometry(0.3, 1.3, 0.95), [x + w / 2, top - 1.9 - floor * 3.1, z + (r() - 0.5) * d * 0.5]);
+      for (let floor = 0; floor < floors; floor += 1) if ((index + floor) % 2 === 0) add(tier.dark, structuralBox(0.3, 1.3, 0.95), [x + w / 2, top - 1.9 - floor * 3.1, z + (r() - 0.5) * d * 0.5]);
       // Roof beams poking through under the parapet.
-      for (let i = 0; i < Math.floor(w / 1.6); i += 1) add(tier.dark, new THREE.BoxGeometry(0.16, 0.16, 0.7), [x - w / 2 + 0.8 + i * 1.6, top - 0.55, z + d / 2 + 0.2]);
+      for (let i = 0; i < Math.floor(w / 1.6); i += 1) add(tier.dark, structuralBox(0.16, 0.16, 0.7), [x - w / 2 + 0.8 + i * 1.6, top - 0.55, z + d / 2 + 0.2]);
     };
     for (let row = 0; row < 5; row += 1) {
       const tier = tiers[row < 2 ? 0 : 1], add = maker(null, row < 2 ? "upper-a" : "upper-b"), reach = 56 + row * 7;
@@ -1556,9 +1556,9 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
       add(tier.tones[0], structuralBox(2.8, top, 2.8, 3.4), [x, top / 2, z]);
       add(tier.tones[1], structuralBox(4, 0.5, 4, 3.4), [x, top - 5, z]);
       add(tier.tones[1], structuralBox(3.2, 0.4, 3.2, 3.4), [x, top + 0.2, z]);
-      add(tier.dark, new THREE.BoxGeometry(0.8, 2.2, 0.3), [x, top - 2.4, z + 1.4]);
-      for (const side of [-1, 1]) add(tier.dark, new THREE.BoxGeometry(0.3, 2.2, 0.8), [x + side * 1.4, top - 2.4, z]);
-      for (let i = 0; i < 3; i += 1) add(tier.dark, new THREE.BoxGeometry(0.4, 1.4, 0.3), [x, base + 6 + i * 5, z + 1.4]);
+      add(tier.dark, structuralBox(0.8, 2.2, 0.3), [x, top - 2.4, z + 1.4]);
+      for (const side of [-1, 1]) add(tier.dark, structuralBox(0.3, 2.2, 0.8), [x + side * 1.4, top - 2.4, z]);
+      for (let i = 0; i < 3; i += 1) add(tier.dark, structuralBox(0.4, 1.4, 0.3), [x, base + 6 + i * 5, z + 1.4]);
       add(tier.tones[1], new THREE.SphereGeometry(1.4, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), [x, top + 0.4, z], undefined, [1, 1.25, 1]);
       add(tier.dark, rod([x, top + 2.1, z], [x, top + 3.4, z], 0.07, 5));
     };
@@ -1587,8 +1587,8 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
       {
         const [tx, tz] = spot(0.75);
         for (const [lx, lz] of [[-0.42, -0.42], [0.42, -0.42], [-0.42, 0.42], [0.42, 0.42]]) roof(iron, rod([tx + lx, top, tz + lz], [tx + lx * 0.9, top + 0.9, tz + lz * 0.9], 0.03, 5));
-        for (const turn of [0, Math.PI / 2]) roof(iron, new THREE.BoxGeometry(1.0, 0.05, 0.05), [tx, top + 0.45, tz], [0, turn + Math.PI / 4, 0]);
-        roof(iron, new THREE.BoxGeometry(1.1, 0.05, 1.1), [tx, top + 0.92, tz]);
+        for (const turn of [0, Math.PI / 2]) roof(iron, structuralBox(1.0, 0.05, 0.05), [tx, top + 0.45, tz], [0, turn + Math.PI / 4, 0]);
+        roof(iron, structuralBox(1.1, 0.05, 1.1), [tx, top + 0.92, tz]);
         roof(tankMetal, tank, [tx, top + 0.95, tz], [0, index, 0]);
         roof(iron, pipe([[tx + 0.5, top + 1.1, tz], [tx + 0.72, top + 1.05, tz], [tx + 0.74, top + 0.3, tz], [tx + 0.74, top, tz]], 0.03, 6, 10));
       }
@@ -1601,8 +1601,8 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
       if (index % 3 !== 1) {
         const [ax, az] = spot(0.6), mast = 2.6 + random() * 1.6;
         roof(iron, rod([ax, top, az], [ax, top + mast, az], 0.022, 5));
-        roof(iron, new THREE.BoxGeometry(1.5, 0.025, 0.025), [ax, top + mast - 0.2, az], [0, index, 0]);
-        for (let i = 0; i < 6; i += 1) roof(iron, new THREE.BoxGeometry(0.014, 0.014, 0.7 - i * 0.06), [ax + Math.cos(index) * (-0.7 + i * 0.27), top + mast - 0.2, az - Math.sin(index) * (-0.7 + i * 0.27)], [0, index, 0]);
+        roof(iron, structuralBox(1.5, 0.025, 0.025), [ax, top + mast - 0.2, az], [0, index, 0]);
+        for (let i = 0; i < 6; i += 1) roof(iron, structuralBox(0.014, 0.014, 0.7 - i * 0.06), [ax + Math.cos(index) * (-0.7 + i * 0.27), top + mast - 0.2, az - Math.sin(index) * (-0.7 + i * 0.27)], [0, index, 0]);
       }
       if (index % 4 !== 3 && high) {
         // Washing line near the court-side edge.
@@ -1610,7 +1610,7 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
         const ends: V3[] = alongZ ? [[wx, top + 1.9, wz - length / 2], [wx, top + 1.9, wz + length / 2]] : [[wx - length / 2, top + 1.9, wz], [wx + length / 2, top + 1.9, wz]];
         for (const end of ends) {
           roof(darkTimber, rod([end[0], top, end[2]], [end[0], end[1] + 0.08, end[2]], 0.04, 6));
-          roof(darkTimber, new THREE.BoxGeometry(alongZ ? 0.6 : 0.05, 0.05, alongZ ? 0.05 : 0.6), [end[0], end[1], end[2]]);
+          roof(darkTimber, structuralBox(alongZ ? 0.6 : 0.05, 0.05, alongZ ? 0.05 : 0.6), [end[0], end[1], end[2]]);
         }
         roof(rope, cable(ends[0], ends[1], 0.12, 0.008, 10, 4));
         for (let i = 0; i < 4; i += 1) {
@@ -1625,15 +1625,15 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
         // Stair hut with a boarded door.
         const hx = x + (x > 0 ? 1 : -1) * (w / 2 - 2.2) * (Math.abs(x) > 12 ? 1 : 0.3), hz = z + d * 0.2;
         roof(townPlaster[(index + 1) % 3], structuralBox(2.2, 2.3, 2.4, 3.4), [hx, top + 1.15, hz]);
-        roof(capPlaster, new THREE.BoxGeometry(2.5, 0.14, 2.7), [hx, top + 2.35, hz]);
-        roof(darkTimber, grain(new THREE.BoxGeometry(0.06, 1.8, 0.85), 1.8, true), [hx - Math.sign(x || 1) * 1.11, top + 0.9, hz]);
+        roof(capPlaster, structuralBox(2.5, 0.14, 2.7), [hx, top + 2.35, hz]);
+        roof(darkTimber, grain(structuralBox(0.06, 1.8, 0.85), 1.8, true), [hx - Math.sign(x || 1) * 1.11, top + 0.9, hz]);
       }
     });
     // Shapes for the roofline nearest the court: reed-roofed pergolas on the two low houses, a
     // wind tower on the tall east house and a cupola on the tall west one.
     const pergola = (x: number, y: number, z: number, w: number, d: number) => {
       for (const sx of [-1, 1]) for (const sz of [-1, 0, 1]) roof(darkTimber, rod([x + sx * w / 2, y, z + sz * d / 2], [x + sx * w / 2, y + 2.3, z + sz * d / 2], 0.06, 6));
-      for (const sx of [-1, 1]) roof(darkTimber, grain(new THREE.BoxGeometry(0.1, 0.14, d + 0.5), 1.8), [x + sx * w / 2, y + 2.36, z]);
+      for (const sx of [-1, 1]) roof(darkTimber, grain(structuralBox(0.1, 0.14, d + 0.5), 1.8), [x + sx * w / 2, y + 2.36, z]);
       const poles = Math.round(d / 0.3);
       for (let i = 0; i <= poles; i += 1) {
         const at = z - d / 2 + (i / poles) * d;
@@ -1641,8 +1641,8 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
       }
       // A cloth slung under one bay and a bench below it.
       roof(indigo, uvScale(clothGeometry(w - 0.3, d * 0.42, 0.22, 0.02), w / 0.6, d * 0.42 / 0.6), [x, y + 2.3, z - d * 0.24]);
-      roof(darkTimber, grain(new THREE.BoxGeometry(0.4, 0.06, 1.5), 1.8), [x + w / 2 - 0.3, y + 0.45, z + d * 0.2]);
-      for (const sz of [-0.6, 0.6]) roof(darkTimber, new THREE.BoxGeometry(0.36, 0.45, 0.06), [x + w / 2 - 0.3, y + 0.225, z + d * 0.2 + sz]);
+      roof(darkTimber, grain(structuralBox(0.4, 0.06, 1.5), 1.8), [x + w / 2 - 0.3, y + 0.45, z + d * 0.2]);
+      for (const sz of [-0.6, 0.6]) roof(darkTimber, structuralBox(0.36, 0.45, 0.06), [x + w / 2 - 0.3, y + 0.225, z + d * 0.2 + sz]);
     };
     pergola(-15.7, 8.97, 9, 2.6, 4.6);
     pergola(16.7, 7.67, -3.9, 2.6, 4);
@@ -1653,7 +1653,7 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
       roof(capPlaster, softBox(2.5, 0.16, 2.5, 0.05, 3.4), [x, y + 2.9, z]);
       for (let i = 0; i < 4; i += 1) {
         const a = i * Math.PI / 2;
-        for (const offset of [-0.62, 0, 0.62]) roof(shade, new THREE.BoxGeometry(0.36, 2.1, 0.1), [x + Math.sin(a) * 1.13 + Math.cos(a) * offset, y + 4.3, z + Math.cos(a) * 1.13 - Math.sin(a) * offset], [0, a, 0]);
+        for (const offset of [-0.62, 0, 0.62]) roof(shade, structuralBox(0.36, 2.1, 0.1), [x + Math.sin(a) * 1.13 + Math.cos(a) * offset, y + 4.3, z + Math.cos(a) * 1.13 - Math.sin(a) * offset], [0, a, 0]);
         roof(capPlaster, softBox(0.3, 0.5, 0.3, 0.04, 3.4), [x + Math.sin(a + Math.PI / 4) * 1.7, y + 6.0, z + Math.cos(a + Math.PI / 4) * 1.7]);
       }
     }

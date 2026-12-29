@@ -1,8 +1,13 @@
+import { gunzipSync } from "node:zlib";
+import { Vector3 } from "three";
+import { checkDistrict, decodeDistrict } from "./skyline";
+import { masonryBlock } from "./architecture";
 import { readFileSync, readdirSync } from "node:fs";
 import { expect, it } from "vitest";
 import type { Pack } from "./sections";
 import { fittedPart } from "./architecture";
 import { RANGE_MAPS } from "./mapList";
+import { districts } from "./grain";
 import bays from "./bays.json";
 
 const dir = new URL("../../public/scenery/sections/", import.meta.url);
@@ -55,8 +60,14 @@ it("keeps all fitted Blender parts closed and consistently wound", () => {
   expect(mesh.boundingBox!.max.z).toBeCloseTo(0.98, 5);
   mesh.dispose();
 });
+it("assigns each range exactly one local finish sheet", () => {
+  expect(Object.values(districts).flat().sort()).toEqual(
+    RANGE_MAPS.map((r) => r.id).sort(),
+  );
+});
 it("includes native 4K grain and a matching phone preview for each family", () => {
   for (const name of [
+    ...Object.keys(districts),
     "mineral",
     "ground",
     "soft",
@@ -73,4 +84,43 @@ it("includes native 4K grain and a matching phone preview for each family", () =
     expect(phone.readUInt16LE(26) & 16383).toBe(1024);
     expect(phone.readUInt16LE(28) & 16383).toBe(1024);
   }
+});
+
+it("retains the masonry footprint and unit normals at both detail levels", () => {
+  for (const fine of [false, true]) {
+    const g = masonryBlock(1.7, 0.3, 0.22, 0.036, fine);
+    g.computeBoundingBox();
+    const size = g.boundingBox!.getSize(new Vector3()).toArray();
+    [1.7, 0.3, 0.22].forEach((value, i) =>
+      expect(size[i]).toBeCloseTo(value, 4),
+    );
+    const n = g.getAttribute("normal");
+    for (let i = 0; i < n.count; i++)
+      expect(Math.hypot(n.getX(i), n.getY(i), n.getZ(i))).toBeCloseTo(1, 4);
+    g.dispose();
+  }
+});
+
+it("ships the eight district batches with finite vertex and light data", () => {
+  for (const tier of ["high", "lite"]) {
+    const raw = gunzipSync(
+      readFileSync(new URL("../district-" + tier + ".bin.gz", dir)),
+    );
+    const data = checkDistrict(
+      new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4),
+    );
+    expect(data.every(Number.isFinite)).toBe(true);
+    expect(data.length).toBeGreaterThan(104 * 10000);
+    expect(() => checkDistrict(data.subarray(0, 100))).toThrow();
+  }
+});
+
+it("accepts compressed and HTTP-decoded skyline responses", async () => {
+  const packed = readFileSync(new URL("../district-lite.bin.gz", dir));
+  const compressed = await decodeDistrict(Uint8Array.from(packed).buffer);
+  const decoded = await decodeDistrict(
+    Uint8Array.from(gunzipSync(packed)).buffer,
+  );
+  expect(compressed.length).toBe(decoded.length);
+  expect(compressed.every((value, i) => value === decoded[i])).toBe(true);
 });

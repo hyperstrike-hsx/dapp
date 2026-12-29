@@ -39,6 +39,8 @@ for (const sheet of new Set([
   "granite",
   "copper",
   "ashlar",
+  "cedar",
+  "sailcloth",
 ])) {
   it(sheet + " has complete desktop and touch texture sets", () => {
     const family = Object.values(finishes).includes(sheet);

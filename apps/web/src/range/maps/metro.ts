@@ -16,7 +16,7 @@ import { createWind } from "../wind";
 import type { Glow } from "../volumetric";
 
 const cutStock = architecture("metro");
-const structuralBox = (w: number, h: number, d: number, metres: number) => cutStock(w, h, d, metres) ?? worldBox(w, h, d, metres);
+const structuralBox = (w: number, h: number, d: number, metres = 2.4) => cutStock(w, h, d, metres) ?? worldBox(w, h, d, metres);
 
 // Underline: T Spawn station, an island platform under one tiled vault.
 //
@@ -1263,10 +1263,10 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
   boreGlow.renderOrder = 5;
   kit.probeHidden.push(boreGlow);
   // The rear car's bore is roofed against the key so the car stays dark in there.
-  const boreRoof = place(new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.1, 11.4), metals.darkMetal), BORE_X, 3.92, BACK_Z + 0.4 + 5.6, true);
+  const boreRoof = place(new THREE.Mesh(structuralBox(4.4, 0.1, 11.4), metals.darkMetal), BORE_X, 3.92, BACK_Z + 0.4 + 5.6, true);
   boreRoof.receiveShadow = false;
   // The empty road's bores are roofed the same way, for the train that runs through them.
-  const farRoofs = instances(new THREE.BoxGeometry(3.7, 0.1, 6.7), metals.darkMetal, [boreList[0], boreList[2]].flatMap((bore) => Array.from({ length: 7 }, (_, i) => {
+  const farRoofs = instances(structuralBox(3.7, 0.1, 6.7), metals.darkMetal, [boreList[0], boreList[2]].flatMap((bore) => Array.from({ length: 7 }, (_, i) => {
     const f = boreFrame(bore, 3.35 + i * 6);
     return at(f.x - 0.04, 3.92, f.z, [0, Math.atan2(f.tx, f.tz), 0]);
   })), false, true);
@@ -1843,7 +1843,7 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
   // The lining sits just inside the cut in the wall, so its ends and soffit never share a plane with the wall's own.
   place(new THREE.Mesh(scaleUv(new THREE.BoxGeometry(kiosk.depth, kiosk.top - 0.016, kioskRun - 0.03), 1, 1), kioskLining), -(EDGE + 0.1 + kiosk.depth / 2) + 0.1, (kiosk.top - 0.016) / 2 + 0.001, kioskMid, false);
   // The roof only keeps the vault's light out of the recess: it stays behind the wall, clear of the fascia.
-  const kioskRoof = place(new THREE.Mesh(new THREE.BoxGeometry(kiosk.depth + 0.1, 0.1, kioskRun + 0.4), metals.darkMetal), -(EDGE + 0.12 + (kiosk.depth + 0.1) / 2), kiosk.top + 0.2, kioskMid, true);
+  const kioskRoof = place(new THREE.Mesh(structuralBox(kiosk.depth + 0.1, 0.1, kioskRun + 0.4), metals.darkMetal), -(EDGE + 0.12 + (kiosk.depth + 0.1) / 2), kiosk.top + 0.2, kioskMid, true);
   kioskRoof.receiveShadow = false;
   // Counter in timber with a steel top; a shutter drawn over the closed half.
   place(new THREE.Mesh(softBox(0.5, 0.98, kioskRun - 0.04, 0.02, 1.4), wood), -(EDGE + 0.2), 0.49, kioskMid, true, true);
@@ -2615,7 +2615,7 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
   panel(1.9, 0.356, exitBox, ESC_X, 3.52, BACK_Z - 0.075, Math.PI);
   // The treads: one box each, carried flat out from under the comb and then up the rake.
   const TREADS = 30, GOING = 0.405, treadAt = (z: number) => wetM.makeTranslation(ESC_X, liftTo(z) - 0.085, z);
-  const treads = instances(new THREE.BoxGeometry(1, 0.24, GOING), tread, Array.from({ length: TREADS }, (_, i) => at(ESC_X, liftTo(8.8 + i * GOING) - 0.085, 8.8 + i * GOING)), false, false);
+  const treads = instances(structuralBox(1, 0.24, GOING), tread, Array.from({ length: TREADS }, (_, i) => at(ESC_X, liftTo(8.8 + i * GOING) - 0.085, 8.8 + i * GOING)), false, false);
   treads.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   treads.boundingSphere!.radius += 0.5;
   shaft.push(treads);

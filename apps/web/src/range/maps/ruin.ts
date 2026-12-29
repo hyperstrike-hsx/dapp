@@ -1,5 +1,5 @@
 import * as section from "../sections";
-import { architecture } from "../architecture";
+import { architecture, masonryBlock } from "../architecture";
 import { joinery } from "../joinery";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -81,41 +81,6 @@ function plain(geometry: THREE.BufferGeometry) {
   if (!flat.attributes.uv) flat.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(flat.attributes.position.count * 2), 2));
   flat.clearGroups();
   return flat;
-}
-
-/** A block with eased edges: flat faces joined by strips that shade as worn arrises. Unindexed, 44 triangles. */
-function chamferBox(w: number, h: number, d: number, chamfer: number) {
-  const half = [w / 2, h / 2, d / 2], r = Math.max(0.002, Math.min(chamfer, half[0] * 0.4, half[1] * 0.4, half[2] * 0.4));
-  const position: number[] = [], normal: number[] = [];
-  type P = { p: V3; n: V3 };
-  // The vertex of corner `s` that lies on the face across `axis`.
-  const corner = (s: V3, axis: number): P => ({
-    p: [0, 1, 2].map((k) => s[k] * (k === axis ? half[k] : half[k] - r)) as V3,
-    n: [0, 1, 2].map((k) => (k === axis ? s[k] : 0)) as V3,
-  });
-  const tri = (p0: P, p1: P, p2: P) => {
-    const ux = p1.p[0] - p0.p[0], uy = p1.p[1] - p0.p[1], uz = p1.p[2] - p0.p[2], vx = p2.p[0] - p0.p[0], vy = p2.p[1] - p0.p[1], vz = p2.p[2] - p0.p[2];
-    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    const facing = nx * (p0.p[0] + p1.p[0] + p2.p[0]) + ny * (p0.p[1] + p1.p[1] + p2.p[1]) + nz * (p0.p[2] + p1.p[2] + p2.p[2]);
-    for (const q of facing >= 0 ? [p0, p1, p2] : [p0, p2, p1]) { position.push(q.p[0], q.p[1], q.p[2]); normal.push(q.n[0], q.n[1], q.n[2]); }
-  };
-  const quad = (p0: P, p1: P, p2: P, p3: P) => { tri(p0, p1, p2); tri(p0, p2, p3); };
-  const signs = [-1, 1];
-  for (let axis = 0; axis < 3; axis += 1) {
-    const j = (axis + 1) % 3, k = (axis + 2) % 3;
-    for (const s of signs) {
-      const at = (sj: number, sk: number) => { const v: V3 = [0, 0, 0]; v[axis] = s; v[j] = sj; v[k] = sk; return v; };
-      quad(corner(at(-1, -1), axis), corner(at(1, -1), axis), corner(at(1, 1), axis), corner(at(-1, 1), axis));
-      // The strip between this face and the next axis's, running along the third.
-      for (const sj of signs) quad(corner(at(sj, -1), axis), corner(at(sj, 1), axis), corner(at(sj, 1), j), corner(at(sj, -1), j));
-    }
-  }
-  for (const sx of signs) for (const sy of signs) for (const sz of signs) { const s: V3 = [sx, sy, sz]; tri(corner(s, 0), corner(s, 1), corner(s, 2)); }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
-  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
-  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(position.length / 3 * 2), 2));
-  return geometry;
 }
 
 /** A tapering round limb through points: a trunk, a root, a liana. `swell` shapes the section (flutes, a flared foot). */
@@ -357,7 +322,7 @@ export function buildRuin(options: RangeOptions, kit = createKit(options)): Rang
   };
   /** A dressed block: eased edges, and its own piece of the stone so no mark runs from block to block. */
   const stone = (material: THREE.Material, w: number, h: number, d: number, matrix: THREE.Matrix4, chamfer = 0.03, opt: Opt = { hit: true }, metres = 2.4) => {
-    const geometry = (high ? chamferBox(w, h, d, chamfer) : new THREE.BoxGeometry(w, h, d).toNonIndexed()).applyMatrix4(matrix);
+    const geometry = masonryBlock(w, h, d, chamfer, high).applyMatrix4(matrix);
     projectUv(geometry, metres);
     const ou = random(), ov = random(), uv = geometry.attributes.uv;
     for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) + ou, uv.getY(i) + ov);
@@ -605,7 +570,7 @@ export function buildRuin(options: RangeOptions, kit = createKit(options)): Rang
   const carvedBand = (face: Face, u0: number, u1: number, v0: number, v1: number, material: THREE.Material, holes: Hole[] = []) => {
     masonry(face, u0, u1, [v0, v1], { material, length: [1.8, 2.6], proud: 0, depth: 0.56, chamfer: 0.02, holes, flush: () => true });
     const boss = new THREE.SphereGeometry(0.15, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1, 0.42);
-    const tablet = chamferBox(0.3, 0.3, 0.07, 0.02), stud = chamferBox(0.15, 0.15, 0.07, 0.02), dentil = new THREE.BoxGeometry(0.15, 0.1, 0.09);
+    const tablet = masonryBlock(0.3, 0.3, 0.07, 0.02), stud = masonryBlock(0.15, 0.15, 0.07, 0.02), dentil = new THREE.BoxGeometry(0.15, 0.1, 0.09);
     const open = (u: number) => holes.every(([h0, h1, hv0, hv1]) => u < h0 - 0.2 || u > h1 + 0.2 || hv0 >= v1 || hv1 <= v0);
     const pitch = 0.62, count = Math.floor((u1 - u0) / pitch), lead = (u1 - u0 - count * pitch) / 2 + pitch / 2, vm = (v0 + v1) / 2;
     for (let i = 0; i < count; i += 1) {
@@ -1305,8 +1270,8 @@ export function buildRuin(options: RangeOptions, kit = createKit(options)): Rang
     const W = -Math.PI / 2, E = Math.PI / 2;
     props.place("crateLarge", [turned(8.9, 0, 8.72, W), turned(8.93, 0, 7.48, W + 0.12), turned(8.95, 0, -0.25, W - 0.08), turned(-8.75, 0, 8.85, 0)], { seed: 3 });
     props.place("crateSmall", [turned(8.88, props.get("crateLarge").size[1], 8.66, W - 0.3), turned(8.98, props.get("crateLarge").size[1], -0.3, W + 0.25), turned(-9.06, 0, 5.95, E + 0.2)], { seed: 4 });
-    props.place("crateAmmo", [turned(8.9, props.get("crateLarge").size[1], 7.5, W + 0.45), turned(8.75, 0, 6.5, W - 0.2)], { seed: 5 });
-    props.place("sack", [turned(9.08, 0, 6.35, 1), turned(-9.1, 0, 3.6, 2)], { seed: 6 });
+    props.place("crateAmmo", [turned(8.9, props.get("crateLarge").size[1], 7.5, W + 0.45), turned(8.75, 0, 6.29, W - 0.2)], { seed: 5 });
+    props.place("sack", [turned(9.04, 0, 5.41, 1), turned(-9.1, 0, 3.6, 2)], { seed: 6 });
     props.place("sackLying", [turned(8.72, 0, 1.0, 0.4)], { seed: 7 });
     marked(R.cache, 0.66, 8.9, 0.45, 8.72, W, 0.41);
     marked(R.cases, 0.66, 8.93, 0.45, 7.48, W + 0.12, 0.41);

@@ -93,3 +93,25 @@ The section key covers the measured outline, holes and extrusion settings or the
 ## Placement review
 
 Run `node scripts/scenery/placement.cjs` for all touch layouts, or append individual map IDs. Set `DESKTOP=1` for desktop loading. Duplicate fragile instance poses and blocked market controls fail the check. The floating and overlap lists are review candidates. The test samples downward support rays and axis-aligned bounds for cargo, stock and beach furnishings. Rotated drums, nested goods, a pile of fruit and parts of one assembly can share bounding volume. Check the actual geometry before moving anything. The check does not cover every triangle or dynamic pose.
+
+## Coastal village and shared district
+
+Use the Blender Python environment and Basis Universal on PATH as above.
+These exports use metres, with Y up in the game and Z up in Blender.
+
+```sh
+output/sculpt/bin/python scripts/scenery/village.py
+output/sculpt/bin/python scripts/scenery/village.py --mobile
+output/sculpt/bin/python scripts/scenery/longhouse.py
+output/sculpt/bin/python scripts/scenery/district.py
+output/sculpt/bin/python scripts/scenery/coastal_finish.py
+node --import tsx scripts/scenery/city.mts
+output/sculpt/bin/python scripts/scenery/city.py
+node --import tsx scripts/scenery/inventory.mts
+```
+
+The village is a single world-space placement. Its touch variant reduces tessellation on the granite and pandanus. The Jungle longhouse uses four instances. Cedar and sailcloth each use a full 4,096-square colour, normal and packed material set with a separate 1,024-square set for phones. The eight district grain sheets each hold four independent 2,048-square fields. Each map selects one local sheet alongside the shared material library.
+
+Nightline, Hospital and After Hours share the same world coordinates. The TypeScript authoring plan writes two intermediate files in output. Blender adds projecting courses at floor boundaries and preserves the per-window attributes. The packed files include the lamp locations after the eight material batches. The game applies the viewing height on a private copy. If the file cannot load, the original district layout remains available. The placement check fails when that fallback is active.
+
+The placement report checks cargo, landmark stock and beach furnishings. Bounds can intersect for a basket and its contents, rotated objects and curved surfaces. A missed downward ray can also mean an item hangs from a bracket. Inspect flagged contacts before moving props. Perimeter meshes require separate visual checks.

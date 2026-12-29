@@ -1,4 +1,4 @@
-import { profile } from "./architecture";
+import { profile, structuralMember } from "./architecture";
 import { masonry, wallKey } from "./masonry";
 import {looseGround} from "./looseGround";
 import { indexRoundedGrid } from "./roundedGrid";
@@ -89,6 +89,7 @@ export type RangeEnvironment = {
 };
 
 export type RangeOptions = {
+  skyline?: Float32Array;
   scene: THREE.Scene;
   renderer: THREE.WebGLRenderer;
   quality: RangeQuality;
@@ -133,7 +134,7 @@ export function indexedPart(source: THREE.BufferGeometry, retainColor = false) {
   return part;
 }
 
-export const worldBox = (w: number, h: number, d: number, metres: number) => projectUv(new THREE.BoxGeometry(w, h, d), metres);
+export const worldBox = (w: number, h: number, d: number, metres: number) => structuralMember(w,h,d,metres) ?? projectUv(new THREE.BoxGeometry(w, h, d), metres);
 export const softBox = (w: number, h: number, d: number, radius: number, metres: number) => projectUv(new RoundedBoxGeometry(w, h, d, 3, radius), metres);
 
 /** Rolled steel I-section standing on the floor. */

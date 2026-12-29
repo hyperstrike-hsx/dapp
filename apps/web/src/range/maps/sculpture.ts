@@ -70,6 +70,24 @@ function install(
   );
 }
 
+export function longhouses(s: SetDress, options: RangeOptions) {
+  const sites = [-25, -12, 1, 14].map((z) => site(12.96, 0, z));
+  const cedar = s.kit.track(surface(options, "cedar", 0.59));
+  install(s.kit, options.loadingManager, "longhouse", {
+    Ironwood: {
+      material: relief(s.mat(0xffffff), cedar, 0.005),
+      sites,
+      casts: true,
+    },
+    Lattice: { material: s.mat(0xffefd4), sites, casts: true },
+    PalmThatch: {
+      material: relief(s.mat(0xf8f2d9), cedar, 0.005),
+      sites,
+      casts: true,
+    },
+  });
+}
+
 export function coastline(
   s: SetDress,
   options: RangeOptions,
@@ -77,6 +95,35 @@ export function coastline(
   reef: Reef,
 ) {
   const granite = s.kit.track(surface(options, "granite", 0.27));
+  const cedar = s.kit.track(surface(options, "cedar", 0.59));
+  const canvas = s.kit.track(surface(options, "sailcloth", 1.17));
+  const shade = relief(s.mat(0xffffff), canvas, 0.0015);
+  shade.side = T.DoubleSide;
+  const enamel = s.mat(0xffffff, 0.48, 0.16);
+  enamel.side = T.DoubleSide;
+  const shore = [site(0, 0, 0)];
+  const leaves = s.mat(0xffffff, 0.66);
+  leaves.side = T.DoubleSide;
+  const mobile = globalThis.matchMedia?.("(pointer: coarse)").matches;
+  install(
+    s.kit,
+    options.loadingManager,
+    mobile ? "west-shore-mobile" : "west-shore",
+    {
+      Pandanus: { material: leaves, sites: shore, casts: true },
+      Cedar: {
+        material: relief(s.mat(0xffffff), cedar, 0.005),
+        sites: shore,
+        casts: true,
+      },
+      Shutters: { material: enamel, sites: shore, casts: true },
+      Sailcloth: { material: shade, sites: shore, casts: true },
+      Headlands: {
+        material: relief(s.mat(0xfff4e3, 0.82), granite, 0.019),
+        sites: shore,
+      },
+    },
+  );
   const foliage = (["datePalm", "fanPalm", "shrub"] as const).flatMap(
     (species) => {
       const plants: TreeItem[] = roots[species].map(

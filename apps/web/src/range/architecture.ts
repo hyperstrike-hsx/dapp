@@ -150,6 +150,9 @@ function finish(
 // Preserve the baked pivot and scale all axes for instanced fittings.
 export function fittedPart(
   key:
+    | "divider"
+    | "mullion"
+    | "deck"
     | "pier"
     | "jamb"
     | "shrine"
@@ -174,6 +177,64 @@ export function fittedPart(
     a[3 * i + 2] = (p[3 * f[i] + 2] * d) / 1e5;
   }
   return finish(g, a, f, metres);
+}
+
+// Scale the flat spans independently from the bevel. This keeps the arris
+// radius constant along a lintel as well as a square ashlar block.
+export function masonryBlock(
+  w: number,
+  h: number,
+  d: number,
+  radius: number,
+  fine = true,
+) {
+  const [points, faces] = fine ? bays.dressed : bays.block;
+  const r = Math.min(radius, Math.min(w, h, d) * 0.2);
+  const half = [w / 2, h / 2, d / 2];
+  const positions = new Float32Array(faces.length * 3);
+  const normals = new Float32Array(positions.length);
+  for (let i = 0; i < faces.length; i++) {
+    let length = 0;
+    for (let k = 0; k < 3; k++) {
+      const n = points[faces[i] * 3 + k] / 100000;
+      const offset = (n - Math.sign(n) * 0.4) * 10;
+      positions[i * 3 + k] = Math.sign(n) * (half[k] - r) + offset * r;
+      normals[i * 3 + k] = offset;
+      length += offset * offset;
+    }
+    const scale = 1 / Math.sqrt(length);
+    for (let k = 0; k < 3; k++) normals[i * 3 + k] *= scale;
+  }
+  const g = new T.BufferGeometry();
+  g.name = "Blender / dressed masonry";
+  g.setAttribute("position", new T.BufferAttribute(positions, 3));
+  g.setAttribute("normal", new T.BufferAttribute(normals, 3));
+  g.setAttribute(
+    "uv",
+    new T.BufferAttribute(new Float32Array(faces.length * 2), 2),
+  );
+  return g;
+}
+
+// Keep full-width bearing planes where adjacent pieces support each other.
+// Relief is applied across the short axis so long rails keep a constant edge.
+export function structuralMember(
+  w: number,
+  h: number,
+  d: number,
+  metres = 2.4,
+) {
+  const run = Math.max(w, d),
+    depth = Math.min(w, d);
+  if (depth < 0.024 || h < 0.025 || Math.max(h, run) < 0.34) return;
+  if (h >= run * 1.65 && depth >= run * 0.32)
+    return fittedPart(depth > 0.085 ? "divider" : "mullion", w, h, d, metres);
+  if (run >= 0.6 && depth >= 0.4 && h <= depth * 0.48)
+    return fittedPart("deck", w, h, d, metres);
+  if (run >= 0.4 && run >= depth * 2.2 && run >= h * 1.6)
+    return profile("threshold", w, h, d, metres);
+  if (h >= 0.46 && run >= 0.28 && depth >= 0.038)
+    return profile("threshold", w, h, d, metres);
 }
 
 export function architecture(id: RangeMapId) {
@@ -202,6 +263,26 @@ export function architecture(id: RangeMapId) {
       return fittedPart(wall === "quarry" ? "pier" : "jamb", w, h, d, metres);
     if (h >= 0.11 && h < 0.62 && depth >= 0.075 && run >= 1.12)
       return profile("lint", w, h, d, metres);
-    return undefined;
+    if (
+      depth >= 0.047 &&
+      run >= 0.7 &&
+      depth <= 0.31 &&
+      h >= 0.065 &&
+      h <= 0.45
+    )
+      return profile(
+        wall === "quarry"
+          ? "sill"
+          : wall === "rainscreen"
+            ? "stringer"
+            : wall === "clapboard"
+              ? "bullnose"
+              : "dripEdge",
+        w,
+        h,
+        d,
+        metres,
+      );
+    return structuralMember(w, h, d, metres);
   };
 }

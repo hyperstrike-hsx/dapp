@@ -17,7 +17,7 @@ import { createTrees, type TreeItem, type TreeKind } from "../trees";
 import { createLife } from "../life";
 
 const cutStock = architecture("rooftop");
-const structuralBox = (w: number, h: number, d: number, metres: number) => cutStock(w, h, d, metres) ?? worldBox(w, h, d, metres);
+const structuralBox = (w: number, h: number, d: number, metres = 2.4) => cutStock(w, h, d, metres) ?? worldBox(w, h, d, metres);
 
 // Nightline: the roof of a tower after rain in the same district as Hospital.
 //
@@ -702,8 +702,8 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
       rings.push({ position: [mastX, y + level / 2, mastZ + side * mastHalf], rotation: [0, 0, Math.PI / 2] });
     }
   }
-  instances(new THREE.BoxGeometry(0.03, Math.hypot(mastHalf * 2, level), 0.03), metals.structural, braces, false);
-  instances(new THREE.BoxGeometry(0.03, mastHalf * 2, 0.03), metals.structural, rings, false, false);
+  instances(structuralBox(0.03, Math.hypot(mastHalf * 2, level), 0.03), metals.structural, braces, false);
+  instances(structuralBox(0.03, mastHalf * 2, 0.03), metals.structural, rings, false, false);
   const dish = new THREE.SphereGeometry(0.95, 24, 10, 0, Math.PI * 2, 0, 0.62);
   dish.rotateX(Math.PI / 2);
   dish.translate(0, 0, -0.78);
@@ -828,7 +828,7 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
   for (let i = 0; i < 3; i += 1) for (let j = 0; j < 2; j += 1) {
     boardBraces.push({ position: [10.62, 6.3 + rise * (j + 0.5), boardColumns[i] + bay / 2], rotation: [((i + j) % 2 ? 1 : -1) * tilt, 0, 0] });
   }
-  instances(new THREE.BoxGeometry(0.05, Math.hypot(bay, rise), 0.05), metals.structural, boardBraces, false);
+  instances(structuralBox(0.05, Math.hypot(bay, rise), 0.05), metals.structural, boardBraces, false);
   place(new THREE.Mesh(structuralBox(0.95, 0.06, boardRun + 0.4, 1), treadPlate), 10.2, 5.72, boardZ, true);
   box(metals.structural, 0.012, 0.14, boardRun + 0.4, 9.74, 5.82, boardZ);
   for (const z of boardColumns) rod(metals.structural, [10.5, 5.1, z], [9.8, 5.7, z], 0.025, {}, 5);
@@ -837,10 +837,10 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
   add(plantPaint, softBox(0.2, 0.5, 0.4, 0.02, 1), 10.6, 7.2, -20.7);
   rod(metals.brushed, [10.62, 7.45, -20.7], [10.62, boardHigh, -20.7], 0.016, {}, 5);
   const railPosts = Array.from({ length: 8 }, (_, i) => ({ position: [9.78, 6.3, boardZ - 6.3 + i * 1.8] as V3 }));
-  instances(new THREE.BoxGeometry(0.04, 1.1, 0.04), metals.structural, railPosts, false);
-  instances(new THREE.BoxGeometry(0.04, 0.04, boardRun + 0.4), metals.structural, [6.85, 6.35].map((y) => ({ position: [9.78, y, boardZ] as V3 })), false);
+  instances(structuralBox(0.04, 1.1, 0.04), metals.structural, railPosts, false);
+  instances(structuralBox(0.04, 0.04, boardRun + 0.4), metals.structural, [6.85, 6.35].map((y) => ({ position: [9.78, y, boardZ] as V3 })), false);
   // Floodlights reach over the top to light the face we never see; their spill edges the board.
-  instances(new THREE.BoxGeometry(1.5, 0.05, 0.05), metals.structural, boardColumns.map((z) => ({ position: [11.2, boardHigh + 0.32, z] as V3, rotation: [0, 0, 0.16] as V3 })), false);
+  instances(structuralBox(1.5, 0.05, 0.05), metals.structural, boardColumns.map((z) => ({ position: [11.2, boardHigh + 0.32, z] as V3, rotation: [0, 0, 0.16] as V3 })), false);
   instances(softBox(0.34, 0.14, 0.5, 0.03, 1), metals.darkMetal, boardColumns.map((z) => ({ position: [11.98, boardHigh + 0.46, z] as V3 })), false);
   instances(new THREE.BoxGeometry(0.26, 0.03, 0.42), emissive(0xdff4ff, 3.4), boardColumns.map((z) => ({ position: [11.98, boardHigh + 0.375, z] as V3 })), false, false);
   place(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, boardRun), mintTube), 11.07, boardHigh + 0.03, boardZ, false);
@@ -856,7 +856,7 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
     tankBraces.push({ position: [tankX + side * 1.55, y, tankZ], rotation: [way * braceLean, 0, 0] });
     tankBraces.push({ position: [tankX, y, tankZ + side * 1.55], rotation: [0, 0, way * braceLean] });
   }
-  instances(new THREE.BoxGeometry(0.05, Math.hypot(3.1, 3.4), 0.05), metals.structural, tankBraces, false);
+  instances(structuralBox(0.05, Math.hypot(3.1, 3.4), 0.05), metals.structural, tankBraces, false);
   place(new THREE.Mesh(softBox(4.3, 0.2, 4.3, 0.03, 1.6), metals.darkMetal), tankX, tankFloor + 0.1, tankZ, true);
   place(new THREE.Mesh(new THREE.CylinderGeometry(2, 2, 3.5, 36), tankPaint), tankX, tankFloor + 1.95, tankZ, true);
   add(tankPaint, section.lathe([[0, 1.02], [0.2, 1.0], [2.2, 0.1], [2.26, 0], [2.02, 0]].map(([x, y]) => new THREE.Vector2(x, y)), 36), tankX, tankFloor + 3.7, tankZ, { shadow: true });
@@ -916,7 +916,7 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
     rod(metals.structural, [side * 9.84, 5.9, 3.5], [side * 9.2, 6.5, 3.5], 0.014, {}, 4);
   }
   instances(new THREE.CylinderGeometry(0.07, 0.09, 1.9, 10), metals.structural, [-1, 1].map((side) => ({ position: [side * 9.84, 5.65, 3.5] as V3 })), false);
-  instances(new THREE.BoxGeometry(1.7, 0.07, 0.07), metals.structural, [-1, 1].map((side) => ({ position: [side * 9.05, 6.52, 3.5] as V3, rotation: [0, 0, side * 0.08] as V3 })), false);
+  instances(structuralBox(1.7, 0.07, 0.07), metals.structural, [-1, 1].map((side) => ({ position: [side * 9.05, 6.52, 3.5] as V3, rotation: [0, 0, side * 0.08] as V3 })), false);
   instances(softBox(0.62, 0.13, 0.3, 0.04, 1), metals.darkMetal, [-1, 1].map((side) => ({ position: [side * 8.3, 6.43, 3.5] as V3 })), false);
   instances(new THREE.BoxGeometry(0.5, 0.03, 0.2), sodium, [-1, 1].map((side) => ({ position: [side * 8.3, 6.35, 3.5] as V3 })), false, false);
 
@@ -958,9 +958,9 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
     balustrade("z", side * 9.78, 0.34, 3.18, 0);
     balustrade("z", side * 9.78, 3.82, 9.66, 0);
   }
-  instances(new THREE.BoxGeometry(0.05, 1, 0.05), metals.structural, posts, false);
+  instances(structuralBox(0.05, 1, 0.05), metals.structural, posts, false);
   instances(new THREE.BoxGeometry(0.016, 1, 1), glass, panes, false, false);
-  instances(new THREE.BoxGeometry(0.07, 0.045, 1), metals.brushed, rails, false);
+  instances(structuralBox(0.07, 0.045, 1), metals.brushed, rails, false);
   instances(new THREE.BoxGeometry(0.03, 0.08, 0.3), markerGlow, markers, false, false);
 
   // ---- Open decks either side of the firing point ---------------------------

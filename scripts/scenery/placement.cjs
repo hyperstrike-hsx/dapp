@@ -102,6 +102,26 @@ const { chromium } = require("playwright");
           map,
           await page.locator(".native-app").getAttribute("class"),
         );
+        if (["office", "hospital", "rooftop"].includes(map)) {
+          const loaded = await page.evaluate(() =>
+            window.__hsRange.scene.children.some(
+              (o) => o.geometry?.name === "Blender / night district",
+            ),
+          );
+          if (!loaded) throw Error("District fallback active");
+        }
+        if (map === "atoll" || map === "jungle") {
+          await page.waitForFunction(
+            (parts) =>
+              parts.every((part) =>
+                window.__hsRange.scene.getObjectByName("Sculpture / " + part),
+              ),
+            map === "atoll"
+              ? ["Cedar", "Sailcloth", "Shutters", "Pandanus", "Headlands"]
+              : ["Ironwood", "Lattice", "PalmThatch"],
+            { timeout: 20000 },
+          );
+        }
         const report = await page.evaluate(async () => {
           const r = window.__hsRange,
             T = await import("/node_modules/.vite/deps/three.js");

@@ -117,4 +117,31 @@ def arch(t,x,y):
 sweep("ogive",[(cos(j*pi/12)*(.057+.009*cos(j*pi/3)),sin(j*pi/12)*(.057+.009*cos(j*pi/3))) for j in range(24)],20,arch)
 shaft("fluted",[(cos(j*pi/20)*(.115+.012*cos(j*pi/2)),sin(j*pi/20)*(.115+.012*cos(j*pi/2))) for j in range(40)],[(0,1),(.025,1),(.032,.88),(.042,.88),(.054,.81),(.933,.81),(.945,.9),(.961,.9),(.966,1),(1,1)])
 
+# Longitudinal mouldings. Both ends close inside the mounting envelope.
+# Coordinates below describe one half of the section, bottom to top.
+sections={
+    'bullnose':[(.46,-.5),(.495,-.4),(.5,-.29),(.5,.22),(.489,.36),(.46,.46),(.41,.5)],
+    'stringer':[(.46,-.5),(.5,-.38),(.5,-.2),(.42,-.16),(.42,.18),(.5,.22),(.5,.44),(.46,.5)],
+    'dripEdge':[(.46,-.5),(.5,-.44),(.5,-.31),(.39,-.27),(.39,.23),(.49,.29),(.5,.42),(.46,.5)],
+    'sill':[(.34,-.5),(.38,-.46),(.38,-.23),(.46,-.12),(.48,.07),(.5,.1),(.5,.41),(.45,.5)],
+    'threshold':[(.475,-.5),(.5,-.4),(.5,.4),(.475,.5)],
+}
+for name,half in sections.items():
+    sweep(name,half+[(-x,y) for x,y in reversed(half)],1,lambda t,x,y:(t-.5,y,x))
+# Chamfered, rebated intermediate upright sections for railings and crosslights.
+shaft('divider',square(.095),[(0,1),(.09,1),(.11,.87),(.89,.87),(.91,1),(1,1)])
+shaft('mullion',square(.105),[(0,1),(1,1)])
+# Boardwalk runs and roof slabs have a full planar bearing surface.
+sweep('deck',[(-.5,-.5),(.5,-.5),(.5,.31),(.492,.5),(-.492,.5),(-.5,.31)],1,lambda t,x,y:(t-.5,y,x))
+
+# Eased masonry with a common ten-centimetre reference radius. Keep a
+# one-segment cut for compact devices and a second arris for hero blocks.
+for n,name in [(1,'block'),(2,'dressed')]:
+    bm=bmesh.new()
+    bmesh.ops.create_cube(bm,size=1)
+    bmesh.ops.bevel(bm,geom=list(bm.edges),offset=.1,segments=n,profile=.5,affect='EDGES')
+    bm.verts.index_update()
+    store(name,[tuple(v.co) for v in bm.verts],[[v.index for v in f.verts] for f in bm.faces])
+    bm.free()
+
 out.write_text(json.dumps(parts,separators=(',',':'))+'\n')

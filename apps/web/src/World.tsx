@@ -39,6 +39,7 @@ import { displayMaterial, projectUv } from "./range/environment";
 import { directions } from "./range/maps/venue";
 import { workshop, type RoomAction } from "./range/maps/workshop";
 import { addLandmarks } from "./range/maps/landmarks";
+import { loadDistrict } from "./range/skyline";
 import { loadSections, withSections, type Pack } from "./range/sections";
 import { buildMap } from "./range/maps";
 import { batchVisibility } from "./range/batchVisibility";
@@ -521,18 +522,24 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     return () => { control.current = null; document.removeEventListener("pointerlockchange", answered); };
   }, [control, touch]);
 
-  const [sections, setSections] = useState<{id: RangeMapId; pack: Pack}>();
+  const [sections, setSections] = useState<{id: RangeMapId; pack: Pack; skyline?: Float32Array; high:boolean}>();
   useEffect(() => {
     const controller = new AbortController();
     const {signal} = controller;
-    loadSections(map,signal).catch(error => {
+    const high = quality === "HIGH";
+    Promise.all([loadSections(map,signal).catch(error => {
       if (!signal.aborted) console.warn("Using fallback range sections", error);
       return {};
-    }).then(pack => { if (!signal.aborted) setSections({id:map,pack}); });
+    }), loadDistrict(map, high, signal).catch(error => {
+      if (!signal.aborted) console.warn("Using fallback skyline", error);
+      return undefined;
+    })]).then(([pack,skyline]) => {
+      if (!signal.aborted) setSections({id:map,pack,skyline,high});
+    });
     return () => controller.abort();
-  }, [map]);
+  }, [map,quality]);
   useEffect(() => {
-    if (sections?.id !== map) return;
+    if (sections?.id !== map || sections.high !== (quality === "HIGH")) return;
     const mount = mountRef.current;
     if (!mount) return;
     let disposed = false;
@@ -601,6 +608,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     let animals: ReturnType<typeof localWildlife> = null;
     let alarm = false;
     const mapOptions = {
+      skyline: sections.skyline,
       scene, renderer, quality, loadingManager,
       cue: ambience.cue,
       blocked: (x:number, z:number) => solids?.blocked(x, z) ?? false,
@@ -663,7 +671,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     const look = range.look;
     const exposure = look.exposure * .946;
     if (quality === "HIGH") localReflections(scene, range.probeAt, Math.max(6, Math.min(16, look.hazeCeiling)));
-    const releaseGrain = dressSurfaces(mapOptions);
+    const releaseGrain = dressSurfaces(mapOptions, map);
     scene.background = new THREE.Color(look.background);
     scene.fog = new THREE.FogExp2(look.fog, look.fogDensity * .78);
     renderer.toneMappingExposure = exposure;
