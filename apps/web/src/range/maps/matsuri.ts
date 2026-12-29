@@ -1,3 +1,5 @@
+import { exterior } from "./exteriors";
+import { roof as roofStock } from "../architecture";
 import { joinery } from "../joinery";
 import { uniteParts } from "../fracture";
 import { beforeRemoval } from "../breakables";
@@ -11,19 +13,6 @@ import type { SetDress } from "./expedition";
 import { distant, type HorizonLight, type Hardware } from "./horizons";
 
 import { valley } from "./shrineValley";
-// Sweep a concave tiled hip roof. Shared corners curl up towards the ridge ends.
-function eaves(segments = 24) {
-  const g = new T.PlaneGeometry(1, 1, segments, segments),
-    p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i) * 2,
-      z = p.getY(i) * 2;
-    const d = Math.max(Math.abs(x), Math.abs(z));
-    p.setXYZ(i, x, (1 - d) ** 2 * 0.68 + 0.21 * (x * z) ** 4, z);
-  }
-  g.computeVertexNormals();
-  return g;
-}
 export function festival(
   s: SetDress,
   fill: HorizonLight,
@@ -42,7 +31,7 @@ export function festival(
   tile.side = T.DoubleSide;
   const bronze = mat(0x9a7046, 0.37, 0.65);
   const newBeam = joinery("lintel", 1, 1, 1, 1).rotateY(Math.PI / 2),
-    roof = eaves(),
+    roof = roofStock("hip"),
     shaft = new T.CylinderGeometry(0.96, 1, 1, 18);
   const cylinder = (
     m: T.Material,
@@ -265,46 +254,7 @@ export function festival(
         0.094 * k,
       );
   }
-  // A terraced temple town follows the contours on both sides of the ravine.
-  const shoji = kit.track(
-    new T.MeshBasicMaterial({ color: new T.Color(1.81, 0.51, 0.092) }),
-  );
-  const shingle = eaves(6);
-  for (let i = 0; i < 112; i++) {
-    const a = 2.4 * i,
-      r = 39 + rand() * 19;
-    const x = r * Math.cos(a),
-      z = r * Math.sin(a) - 10;
-    if (Math.abs(x) < 20 && z < -30) continue;
-    const y = -6 + 0.5 * (r - 39) + 2.5 * Math.sin(6 * a),
-      w = 1.65 + rand() * 2.38;
-    box(stone, x, y - 9, z, w * 1.95, 18, w * 1.9);
-    box(timber, x, y + 1, z, w * 1.58, 2, w * 1.5);
-    put(shingle, tile, [x, y + 1.93, z], [w, 2.4, w]);
-    for (let b = -2; b <= 2; b++) {
-      if (rand() < 0.18) continue;
-      if (Math.abs(x) > Math.abs(z + 10))
-        box(
-          shoji,
-          x - Math.sign(x) * w * 0.8,
-          y + 1.16,
-          z + b * w * 0.242,
-          0.07,
-          0.87,
-          0.19 * w,
-        );
-      else
-        box(
-          shoji,
-          x + b * w * 0.244,
-          y + 1.16,
-          z - Math.sign(z + 10) * w * 0.76,
-          0.18 * w,
-          0.87,
-          0.07,
-        );
-    }
-  }
+  exterior(kit,options.loadingManager,"lantern-quarter");
   const wind = createWind({ heading: 1.3, strength: 0.26, gustiness: 0.48 });
   kit.updates.push(wind.update);
   const trees = createTrees(kit, {

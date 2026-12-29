@@ -1,3 +1,4 @@
+import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import { hazardBody } from "../hazards";
 import { heightNormals } from "../heightNormals";
@@ -13,6 +14,9 @@ import {
   BRAND, STRIKE_ORANGE, canvasTexture, createKit, hazardTexture, jerseyBarrier, projectUv, softBox, softDiscTexture, sunlitFromBoxes, worldBox,
   type RangeEnvironment, type RangeOptions, type Transform,
 } from "../kit";
+
+const cutStock = architecture("docks");
+const structuralBox = (w: number, h: number, d: number, metres: number) => cutStock(w, h, d, metres) ?? worldBox(w, h, d, metres);
 
 // Quayside: a lane between container stacks on a working quay, at dusk.
 //
@@ -71,7 +75,7 @@ function shade<T extends THREE.BufferGeometry>(geometry: T, r: number, g = r, b 
 }
 
 function box(w: number, h: number, d: number, x: number, y: number, z: number) {
-  const geometry = new THREE.BoxGeometry(w, h, d);
+  const geometry = (cutStock(w, h, d) ?? new THREE.BoxGeometry(w, h, d));
   geometry.translate(x, y, z);
   return geometry;
 }
@@ -2502,7 +2506,7 @@ export function buildDocks(options: RangeOptions, kit = createKit(options)): Ran
 
   // ---- Quay shed behind the firing line ---------------------------------------
   const shedTop = 7.6, shedZ = 9.7 + 3.4;
-  place(new THREE.Mesh(worldBox(26, shedTop, 6.8, 2.6), sheeting), 0, shedTop / 2, shedZ, true, true);
+  place(new THREE.Mesh(structuralBox(26, shedTop, 6.8, 2.6), sheeting), 0, shedTop / 2, shedZ, true, true);
   place(new THREE.Mesh(softBox(26.12, 0.5, 6.92, 0.02, 2.4), concrete), 0, 0.25, shedZ, false, true);
   place(new THREE.Mesh(softBox(26.6, 0.2, 7.5, 0.03, 3), metals.darkMetal), 0, shedTop + 0.1, shedZ, true);
   place(new THREE.Mesh(new THREE.BoxGeometry(25.6, 0.04, 0.03), amberTube), 0, shedTop - 0.08, 9.68, false);
@@ -2526,9 +2530,9 @@ export function buildDocks(options: RangeOptions, kit = createKit(options)): Ran
 
   // ---- Transit warehouse behind the shed -------------------------------------
   const hallTop = 20, hallZ = 19.6, hallX = -4.8, hallWide = 58.4;
-  far(new THREE.Mesh(worldBox(hallWide, hallTop, 26, 3.2), hallSkin), [hallX, hallTop / 2, hallZ + 13]).receiveShadow = true;
+  far(new THREE.Mesh(structuralBox(hallWide, hallTop, 26, 3.2), hallSkin), [hallX, hallTop / 2, hallZ + 13]).receiveShadow = true;
   far(new THREE.Mesh(softBox(hallWide + 0.6, 0.5, 26.6, 0.05, 4), metals.darkMetal), [hallX, hallTop + 0.25, hallZ + 13]);
-  far(new THREE.Mesh(worldBox(hallWide + 0.2, 1.1, 26.2, 3), concrete), [hallX, 0.55, hallZ + 13]);
+  far(new THREE.Mesh(structuralBox(hallWide + 0.2, 1.1, 26.2, 3), concrete), [hallX, 0.55, hallZ + 13]);
   const hallSign = track(canvasTexture(2048, 256, (context) => {
     context.clearRect(0, 0, 2048, 256);
     context.fillStyle = "#e4e0d2"; context.textAlign = "center"; context.textBaseline = "middle";

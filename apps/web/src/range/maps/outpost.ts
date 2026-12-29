@@ -1,3 +1,4 @@
+import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import {airframeDetail} from "./airframeDetail";
 import { staticCells } from "../staticCells";
@@ -16,6 +17,9 @@ import type { CueName } from "../cues";
 import { createLife } from "../life";
 import { createTrees, type TreeItem } from "../trees";
 import { applyWind, createWind, WIND_GLSL, type Wind } from "../wind";
+
+const cutStock = architecture("outpost");
+const structuralBox = (w: number, h: number, d: number, metres: number) => cutStock(w, h, d, metres) ?? worldBox(w, h, d, metres);
 
 // Whiteout: the yard of a relay outpost high in the mountains, under a sky the
 // same colour as the ground.
@@ -1116,7 +1120,7 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
   };
 
   // Geometry shorthands.
-  const bx = (w: number, h: number, d: number, metres = 1.6) => worldBox(w, h, d, metres);
+  const bx = (w: number, h: number, d: number, metres = 1.6) => structuralBox(w, h, d, metres);
   const rb = (w: number, h: number, d: number, radius = 0.02, metres = 1.6, segments = 1) => projectUv(new RoundedBoxGeometry(w, h, d, segments, radius), metres);
   /** A soft slab of settled snow. */
   let capSeed = 0;
@@ -1560,8 +1564,8 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
       { x: sideZ - habDoorZ, width: 1.1, spring: 2.34, flat: true },
     ];
     WH(panelOrange, archedWall(sideRun, HAB_TOP, 0.3, holes, 2.6), -9.69, 0, sideZ, [0, PI / 2, 0]);
-    WH(panelOrange, worldBox(3.44, HAB_TOP, sideRun, 2.6), -13.74, HAB_TOP / 2, sideZ);
-    for (const z of [SIDE_FROM + 0.15, SIDE_TO - 0.15]) WH(panelOrange, worldBox(2.06, HAB_TOP, 0.3, 2.6), -10.87, HAB_TOP / 2, z);
+    WH(panelOrange, structuralBox(3.44, HAB_TOP, sideRun, 2.6), -13.74, HAB_TOP / 2, sideZ);
+    for (const z of [SIDE_FROM + 0.15, SIDE_TO - 0.15]) WH(panelOrange, structuralBox(2.06, HAB_TOP, 0.3, 2.6), -10.87, HAB_TOP / 2, z);
     // Behind the door leaf.
     W(roomDark, bx(0.05, 2.3, 1.3), -9.86, 1.15, habDoorZ);
   }
@@ -1719,9 +1723,9 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
   const doorZ = -4.5;
   WH(iron, archedWall(sideRun, SHED_TOP, 0.3, [{ x: doorZ - sideZ, width: 3.6, spring: 3.3, flat: true }], 2.4), 9.69, 0, sideZ, [0, -PI / 2, 0]);
   // Solid cores either side of the workshop and behind it; each stops 6 cm short of the workshop's lining.
-  WH(iron, worldBox(5.82, SHED_TOP, doorZ - 2.66 - SIDE_FROM, 2.4), 12.75, SHED_TOP / 2, (SIDE_FROM + doorZ - 2.66) / 2);
-  WH(iron, worldBox(5.82, SHED_TOP, SIDE_TO - doorZ - 2.66, 2.4), 12.75, SHED_TOP / 2, (SIDE_TO + doorZ + 2.66) / 2);
-  WH(iron, worldBox(2.46, SHED_TOP, 5.32, 2.4), 14.43, SHED_TOP / 2, doorZ);
+  WH(iron, structuralBox(5.82, SHED_TOP, doorZ - 2.66 - SIDE_FROM, 2.4), 12.75, SHED_TOP / 2, (SIDE_FROM + doorZ - 2.66) / 2);
+  WH(iron, structuralBox(5.82, SHED_TOP, SIDE_TO - doorZ - 2.66, 2.4), 12.75, SHED_TOP / 2, (SIDE_TO + doorZ + 2.66) / 2);
+  WH(iron, structuralBox(2.46, SHED_TOP, 5.32, 2.4), 14.43, SHED_TOP / 2, doorZ);
   for (const [from, to] of [[SIDE_FROM, -13.7], [-9.5, -6.45], [-2.55, SIDE_TO]]) {
     W(metals.darkMetal, rb(0.1, 0.34, to - from, 0.02, 2.2), 9.5, 0.17, (from + to) / 2, null, null, { hit: true, fine: false });
   }
@@ -1927,8 +1931,8 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
     ...mainWindows.map(([x, y]) => ({ x, width: 1.5, spring: y + 0.6, sill: y - 0.6, flat: true })),
     { x: 8.4, width: 1.1, spring: 2.2, flat: true },
   ], 2.6), 0, 0, 9.85);
-  WH(panelPine, worldBox(20.8, MAIN_TOP, 2.84, 2.6), 0, MAIN_TOP / 2, 13.58);
-  for (const side of [-1, 1]) WH(panelPine, worldBox(0.3, MAIN_TOP, 2.16, 2.6), side * 10.25, MAIN_TOP / 2, 11.08);
+  WH(panelPine, structuralBox(20.8, MAIN_TOP, 2.84, 2.6), 0, MAIN_TOP / 2, 13.58);
+  for (const side of [-1, 1]) WH(panelPine, structuralBox(0.3, MAIN_TOP, 2.16, 2.6), side * 10.25, MAIN_TOP / 2, 11.08);
   W(roomDark, bx(1.3, 2.3, 0.05), 8.4, 1.15, 10.02);
   W(metals.darkMetal, rb(18.4, 0.34, 0.1, 0.02, 2.2), -1.2, 0.17, 9.66, null, null, { hit: true, fine: false });
   W(metals.darkMetal, rb(1.3, 0.34, 0.1, 0.02, 2.2), 9.75, 0.17, 9.66);

@@ -778,17 +778,17 @@ export default function App() {
           {ready && !reward && !locked && !selected && !nativeSelected && !rangePanel && !resuming ? (
             arrival ? <section className={"arrival"+(intro?" first":"")} aria-label="Enter range">
               {intro && <>
-                <small>HYPERSTRIKE　 /　 {rangeMapInfo.name}</small>
-                <h1>Trade the CS2 skin market.</h1>
-                <p>Predict where skin prices are headed. Shoot YES or NO in practice. At a live market, interact to review the order before confirming.</p>
-                <p>Hit all eight challenge targets to unlock a weapon finish.</p>
-                <strong>{touch ? "Left stick to move · Swipe to aim · Tap to interact · Pause for ranges" : "WASD move · Mouse aim & fire · E interact · M sound · Esc change range"}</strong>
+                <small>HYPERSTRIKE　 /　 {rangeMapInfo.name.toUpperCase()}</small>
+                <h1>Where are CS2 skin <br/>prices headed<span>?</span></h1>
+                <p>Shoot <b>YES</b> or <b>NO</b> to practice a prediction. Review live orders before you confirm. Hit all eight challenge targets to unlock a finish.</p>
+                <strong>{touch ? "Left stick to move · Swipe to aim · Tap to interact" : "WASD move　 Mouse aim & fire　 E interact"}</strong>
+                <aside><kbd>{touch ? "RANGES" : "ESC"}</kbd> Switch between 24 ranges anytime</aside>
               </>}
               <div><button className="range-enter" onClick={()=>{
                 try { localStorage.setItem(welcomeKey,"1"); } catch { /* private browsing */ }
                 setIntro(false); capture();
               }}>{intro ? "Enter "+rangeMapInfo.name : "Click to play"}</button>
-              <button onClick={()=>setArrival(false)}>Briefing</button>
+              <button onClick={()=>setArrival(false)}>Choose range</button>
               <button onClick={()=>nav("Markets")}>Markets</button></div>
             </section> :
             <RangeLobby
@@ -839,6 +839,7 @@ export default function App() {
           )}
           {ready && locked && !selected && (
             <>
+              {!touch && !reward && <div className="range-switch-hint"><kbd>ESC</kbd> Ranges</div>}
               <div className="native-crosshair">
                 <i />
                 <i />

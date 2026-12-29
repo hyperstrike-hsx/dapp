@@ -1,3 +1,4 @@
+import { roof } from "../architecture";
 import * as T from "three";
 import type { SetDress } from "./expedition";
 import { beforeRemoval } from "../breakables";
@@ -96,22 +97,7 @@ export function nave(
   const archW = 1.46;
   // A limestone vault shell curved in two directions, with a keystone at
   // each crossing. The ribs stand proud of the shell.
-  const shell = new T.PlaneGeometry(1, 1, 40, 12),
-    points = shell.attributes.position;
-  for (let i = 0; i < points.count; i++) {
-    const u = points.getX(i) * 2,
-      v = points.getY(i) * 2;
-    const t = Math.sqrt(1 - Math.abs(u));
-    points.setXYZ(
-      i,
-      9.97 * u,
-      13.2 +
-        8.05 * (1.27 * t - 0.27 * t * t) +
-        0.64 * (1 - v * v) * Math.abs(u),
-      2.9 * v,
-    );
-  }
-  shell.computeVertexNormals();
+  const shell = roof("vault");
   const vault = s.photo("sandstone_cracks", 0x6a6279, 3);
   vault.side = T.DoubleSide;
   for (let i = 0; i < 7; i++) {

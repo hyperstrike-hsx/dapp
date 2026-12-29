@@ -1412,6 +1412,12 @@ function patchTreeMaterial(material: THREE.MeshStandardMaterial, kind: TreeMater
       .replace("#include <lights_physical_fragment>", `${FRAGMENT_SNOW}\n#include <lights_physical_fragment>`);
     if (kind === "foliage") {
       fragment = fragment
+        // At long range each texel averages many individual leaflets. Restore
+        // coverage before the alpha test, leaving nearby edges unaltered.
+        .replace("#include <alphatest_fragment>", `
+          diffuseColor.a = min(1., diffuseColor.a * (1. + 1.24 * smoothstep(18., 46., length(vViewPosition))));
+          #include <alphatest_fragment>
+        `)
         .replace("#include <color_fragment>", "")
         .replace("diffuseColor.rgb *= vColor.rgb;", /* glsl */ `
           diffuseColor.rgb *= vColor.rgb;

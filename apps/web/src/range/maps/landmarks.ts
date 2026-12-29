@@ -363,7 +363,7 @@ export function addLandmarks(
       if (rotor) rotor.rotation.z = -t * 0.144;
       if (id === "atoll") {
         for (const boat of group.children) {
-          if (boat.name.startsWith("Stock /")) continue;
+          if (boat instanceof T.InstancedMesh || boat.name.startsWith("Stock /")) continue;
           boat.position.y =
             0.884 + 0.087 * Math.sin(1.02 * t) + 0.031 * Math.sin(1.91 * t);
           boat.rotation.z = 0.018 * Math.sin(0.85 * t);

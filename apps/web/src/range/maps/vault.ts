@@ -1,3 +1,4 @@
+import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -9,6 +10,8 @@ import { createLife } from "../life";
 import { createTrees } from "../trees";
 import { createWind } from "../wind";
 import type { Glow } from "../volumetric";
+
+const cutStock = architecture("vault");
 
 // Vault: a banking hall after the doors have shut.
 //
@@ -63,9 +66,9 @@ function rng(seed: number) {
 const mat4 = (x = 0, y = 0, z = 0, rotation: V3 = [0, 0, 0], scale: V3 = [1, 1, 1]) =>
   new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rotation)), new THREE.Vector3(...scale));
 
-const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+const box = (w: number, h: number, d: number) => (cutStock(w, h, d) ?? new THREE.BoxGeometry(w, h, d));
 /** Box whose texture runs at `metres` a tile whatever its size. */
-const wbox = (w: number, h: number, d: number, metres = 2.4) => projectUv(new THREE.BoxGeometry(w, h, d), metres);
+const wbox = (w: number, h: number, d: number, metres = 2.4) => projectUv((cutStock(w, h, d) ?? new THREE.BoxGeometry(w, h, d)), metres);
 const rbox = (w: number, h: number, d: number, radius = 0.012, metres = 1.2) => projectUv(new RoundedBoxGeometry(w, h, d, 1, radius), metres);
 function cyl(radius: number, length: number, axis: "x" | "y" | "z" = "y", segments = 12, open = false, radiusEnd = radius) {
   const geometry = new THREE.CylinderGeometry(radiusEnd, radius, length, segments, 1, open);

@@ -60,7 +60,7 @@ const extra: Record<string, string[]> = {
   eclipse: ["metal_plate", "green_metal_rust"],
 };
 const specials: Record<string, string> = {
-  atoll: "Shell sand, limestone and coral polyps",
+  atoll: "Shell sand, granite, limestone and coral polyps",
   jungle: "Bark colour and normal",
   piazza: "Ashlar drum and copper roof",
   cathedral: "Choir ashlar, two openable roses and six lancet designs",
@@ -97,7 +97,13 @@ const structure: Record<keyof typeof finishes, string> = {
 };
 const rows = RANGE_MAPS.map(({ id, name, code }) => {
   const model = glb("details/" + id);
-  const detail = ["atoll", "jungle", "matsuri"].includes(id) ? glb(id) : null;
+  const additional:Record<string,string[]> = {
+    atoll:["atoll","lagoon-islets","lagoon-club"],
+    jungle:["jungle"],
+    matsuri:["matsuri","lantern-quarter"],
+    cathedral:["cathedral-vista"],
+  };
+  const details=(additional[id]??[]).map(glb);
   if (
     !inventory.has(id) ||
     ["normal", "orm", "colour"].some((tag) =>
@@ -124,14 +130,14 @@ const rows = RANGE_MAPS.map(({ id, name, code }) => {
     ),
   ];
   const mesh =
-    inventory.get(id) + (detail ? " + " + detail.names.join(", ") : "");
+    [inventory.get(id), ...details.map(d=>d.names.join(", "))].join(" + ");
   return (
     "| " +
     [
       code + " " + name,
       "[" + mesh + "](../" + base + "details/" + id + ".glb)",
       structure[id],
-      model.faces + (detail?.faces ?? 0),
+      model.faces + details.reduce((sum,d)=>sum+d.faces,0),
       meshes.join(", "),
       finishes[id],
       specials[id] ?? "—",
@@ -146,7 +152,7 @@ writeFileSync(
   "docs/RANGE_INVENTORY.md",
   `# HyperStrike range art inventory
 
-All 24 ranges load a Blender landmark, a matching market display crown and jambs and local props. The three extra files for [Atoll](../apps/web/public/scenery/atoll.glb), [Jungle](../apps/web/public/scenery/jungle.glb) and [Matsuri](../apps/web/public/scenery/matsuri.glb) bring the shipped total to 27 scenery GLBs. These additions coexist with procedural buildings, vegetation and effects.
+All 24 ranges load a Blender landmark, a matching market display crown and jambs and local props. The seven additional files cover the reef, island chain, beach club, strangler figs, shrine, hillside district and Cathedral views. The 31 scenery GLBs work alongside fitted Blender profiles, custom geometry, vegetation and effects.
 
 The numbers count source triangles once per mesh, before instancing. Each range also ships a reflection probe. The table lists exported parts by mesh name. Glow is a luminous part and Wheel is the turning windmill assembly. The last column covers the main builder's named photo textures and the shared expansion builders. It excludes generated canvas art, shared prop libraries and shader-only finishes. This is a source and file audit. It does not measure rendered image quality.
 
@@ -156,11 +162,11 @@ ${rows.join("\n")}
 
 ## What is actually unique
 
-- [Four shared families](../apps/web/public/scenery/details) use 1,254 × 1,254 WebP previews. Each complete KTX2 set adds colour, tangent normals, and packed occlusion, roughness, metallic and height. Desktop sheets have 4,096 pixels per side, 2,048 per quadrant and 13 mip levels. Touch and smaller profiles use 1,024 pixels and 11 levels. The original colour art is resampled and enriched with registered grain and weathering. High uses parallax occlusion for relief.
-- The [Blender structural library](../apps/web/src/range/joinery.json) ships normalized closed meshes. The builders cut them to the intended span, orient them and project UVs before batching. Their triangles are separate from the GLB counts. The surrounding procedural shells, arches and functioning glass remain in use.
+- [Four shared families](../apps/web/public/scenery/details) use 1,024 × 1,024 WebP previews. Each complete KTX2 set adds colour, tangent normals, and packed occlusion, roughness, metallic and height. Desktop sheets have 4,096 pixels per side, 2,048 per quadrant and 13 mip levels. Touch and smaller profiles use 1,024 pixels and 11 levels. Each colour, normal and packed surface set is synthesized at native resolution from the same material fields. High uses parallax occlusion for relief.
+- The [Blender structural library](../apps/web/src/range/joinery.json) ships normalized closed meshes. The builders cut them to the intended span, orient them and project UVs before batching. Their triangles are separate from the GLB counts. Blender profiles and masonry through-cuts cover structural spans and arch openings. Bespoke shells and functioning glass still use builder logic.
 - Each local breakable export includes a vessel-specific mark, stamped trade plate or raised ceramic ornament. Cases have interior bottom boards. These fittings break with their host.
 - [Six grain sheets](../apps/web/public/scenery/grain) are 1,254 × 1,254 each. The [surface shader](../apps/web/src/range/grain.ts) selects among concrete, brick, plaster, marble, brushed metal, painted metal, iron, brass, oak, timber, bark, leaf, canvas, felt, leather, paper, sand, snow, asphalt, soil, rubber, polymer, ceramic and enamel. These are shared microdetail overlays selected by material hints and heuristics.
-- [Atoll and Piazza tiles](../apps/web/public/scenery/surfaces) stream 2,048 or 1,024 pixel sets over a 620 pixel preview. Coral cups, limestone pits, oxidised standing seams and recessed ashlar joints use different height and roughness functions. Decoding is queued per renderer. The previous material remains visible until all three textures are decoded.
+- [Atoll and Piazza tiles](../apps/web/public/scenery/surfaces) stream 4,096 or 1,024 pixel sets over a 1,024 pixel preview. Granite veins, coral cups, limestone pits, oxidised standing seams and recessed ashlar joints use different height and roughness functions. Decoding is queued per renderer. The previous material remains visible until all three textures are decoded.
 - Matsuri uses glazed kawara and raised ceramic discs around the bell house. Cathedral separates metal came reflections and emissive glass by a luminance mask on the rose and lancets.
 - The [photo library](../apps/web/public/textures) is separate. Its 2K sets generally have independent colour, normal and roughness maps. A reference to a set does not guarantee its highest mip is resident.
 
@@ -169,7 +175,7 @@ ${rows.join("\n")}
 - Use the Python environment specified in scripts/scenery/requirements.txt. Run scripts/scenery/landmarks.py for the 24 Blender exports.
 - Run scripts/scenery/regional.py to reproduce shell sand, glazed tile and ashlar colour, OpenGL normal and roughness at 2048, 1024 and 512 pixels. These original procedural maps use the same quality selection as the photo library.
 - Run scripts/scenery/relief.py with basisu 1.16.3 on PATH for the four architectural sets. Run scripts/scenery/patina.py with the same tools for the coastal and Piazza sets. The decoder comes from Three.js.
-- Run scripts/scenery/joinery.py in the Blender Python environment to regenerate the structural library.
+- Run scripts/scenery/joinery.py in the Blender Python environment to regenerate the structural library. Run profiles.py and masonry.py for fitted sections and apertures, coast.py for the islands, plant anchors, beach furniture and lantern district, and valley.py for the Cathedral exterior.
 
 Regenerate from the repository root with \`node --import tsx scripts/scenery/inventory.mts\`. The expanded ranges and special-surface notes are curated from the builder code. Validate those notes again when changing builders.
 `,

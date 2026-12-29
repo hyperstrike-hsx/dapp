@@ -1,3 +1,4 @@
+import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import { heightNormals } from "../heightNormals";
 import * as THREE from "three";
@@ -14,6 +15,9 @@ import { createProps, type PropItem, type PropKind } from "../props";
 import { createTrees, type TreeItem } from "../trees";
 import { createWind } from "../wind";
 import { waterMaterial } from "../water";
+
+const cutStock = architecture("piazza");
+const structuralBox = (w: number, h: number, d: number, metres: number) => cutStock(w, h, d, metres) ?? worldBox(w, h, d, metres);
 
 // Piazza: an old-town square at low sun, just after rain.
 //
@@ -993,7 +997,7 @@ export function buildPiazza(options: RangeOptions, kit = createKit(options)): Ra
   };
   /** An axis-aligned block given by its extents. */
   const span = (material: THREE.Material, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, shadow = false, hit = false, metres = 1.6) =>
-    place(new THREE.Mesh(worldBox(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0), metres), material), (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, shadow, hit);
+    place(new THREE.Mesh(structuralBox(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0), metres), material), (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, shadow, hit);
   /** Tinted variants of one material that all merge into a single vertex-coloured draw. Only for pieces set with `place`. */
   const family = (base: THREE.MeshStandardMaterial) => {
     base.vertexColors = true;
@@ -1210,7 +1214,7 @@ export function buildPiazza(options: RangeOptions, kit = createKit(options)): Ra
   /** A plastered block with cornice, timber eaves and a tiled hip roof. */
   const building = (x0: number, x1: number, z0: number, z1: number, h: number, material: THREE.Material, rise = 2.2, chimney = true) => {
     const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    place(new THREE.Mesh(worldBox(w, h, d, 3.2), material), cx, h / 2, cz, true);
+    place(new THREE.Mesh(structuralBox(w, h, d, 3.2), material), cx, h / 2, cz, true);
     cornices.push({ position: [cx, h - 0.24, cz], scale: [w + 0.36, 0.3, d + 0.36] }, { position: [cx, h - 0.52, cz], scale: [w + 0.18, 0.26, d + 0.18] });
     eaves.push({ position: [cx, h - 0.03, cz], scale: [w + 1.1, 0.12, d + 1.1] });
     place(new THREE.Mesh(hipRoof(w + 1.2, d + 1.2, rise), roofs[Math.floor(random() * roofs.length)]), cx, h + 0.03, cz, true);
@@ -1273,9 +1277,9 @@ export function buildPiazza(options: RangeOptions, kit = createKit(options)): Ra
     if (index < 3) place(new THREE.Mesh(joinery("course", bodyW, block.h, length, 3.2), wall), bodyX, block.h / 2, cz, true, true);
     else {
       place(new THREE.Mesh(joinery("course", bodyW, block.h - BAND, length, 3.2), wall), bodyX, (block.h + BAND) / 2, cz, true, true);
-      place(new THREE.Mesh(worldBox(bodyW, BAND, 2.6, 3.2), wall), bodyX, BAND / 2, -0.9, true, true);
-      place(new THREE.Mesh(worldBox(5.3, BAND, 10.2, 3.2), plasterMaterial(0xd8c3a0)), -16.95, BAND / 2, 5.5, true, true);
-      place(new THREE.Mesh(worldBox(3.7, BAND, 0.9, 3.2), wall), -11.45, BAND / 2, 10.15, true, true);
+      place(new THREE.Mesh(structuralBox(bodyW, BAND, 2.6, 3.2), wall), bodyX, BAND / 2, -0.9, true, true);
+      place(new THREE.Mesh(structuralBox(5.3, BAND, 10.2, 3.2), plasterMaterial(0xd8c3a0)), -16.95, BAND / 2, 5.5, true, true);
+      place(new THREE.Mesh(structuralBox(3.7, BAND, 0.9, 3.2), wall), -11.45, BAND / 2, 10.15, true, true);
     }
     // The street front is a separate skin with the windows cut through it, so every opening has a real reveal.
     const skin = new THREE.Shape();
@@ -1733,10 +1737,10 @@ export function buildPiazza(options: RangeOptions, kit = createKit(options)): Ra
 
   // ---- Behind the firing line ----------------------------------------------
   const backPlaster = plasterMaterial(0xe9d6ae);
-  place(new THREE.Mesh(worldBox(19.84, 7.8, 7.3, 3.2), backPlaster), 0.38, 3.9, 13.35, true, true);
+  place(new THREE.Mesh(structuralBox(19.84, 7.8, 7.3, 3.2), backPlaster), 0.38, 3.9, 13.35, true, true);
   place(new THREE.Mesh(softBox(19.84, 0.5, 0.1, 0.03, 2), stone), 0.38, 0.25, 9.68, false, true);
-  place(new THREE.Mesh(worldBox(20.2, 0.3, 7.66, 2), stone), 0.38, 7.56, 13.35, true);
-  place(new THREE.Mesh(worldBox(20.02, 0.2, 7.48, 2), stone), 0.38, 7.32, 13.35, false);
+  place(new THREE.Mesh(structuralBox(20.2, 0.3, 7.66, 2), stone), 0.38, 7.56, 13.35, true);
+  place(new THREE.Mesh(structuralBox(20.02, 0.2, 7.48, 2), stone), 0.38, 7.32, 13.35, false);
   eaves.push({ position: [0.38, 7.77, 13.35], scale: [20.9, 0.12, 8.4] });
   place(new THREE.Mesh(hipRoof(21, 8.5, 1.9), roofs[1]), 0.38, 7.83, 13.35, true);
   for (let x = -9.2; x < 10.3; x += 0.62) rafters.push({ position: [x, 7.65, 9.42], rotation: [0, Math.PI / 2, 0] });
@@ -1790,12 +1794,12 @@ export function buildPiazza(options: RangeOptions, kit = createKit(options)): Ra
   addWindow(FB, -7.9, 4.95, small, { shutter: Math.PI - 0.07, colour: 0x4d6f58, fine: true });
 
   // ---- Right: garden wall and terrace --------------------------------------
-  place(new THREE.Mesh(worldBox(0.9, BAND, 30.7, 2.6), gardenBrick), RIGHT + 0.45, BAND / 2, -15.05, true, true);
+  place(new THREE.Mesh(structuralBox(0.9, BAND, 30.7, 2.6), gardenBrick), RIGHT + 0.45, BAND / 2, -15.05, true, true);
   place(new THREE.Mesh(softBox(1.14, 0.14, 30.9, 0.04, 2), stone), RIGHT + 0.45, BAND + 0.07, -15.05, true);
   place(new THREE.Mesh(softBox(0.12, 0.8, 30.2, 0.03, 2), stone), RIGHT - 0.02, 0.4, -15.3, false, true);
-  place(new THREE.Mesh(worldBox(14.6, 4.3, 30.7, 2.6), gardenBrick), 17.7, 2.15, -15.05, true);
+  place(new THREE.Mesh(structuralBox(14.6, 4.3, 30.7, 2.6), gardenBrick), 17.7, 2.15, -15.05, true);
   place(new THREE.Mesh(softBox(14.8, 0.12, 0.5, 0.04, 2), stone), 17.7, 4.36, 0.12, true);
-  place(new THREE.Mesh(worldBox(19, 3, 1.3, 2.6), gardenBrick), 34.5, 1.5, -0.35, true);
+  place(new THREE.Mesh(structuralBox(19, 3, 1.3, 2.6), gardenBrick), 34.5, 1.5, -0.35, true);
   place(new THREE.Mesh(softBox(19.2, 0.12, 1.5, 0.04, 2), stone), 34.5, 3.06, -0.35, true);
   // Brick piers with stone caps break the wall into bays between the signs.
   for (const z of [-29.6, -25.9, -19.95, -14.0, -8.9, -1.7]) {
@@ -1903,11 +1907,11 @@ export function buildPiazza(options: RangeOptions, kit = createKit(options)): Ra
   const hallPlaster = plasterMaterial(0xf0dcb4), FH: Face = { x: 0, z: -30.6, yaw: 0 };
   const hallX = 1.48, hallW = 22.04;
   place(new THREE.Mesh(arcadeWall(hallW, 5.2, 0.6, [-8.2, -4.1, 0, 4.1, 8.2].map((x) => ({ x, width: 2.9, spring: 2.7 })), 2), ashlar), hallX, 0, -30.7, true, true);
-  place(new THREE.Mesh(worldBox(hallW, 5.2, 7.4, 3.2), plasterMaterial(0xcdb48c)), hallX, 2.6, -37, true);
-  place(new THREE.Mesh(worldBox(hallW, 6.6, 9.8, 3.2), hallPlaster), hallX, 8.5, -35.5, true);
-  place(new THREE.Mesh(worldBox(hallW + 0.3, 0.3, 0.5, 2), stone), hallX, 5.35, -30.5, true);
-  place(new THREE.Mesh(worldBox(hallW + 0.5, 0.34, 10.3, 2), stone), hallX, 11.55, -35.5, true);
-  place(new THREE.Mesh(worldBox(hallW + 0.24, 0.26, 10.04, 2), stone), hallX, 11.26, -35.5, false);
+  place(new THREE.Mesh(structuralBox(hallW, 5.2, 7.4, 3.2), plasterMaterial(0xcdb48c)), hallX, 2.6, -37, true);
+  place(new THREE.Mesh(structuralBox(hallW, 6.6, 9.8, 3.2), hallPlaster), hallX, 8.5, -35.5, true);
+  place(new THREE.Mesh(structuralBox(hallW + 0.3, 0.3, 0.5, 2), stone), hallX, 5.35, -30.5, true);
+  place(new THREE.Mesh(structuralBox(hallW + 0.5, 0.34, 10.3, 2), stone), hallX, 11.55, -35.5, true);
+  place(new THREE.Mesh(structuralBox(hallW + 0.24, 0.26, 10.04, 2), stone), hallX, 11.26, -35.5, false);
   eaves.push({ position: [hallX, 11.78, -35.5], scale: [hallW + 1.3, 0.12, 11.1] });
   place(new THREE.Mesh(hipRoof(hallW + 1.4, 11.2, 2.7), roofs[0]), hallX, 11.84, -35.5, true);
   roofTrim(hallX, 11.84, -35.5, hallW + 1.4, 11.2, 2.7);
@@ -1936,7 +1940,7 @@ export function buildPiazza(options: RangeOptions, kit = createKit(options)): Ra
   const domeRibs: THREE.BufferGeometry[] = [];
   for (let i = 0; i < 8; i += 1) domeRibs.push(new THREE.TorusGeometry(3.8, 0.1, 5, 12, Math.PI / 2).scale(1, 1.12, 1).rotateY(i * Math.PI / 4));
   place(new THREE.Mesh(merge(domeRibs), verdigris), domeX, domeY, domeZ, false);
-  instances(worldBox(0.55, 3.2, 0.3, 2), stone, Array.from({ length: 8 }, (_, i) => ({ position: [domeX + Math.sin(i * Math.PI / 4) * 3.72, 21.8, domeZ + Math.cos(i * Math.PI / 4) * 3.72] as V3, rotation: [0, i * Math.PI / 4, 0] as V3 })), false, false);
+  instances(structuralBox(0.55, 3.2, 0.3, 2), stone, Array.from({ length: 8 }, (_, i) => ({ position: [domeX + Math.sin(i * Math.PI / 4) * 3.72, 21.8, domeZ + Math.cos(i * Math.PI / 4) * 3.72] as V3, rotation: [0, i * Math.PI / 4, 0] as V3 })), false, false);
   instances(new THREE.BoxGeometry(0.95, 2.0, 0.1), glass, Array.from({ length: 8 }, (_, i) => ({ position: [domeX + Math.sin((i + 0.5) * Math.PI / 4) * 3.66, 21.7, domeZ + Math.cos((i + 0.5) * Math.PI / 4) * 3.66] as V3, rotation: [0, (i + 0.5) * Math.PI / 4, 0] as V3 })), false, false);
   place(new THREE.Mesh(scaleUv(new THREE.CylinderGeometry(0.8, 0.9, 1.8, 10), 3, 1), stone), domeX, domeY + 4.9, domeZ, true);
   place(new THREE.Mesh(new THREE.SphereGeometry(0.95, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), verdigris), domeX, domeY + 5.8, domeZ, true);
@@ -1949,7 +1953,7 @@ export function buildPiazza(options: RangeOptions, kit = createKit(options)): Ra
   }
   // Stone pilasters between the bays, and the palio's mint banners either side of the middle balcony, high enough to
   // show over the control wall from anywhere on the range.
-  instances(worldBox(0.5, 5.6, 0.16, 2), stone, Array.from({ length: 8 }, (_, i) => ({ position: [hallX + (i - 3.5) * 3.0, 8.35, -30.54] as V3 })), false);
+  instances(structuralBox(0.5, 5.6, 0.16, 2), stone, Array.from({ length: 8 }, (_, i) => ({ position: [hallX + (i - 3.5) * 3.0, 8.35, -30.54] as V3 })), false);
   const bannerMap = track(canvasTexture(512, 1024, (context) => {
     context.scale(4, 4);
     context.fillStyle = "#8ef5e3"; context.fillRect(0, 0, 128, 256);
@@ -1982,16 +1986,16 @@ export function buildPiazza(options: RangeOptions, kit = createKit(options)): Ra
   life.cloth(bannerCloth, { amplitude: 0.07, pin: "top", lean: 0.15 });
   // Bell tower rising behind the hall.
   const towerX = 9.2, towerZ = -37.4, shaft = 24;
-  place(new THREE.Mesh(worldBox(5, shaft, 5, 3), towerBrick), towerX, shaft / 2, towerZ, true);
+  place(new THREE.Mesh(structuralBox(5, shaft, 5, 3), towerBrick), towerX, shaft / 2, towerZ, true);
   instances(softBox(0.56, 1, 0.56, 0.03, 2), stone, [-1, 1].flatMap((sx) => [-1, 1].map((sz) => ({ position: [towerX + sx * 2.34, shaft / 2, towerZ + sz * 2.34] as V3, scale: [1, shaft, 1] as V3 }))), false);
-  for (const y of [13.2, 17.2, 22.2]) place(new THREE.Mesh(worldBox(5.5, 0.3, 5.5, 2), stone), towerX, y, towerZ, true);
+  for (const y of [13.2, 17.2, 22.2]) place(new THREE.Mesh(structuralBox(5.5, 0.3, 5.5, 2), stone), towerX, y, towerZ, true);
   const belfry = archedWall(5, 4.6, 0.5, [{ x: 0, width: 2.3, spring: 2.5, sill: 0.9 }], 2);
   for (let side = 0; side < 4; side += 1) {
     const wall = place(new THREE.Mesh(belfry, stone), towerX + Math.sin(side * Math.PI / 2) * 2.25, shaft, towerZ + Math.cos(side * Math.PI / 2) * 2.25, true);
     wall.rotation.y = side * Math.PI / 2;
   }
-  place(new THREE.Mesh(worldBox(5.4, 0.3, 5.4, 2), stone), towerX, shaft + 0.15, towerZ, true);
-  place(new THREE.Mesh(worldBox(5.9, 0.4, 5.9, 2), stone), towerX, shaft + 4.8, towerZ, true);
+  place(new THREE.Mesh(structuralBox(5.4, 0.3, 5.4, 2), stone), towerX, shaft + 0.15, towerZ, true);
+  place(new THREE.Mesh(structuralBox(5.9, 0.4, 5.9, 2), stone), towerX, shaft + 4.8, towerZ, true);
   place(new THREE.Mesh(hipRoof(6.3, 6.3, 3.6), roofs[0]), towerX, shaft + 5.0, towerZ, true);
   roofTrim(towerX, shaft + 5.0, towerZ, 6.3, 6.3, 3.6);
   place(new THREE.Mesh(merge([new THREE.SphereGeometry(0.26, 14, 10).translate(0, 0.2, 0), rod([0, 0.3, 0], [0, 1.5, 0], 0.03)]), metals.brushed), towerX, shaft + 8.55, towerZ, true);
@@ -2134,16 +2138,16 @@ export function buildPiazza(options: RangeOptions, kit = createKit(options)): Ra
   /** One house of a row: `side` −1 is the left row (its front catches the sun), +1 the right (in shade). */
   const rowHouse = (side: number, x0: number, x1: number, setback: number, h: number, wall: number, shutters: number, roofTint: number, roofRise: number, door: number) => {
     const w = x1 - x0, cx = (x0 + x1) / 2, front = side * (3 + setback), depth = 11, cz = front + side * depth / 2, top = rise(x0) + h, sill = rise(x1);
-    streetPiece(worldBox(w, top + 1, depth, 3.2), farPlaster(wall), cx, (top - 1) / 2, cz);
-    streetPiece(worldBox(w + 0.36, 0.3, depth + 0.36, 2), farStone, cx, top - 0.24, cz);
-    streetPiece(worldBox(w + 0.18, 0.26, depth + 0.18, 2), farStone, cx, top - 0.52, cz);
+    streetPiece(structuralBox(w, top + 1, depth, 3.2), farPlaster(wall), cx, (top - 1) / 2, cz);
+    streetPiece(structuralBox(w + 0.36, 0.3, depth + 0.36, 2), farStone, cx, top - 0.24, cz);
+    streetPiece(structuralBox(w + 0.18, 0.26, depth + 0.18, 2), farStone, cx, top - 0.52, cz);
     streetPiece(new THREE.BoxGeometry(w + 1.1, 0.12, depth + 1.1), farPaint(0x4a3524), cx, top - 0.03, cz);
     streetPiece(hipRoof(w + 1.2, depth + 1.2, roofRise), roofTiles(roofTint), cx, top + 0.03, cz);
     const shift = (random() - 0.5) * w * 0.5;
-    streetPiece(worldBox(0.75, roofRise + 1.5, 1, 3.2), farPlaster(0xc9a57c), cx + shift, top + roofRise * 0.5 + 0.5, cz);
-    streetPiece(worldBox(0.95, 0.1, 1.2, 2), farStone, cx + shift, top + roofRise + 1.3, cz);
+    streetPiece(structuralBox(0.75, roofRise + 1.5, 1, 3.2), farPlaster(0xc9a57c), cx + shift, top + roofRise * 0.5 + 0.5, cz);
+    streetPiece(structuralBox(0.95, 0.1, 1.2, 2), farStone, cx + shift, top + roofRise + 1.3, cz);
     // A levelled stone base takes up the slope.
-    streetPiece(worldBox(w, sill + 1.7, 0.1, 2), farStone, cx, (sill - 0.3) / 2, front - side * 0.05);
+    streetPiece(structuralBox(w, sill + 1.7, 0.1, 2), farStone, cx, (sill - 0.3) / 2, front - side * 0.05);
     const face: Face = { x: cx, z: front, yaw: side < 0 ? 0 : Math.PI }, columns = Math.max(2, Math.round(w / 3.3));
     const third = top - 6.35 - sill > 6.2, lowest = top - (third ? 9.75 : 6.35);
     for (let column = 0; column < columns; column += 1) {
@@ -2177,18 +2181,18 @@ export function buildPiazza(options: RangeOptions, kit = createKit(options)): Ra
   const bridgeX = 34.8, bridgeY = rise(bridgeX) - 0.4, bridge = arcadeWall(7.9, 9.2, 1.1, [{ x: 0, width: 4.7, spring: 3.7 }], 3.2);
   bridge.rotateY(Math.PI / 2);
   streetPiece(bridge, farPlaster(0xd9b08a), bridgeX, bridgeY, 0);
-  streetPiece(worldBox(1.3, 0.2, 7.9, 2), farStone, bridgeX, bridgeY + 9.3, 0);
+  streetPiece(structuralBox(1.3, 0.2, 7.9, 2), farStone, bridgeX, bridgeY + 9.3, 0);
   streetPiece(hipRoof(1.9, 8.1, 0.55), roofTiles(0xe2cdbb), bridgeX, bridgeY + 9.42, 0);
   for (const turn of [-1, 1]) farWindow(street, { x: bridgeX, z: 0, yaw: turn * Math.PI / 2 }, 0, bridgeY + 7.1, farSmall, 0x4d6f58);
   // The house at the top of the street: a tall front with an arched portal, seen over every roof below it.
   const headX = 71.2, headY = rise(headX), headTop = headY + 14.2, FT: Face = { x: headX, z: 0, yaw: -Math.PI / 2 };
-  streetPiece(worldBox(12, headTop + 1, 20.4, 3.2), farPlaster(0xe8cfa0), headX + 6, (headTop - 1) / 2, 0);
-  streetPiece(worldBox(12.36, 0.3, 20.76, 2), farStone, headX + 6, headTop - 0.24, 0);
-  streetPiece(worldBox(12.18, 0.26, 20.58, 2), farStone, headX + 6, headTop - 0.52, 0);
+  streetPiece(structuralBox(12, headTop + 1, 20.4, 3.2), farPlaster(0xe8cfa0), headX + 6, (headTop - 1) / 2, 0);
+  streetPiece(structuralBox(12.36, 0.3, 20.76, 2), farStone, headX + 6, headTop - 0.24, 0);
+  streetPiece(structuralBox(12.18, 0.26, 20.58, 2), farStone, headX + 6, headTop - 0.52, 0);
   streetPiece(new THREE.BoxGeometry(13.1, 0.12, 21.5), farPaint(0x4a3524), headX + 6, headTop - 0.03, 0);
   streetPiece(hipRoof(13.2, 21.6, 2.9), roofTiles(0xffffff), headX + 6, headTop + 0.03, 0);
-  for (const sideZ of [-1, 1]) streetPiece(worldBox(0.12, 5.6, 8.6, 2), farStone, headX - 0.06, headY + 1.8, sideZ * 5.9);
-  streetPiece(worldBox(0.2, 0.3, 20.5, 2), farStone, headX - 0.1, headY + 4.75, 0);
+  for (const sideZ of [-1, 1]) streetPiece(structuralBox(0.12, 5.6, 8.6, 2), farStone, headX - 0.06, headY + 1.8, sideZ * 5.9);
+  streetPiece(structuralBox(0.2, 0.3, 20.5, 2), farStone, headX - 0.1, headY + 4.75, 0);
   const portal = archDoorGeometry(2.2, 2.9);
   for (const [geometry, material] of [[portal.door, timberPlanks], [portal.surround, farStone], [portal.iron, farPaint(0x17181a)]] as Array<[THREE.BufferGeometry, THREE.Material]>)
     wallPiece(street, geometry, material, FT, 0, headY, 0.03);
@@ -2196,8 +2200,8 @@ export function buildPiazza(options: RangeOptions, kit = createKit(options)): Ra
     farWindow(street, FT, column * 3.7, headY + 6.1, farTall, 0x3c5a50);
     farWindow(street, FT, column * 3.7, headY + 10.6, farSmall, 0x3c5a50);
   }
-  streetPiece(worldBox(0.9, 0.16, 2.7, 2), farStone, headX - 0.45, headY + 5.9, 0);
-  streetPiece(worldBox(0.1, 0.86, 2.7, 2), farStone, headX - 0.85, headY + 6.41, 0);
+  streetPiece(structuralBox(0.9, 0.16, 2.7, 2), farStone, headX - 0.45, headY + 5.9, 0);
+  streetPiece(structuralBox(0.1, 0.86, 2.7, 2), farStone, headX - 0.85, headY + 6.41, 0);
   if (high) {
     // Washing strung between the rows and lanterns on brackets: small bright things in the shade.
     const cloths = [0xf1ece0, 0x9fb9cf, 0xc9544a, 0xe9d9a8, 0xf1ece0, 0x7fa3bd];
@@ -2268,7 +2272,7 @@ export function buildPiazza(options: RangeOptions, kit = createKit(options)): Ra
   const balconyRails = balconyIron();
   for (const { position, rotation } of balconies) place(new THREE.Mesh(balconyRails, iron), ...position).rotation.set(...(rotation ?? [0, 0, 0]));
   const chimneyPlaster = plasterMaterial(0xc9a57c);
-  const blocksOf = (list: Transform[], material: THREE.Material, shadow: boolean, metres: number) => list.forEach((item) => place(new THREE.Mesh(worldBox(...item.scale!, metres), material), ...item.position, shadow));
+  const blocksOf = (list: Transform[], material: THREE.Material, shadow: boolean, metres: number) => list.forEach((item) => place(new THREE.Mesh(structuralBox(...item.scale!, metres), material), ...item.position, shadow));
   blocksOf(cornices, trim, true, 2);
   blocksOf(courses, trim, false, 2);
   blocksOf(eaves, eaveWood, true, 2.4);

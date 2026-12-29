@@ -1,3 +1,5 @@
+import {nightDistrict,nightLook} from "./city";
+import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -8,6 +10,8 @@ import { createLife } from "../life";
 import { createProps } from "../props";
 import { createWind } from "../wind";
 import type { Glow } from "../volumetric";
+
+const cutStock = architecture("office");
 
 // After Hours: a double-height trading floor high in a tower, at dusk, after everyone has gone home.
 //
@@ -57,7 +61,7 @@ function rng(seed: number) {
 const IDENTITY = new THREE.Matrix4();
 const mat4 = (x = 0, y = 0, z = 0, rotation: V3 = [0, 0, 0], scale: V3 = [1, 1, 1]) =>
   new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rotation)), new THREE.Vector3(...scale));
-const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+const box = (w: number, h: number, d: number) => (cutStock(w, h, d) ?? new THREE.BoxGeometry(w, h, d));
 const rbox = (w: number, h: number, d: number, radius = 0.012, metres = 1.2) => projectUv(new RoundedBoxGeometry(w, h, d, 1, radius), metres);
 function cyl(radius: number, length: number, axis: "x" | "y" | "z" = "y", segments = 12, open = false, radiusEnd = radius) {
   const geometry = new THREE.CylinderGeometry(radiusEnd, radius, length, segments, 1, open);
@@ -82,27 +86,6 @@ function tileTexture() {
     c.fillStyle = "#8d8e8c"; c.fillRect(0, 0, 256, 7); c.fillRect(0, 0, 7, 256);
     c.fillStyle = "rgba(20,20,22,.5)"; c.fillRect(0, 7, 256, 2); c.fillRect(7, 0, 2, 256);
     c.fillStyle = "#e4e4e0"; c.fillRect(0, 0, 256, 2); c.fillRect(0, 0, 2, 256);
-  }, true);
-}
-
-/** Street lights, lit crossings and traffic seen from far above: one city block of 240 m. */
-function streetTexture() {
-  return canvasTexture(512, 512, (c) => {
-    c.fillStyle = "#04050a"; c.fillRect(0, 0, 512, 512);
-    const next = rng(4242);
-    for (let i = 0; i < 260; i += 1) {
-      const warm = next() > 0.3;
-      c.fillStyle = warm ? `rgba(255,${150 + Math.floor(next() * 60)},70,${0.25 + next() * 0.5})` : `rgba(190,215,255,${0.2 + next() * 0.4})`;
-      c.fillRect(Math.floor(next() * 512), Math.floor(next() * 512), 2 + Math.floor(next() * 3), 2 + Math.floor(next() * 3));
-    }
-    for (const at of [0, 256]) {
-      c.fillStyle = "#0d0d14"; c.fillRect(at, 0, 26, 512); c.fillRect(0, at, 512, 26);
-      for (let p = 6; p < 512; p += 22) {
-        c.fillStyle = "rgba(255,170,80,.9)"; c.fillRect(at + 1, p, 3, 3); c.fillRect(p, at + 22, 3, 3);
-        if (next() > 0.45) { c.fillStyle = next() > 0.5 ? "rgba(255,245,225,.95)" : "rgba(255,40,30,.95)"; c.fillRect(at + 8 + Math.floor(next() * 10), p + 5, 3, 5); }
-        if (next() > 0.45) { c.fillStyle = next() > 0.5 ? "rgba(255,245,225,.95)" : "rgba(255,40,30,.95)"; c.fillRect(p + 5, at + 6 + Math.floor(next() * 10), 5, 3); }
-      }
-    }
   }, true);
 }
 
@@ -571,9 +554,7 @@ export function buildOffice(options: RangeOptions, kit = createKit(options)): Ra
     put(geometry, material, mat4(x, y, z, rotation, scale), opt);
   /** An axis-aligned block between two corners, textured in world metres. */
   const slab = (material: THREE.Material, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, opt: Opt = {}, metres = 2.4) => {
-    const geometry = Math.abs(y1-y0) > 1.6 && Math.max(Math.abs(x1-x0),Math.abs(z1-z0)) > 2
-      ? joinery("panel", Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0))
-      : box(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0));
+    const geometry = cutStock(Math.abs(x1-x0),Math.abs(y1-y0),Math.abs(z1-z0),metres || 2.4) ?? box(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0));
     geometry.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
     put(metres > 0 ? projectUv(geometry, metres) : geometry, material, IDENTITY, opt);
   };
@@ -836,204 +817,7 @@ export function buildOffice(options: RangeOptions, kit = createKit(options)): Ra
   // ---- Back wall ---------------------------------------------------------------
   slab(plaster, -10.04, EAST_X + 0.5, 0, CEIL, BACK_Z, BACK_Z + 0.5, { shadow: true, hit: true });
 
-  // ---- The city ------------------------------------------------------------------
-  const STREET = -170;
-  const cityTime = seconds;
-  {
-    // Towers: boxes whose faces are drawn as floors of windows, some lit, each tower from its own seed.
-    const towers: Array<{ x: number; z: number; w: number; d: number; top: number; turn: number; look: [number, number, number, number]; base?: number }> = [];
-    const beaconAt: number[] = [];
-    const random = rng(1811);
-    const sunAzimuth = Math.atan2(TO_SUN.x, TO_SUN.z);
-    const rings: Array<[number, number, number, number]> = [[78, 9, -30, 60], [128, 13, -50, 95], [190, 17, -40, 120], [270, 22, -30, 140], [370, 28, -20, 150], [480, 34, 0, 170]];
-    rings.forEach(([radius, count, low, high2], ring) => {
-      for (let i = 0; i < count; i += 1) {
-        const angle = ((i + ring * 0.41 + (random() - 0.5) * 0.6) / count) * Math.PI * 2, r = radius + (random() - 0.5) * (ring < 2 ? 22 : 44);
-        const x = Math.sin(angle) * r, z = -12 + Math.cos(angle) * r;
-        const w = (20 + random() * 22) * (1 + ring * 0.12), d = (20 + random() * 22) * (1 + ring * 0.12);
-        let top = low + (high2 - low) * Math.pow(random(), 1.4);
-        // Keep the sun's own street clear, so it sets between the towers rather than behind one.
-        let off = Math.abs(angle - (sunAzimuth < 0 ? sunAzimuth + Math.PI * 2 : sunAzimuth));
-        if (off > Math.PI) off = Math.PI * 2 - off;
-        if (off < 0.16) top = Math.min(top, r * 0.2 - 14);
-        // Nothing may stand in our own footprint.
-        if (Math.abs(x - 2) < 30 + w / 2 && Math.abs(z + 12) < 42 + d / 2) continue;
-        const turn = (random() - 0.5) * 0.5, look: [number, number, number, number] = [random() * 97, 2.8 + random() * 1.6, random(), 0.12 + random() * 0.34];
-        towers.push({ x, z, w, d, top, turn, look });
-        // What stands on the roof: a set-back upper stage, a plant room, a mast with its lamp.
-        const crown = rng(ring * 1000 + i * 17 + 5);
-        let roof = top, rw = w, rd = d, mast = false;
-        if (off >= 0.16 && crown() < 0.45) {
-          const rise = 14 + crown() * 40;
-          rw *= 0.66; rd *= 0.66;
-          towers.push({ x, z, w: rw, d: rd, base: roof, top: roof + rise, turn, look: [look[0] + 11, look[1], look[2], look[3]] });
-          roof += rise;
-        }
-        if (crown() < 0.6) {
-          const rise = 4 + crown() * 6;
-          towers.push({ x, z, w: rw * 0.45, d: rd * 0.45, base: roof, top: roof + rise, turn, look: [look[0] + 23, 1000, look[2], 0] });
-          roof += rise;
-        }
-        if (off >= 0.16 && roof > 20 && crown() < 0.5) {
-          const rise = 16 + crown() * 30;
-          towers.push({ x, z, w: 1.1, d: 1.1, base: roof, top: roof + rise, turn, look: [0, 1000, 0, 0] });
-          beaconAt.push(x, roof + rise + 1, z);
-          mast = true;
-        }
-        if (!mast && roof > 55) beaconAt.push(x - rw * 0.3, roof + 3, z - rd * 0.3, x + rw * 0.3, roof + 3, z + rd * 0.3);
-      }
-    });
-    // Our own tower below the floor.
-    towers.push({ x: 1.98, z: -12.14, w: 24.5, d: 45.3, top: -0.4, turn: 0, look: [3.3, 2.14, 0.1, 0.3] });
-    // ... and the floor over the trading floor, a hand's breadth outside the block that keeps the sun out.
-    towers.push({ x: 2.23, z: -4.515, w: 24.58, d: 29.47, base: 7.9, top: ATRIUM_CEIL + 0.59, turn: 0, look: [3.3, 2.14, 0.1, 0.3] });
-    // The same curtain wall over the blind sides of the trading floor itself: east, south, north.
-    towers.push({ x: EAST_X + 0.52, z: -12.29, w: 0.04, d: 45.02, base: -0.4, top: 7.9, turn: 0, look: [3.3, 2.14, 0.1, 0.3] });
-    towers.push({ x: EAST_X + 0.52, z: -27.03, w: 0.04, d: 15.54, base: 7.9, top: ATRIUM_CEIL + 0.59, turn: 0, look: [3.3, 2.14, 0.1, 0.3] });
-    towers.push({ x: 2.23, z: BACK_Z + 0.52, w: 24.58, d: 0.04, base: -0.4, top: 7.9, turn: 0, look: [3.3, 2.14, 0.1, 0.3] });
-    towers.push({ x: 2.23, z: END_Z - 0.52, w: 24.58, d: 0.04, base: -0.4, top: ATRIUM_CEIL + 0.59, turn: 0, look: [3.3, 2.14, 0.1, 0.3] });
-    const geometry = box(1, 1, 1);
-    const look = new Float32Array(towers.length * 4);
-    towers.forEach((tower, i) => look.set(tower.look, i * 4));
-    geometry.setAttribute("towerLook", new THREE.InstancedBufferAttribute(look, 4));
-    const material = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    material.onBeforeCompile = (shader) => {
-      shader.uniforms.cityTime = cityTime;
-      shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute vec4 towerLook;\nvarying vec3 vTowerAt;\nvarying vec3 vTowerNormal;\nvarying vec4 vTowerLook;")
-        .replace("#include <begin_vertex>", /* glsl */`#include <begin_vertex>
-          vec3 towerSize = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-          vTowerAt = (position + 0.5) * towerSize;
-          vTowerNormal = normal;
-          vTowerLook = towerLook;`);
-      shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", /* glsl */`#include <common>
-          uniform float cityTime;
-          varying vec3 vTowerAt;
-          varying vec3 vTowerNormal;
-          varying vec4 vTowerLook;
-          float towerHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
-        .replace("#include <map_fragment>", /* glsl */`
-          {
-            vec3 n = abs(vTowerNormal);
-            float seed = vTowerLook.x;
-            vec3 wall = mix(vec3(0.010, 0.011, 0.017), vec3(0.022, 0.018, 0.024), vTowerLook.z);
-            if (n.y > 0.5) diffuseColor.rgb = wall * 0.8;
-            else {
-              vec2 pitch = vec2(vTowerLook.y, 3.7);
-              vec2 g = (n.x > 0.5 ? vTowerAt.zy : vTowerAt.xy) / pitch;
-              vec2 cell = floor(g), f = fract(g);
-              float curtain = step(0.5, vTowerLook.z);
-              vec2 lo = mix(vec2(0.24, 0.3), vec2(0.05, 0.16), curtain), hi = mix(vec2(0.76, 0.78), vec2(0.95, 0.86), curtain);
-              vec2 soft = fwidth(g) * 1.2;
-              float pane = smoothstep(lo.x - soft.x, lo.x + soft.x, f.x) * (1.0 - smoothstep(hi.x - soft.x, hi.x + soft.x, f.x))
-                         * smoothstep(lo.y - soft.y, lo.y + soft.y, f.y) * (1.0 - smoothstep(hi.y - soft.y, hi.y + soft.y, f.y));
-              // Who is in: floors have moods, a few rooms change their mind while you watch.
-              float mood = towerHash(vec2(cell.y, seed));
-              float share = vTowerLook.w * (0.25 + 1.6 * mood * mood);
-              float turn = step(0.93, towerHash(cell.yx + seed)) * floor(cityTime * 0.07 + towerHash(cell + 3.1) * 9.0);
-              float on = step(1.0 - share, towerHash(cell + seed + turn));
-              float pick = towerHash(cell * 1.7 + seed);
-              vec3 lamp = pick < 0.62 ? vec3(1.0, 0.7, 0.4) : pick < 0.9 ? vec3(0.78, 0.9, 1.0) : vec3(0.35, 0.6, 1.0);
-              // The glass takes the last of the sky; the west faces take the sun.
-              vec3 sheen = mix(vec3(0.03, 0.022, 0.04), vec3(0.075, 0.045, 0.07), clamp(vTowerAt.y / 220.0, 0.0, 1.0));
-              sheen += step(0.5, -vTowerNormal.x) * vec3(0.55, 0.2, 0.06);
-              vec3 shown = wall + pane * (sheen + on * lamp * (1.1 + 0.9 * towerHash(cell + 9.0)));
-              // Too far to tell one window from the next: the face goes to its average.
-              float coverage = (hi.x - lo.x) * (hi.y - lo.y);
-              vec3 average = wall + coverage * (sheen + share * vec3(0.9, 0.72, 0.55) * 1.5);
-              diffuseColor.rgb = mix(shown, average, smoothstep(0.35, 0.9, max(soft.x, soft.y)));
-            }
-          }`);
-    };
-    material.customProgramCacheKey = () => "office-towers";
-    const mesh = new THREE.InstancedMesh(geometry, material, towers.length);
-    const dummy = new THREE.Object3D();
-    towers.forEach((tower, i) => {
-      const base = tower.base ?? STREET;
-      dummy.position.set(tower.x, (tower.top + base) / 2, tower.z);
-      dummy.rotation.set(0, tower.turn, 0);
-      dummy.scale.set(tower.w, tower.top - base, tower.d);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-    });
-    mesh.computeBoundingSphere();
-    mesh.userData.walkThrough = true;
-    scene.add(mesh);
-
-    // Beacons on the tallest roofs.
-    const points = new THREE.BufferGeometry();
-    points.setAttribute("position", new THREE.Float32BufferAttribute(beaconAt, 3));
-    points.setAttribute("beat", new THREE.Float32BufferAttribute(Array.from({ length: beaconAt.length / 3 }, (_, i) => [0.55 + ((i * 37) % 11) * 0.05, ((i * 61) % 17) / 17]).flat(), 2));
-    const beacons = new THREE.Points(points, new THREE.ShaderMaterial({
-      uniforms: { cityTime },
-      vertexShader: /* glsl */`
-        attribute vec2 beat;
-        uniform float cityTime;
-        varying float vOn;
-        void main() {
-          float turn = fract(cityTime * beat.x + beat.y);
-          vOn = smoothstep(0.0, 0.08, turn) * (1.0 - smoothstep(0.3, 0.55, turn));
-          vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          gl_PointSize = clamp(2600.0 / -mv.z, 2.0, 9.0);
-          gl_Position = projectionMatrix * mv;
-        }`,
-      fragmentShader: /* glsl */`
-        varying float vOn;
-        void main() {
-          float d = length(gl_PointCoord - 0.5);
-          gl_FragColor = vec4(vec3(3.2, 0.22, 0.12) * vOn * (1.0 - smoothstep(0.1, 0.5, d)), 1.0);
-        }`,
-      blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
-    }));
-    beacons.frustumCulled = false;
-    scene.add(beacons);
-
-    // The streets far below.
-    const streets = track(streetTexture());
-    streets.repeat.set(14, 14);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(3360, 3360), new THREE.MeshBasicMaterial({ map: streets, color: new THREE.Color(1.5, 1.5, 1.5) }));
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set(0, STREET, -12);
-    ground.userData.walkThrough = true;
-    scene.add(ground);
-
-    // Haze on the horizon: hides where the photographed sky meets its own ground, warm toward the sun.
-    const ring = new THREE.CylinderGeometry(1500, 1500, 420, 48, 6, true);
-    const colours = new Float32Array(ring.attributes.position.count * 4);
-    for (let i = 0; i < ring.attributes.position.count; i += 1) {
-      const x = ring.attributes.position.getX(i), y = ring.attributes.position.getY(i), z = ring.attributes.position.getZ(i);
-      const toward = Math.max(0, (x * TO_SUN.x + z * TO_SUN.z) / (1500 * Math.hypot(TO_SUN.x, TO_SUN.z)));
-      const glow = Math.pow(toward, 3);
-      const height = (y + 210) / 420;
-      colours[i * 4] = 0.2 + 1.5 * glow; colours[i * 4 + 1] = 0.13 + 0.5 * glow; colours[i * 4 + 2] = 0.2 + 0.05 * glow;
-      colours[i * 4 + 3] = 1 - THREE.MathUtils.smoothstep(height, 0.52, 1);
-    }
-    ring.setAttribute("color", new THREE.Float32BufferAttribute(colours, 4));
-    const horizon = new THREE.Mesh(ring, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.BackSide, depthWrite: false, fog: false }));
-    horizon.position.set(0, -60, -12);
-    horizon.renderOrder = -2;
-    scene.add(horizon);
-
-    // The sun going down in the west.
-    const disc = track(softDiscTexture());
-    for (const [size, strength] of [[620, 1.1], [170, 5]] as const) {
-      const sunDisc = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: disc, color: new THREE.Color(SUN_COLOUR).multiplyScalar(strength), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-      sunDisc.position.copy(TO_SUN).multiplyScalar(1300).add(new THREE.Vector3(0, 0, -12));
-      sunDisc.lookAt(0, 0, -12);
-      sunDisc.renderOrder = -1;
-      scene.add(sunDisc);
-    }
-
-    // The air outside is as hazy as the air inside. A screen across the street, drawn only into the sun's
-    // shadow map, keeps the light out of the air below the window sills, so the view west is not a wall of glare.
-    const screen = new THREE.Mesh(box(1, 60, 260), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
-    screen.position.set(-52, 9.8 - 30, -12);
-    screen.castShadow = true;
-    screen.userData.walkThrough = true;
-    scene.add(screen);
-    kit.probeHidden.push(screen);
-  }
+  nightDistrict(kit, options);
 
   // ---- The ticker wall ------------------------------------------------------------------
   const WALL_FACE = END_Z + 0.08;
@@ -1190,6 +974,11 @@ export function buildOffice(options: RangeOptions, kit = createKit(options)): Ra
   // A jacket left over the back of a chair.
   const jacket = merged([moved(rbox(0.5, 0.42, 0.13, 0.05), 0, 0.98, 0.31, [-0.14, 0, 0]), moved(rbox(0.1, 0.5, 0.09, 0.04), -0.27, 0.8, 0.33, [-0.1, 0, 0.08]), moved(rbox(0.1, 0.46, 0.09, 0.04), 0.27, 0.82, 0.33, [-0.1, 0, -0.08])]);
   const jacketCloth = standard({ color: 0x1c2a44, roughness: 0.9, envMapIntensity: 0.3 });
+  const computers = new Map<string, THREE.Matrix4[]>();
+  function collect(key: string, pose: THREE.Matrix4) {
+    if (!computers.has(key)) computers.set(key, []);
+    computers.get(key)!.push(pose);
+  }
   const monitorShell = merged([moved(box(0.56, 0.34, 0.026), 0, 0, -0.014), moved(box(0.05, 0.05, 0.1), 0, 0, -0.07)]);
   const PW = 1.34;
   const DESK = { shadow: true, hit: true };
@@ -1205,17 +994,12 @@ export function buildOffice(options: RangeOptions, kit = createKit(options)): Ra
     local(box(0.045, stacked ? 0.72 : 0.34, 0.045), frame, 0, stacked ? 1.2 : 1.01, 0.04);
     for (const [x, y, z, yaw, tilt] of spots) {
       const M = P.clone().multiply(mat4(x, y, z, [tilt, yaw, 0]));
-      put(monitorShell, plastic, M, DESK);
-      const on = random() < awake;
-      put(on ? sign(`s${Math.floor(random() * 11)}`, 0.53, 0.31) : new THREE.PlaneGeometry(0.53, 0.31), on ? screenOn : screenOff, M.clone().multiply(mat4(0, 0, 0.002)));
-      if (!on && detail && high) ledAt(M.clone().multiply(mat4(0.24, -0.163, 0.002)), 0.012, 0.005, LED.amber);
-      if (detail && random() < 0.16) put(sign(`sticky${Math.floor(random() * 3)}`, 0.075), signMat, M.clone().multiply(mat4(-0.2 + random() * 0.1, -0.2, 0.004, [0, 0, (random() - 0.5) * 0.3])));
+      collect(random() < awake ? 's'+Math.floor(random()*11) : 'off', M);
     }
     // Keyboard, mouse, the turret (dealer board) with its handset.
     const shift = anchor ? (anchor[0] > 0 ? -0.2 : 0.2) : 0, keyYaw = (random() - 0.5) * 0.3;
-    local(box(0.44, 0.02, 0.15), plastic, shift, 0.751, 0.52, [0, keyYaw, 0]);
-    local(sign("keys", 0.43, 0.14), signMat, shift, 0.7625, 0.52, [-Math.PI / 2, 0, keyYaw], {});
-    local(rbox(0.06, 0.03, 0.1, 0.012), plastic, shift + 0.34 * (shift < 0 ? -1 : 1), 0.755, 0.5 + random() * 0.08, [0, (random() - 0.5) * 0.6, 0]);
+    collect("keys", P.clone().multiply(mat4(shift, .751, .52, [0,keyYaw,0])));
+    collect("mouse", P.clone().multiply(mat4(shift + .34*(shift<0?-1:1), .755, .5+random()*.08, [0,(random()-.5)*.6,0])));
     let phoneSide = 0;
     if (anchor || random() < 0.72) {
       const [px, pz] = anchor ?? [0.5 * (random() < 0.5 ? -1 : 1), 0.36 + random() * 0.08];
@@ -1234,8 +1018,7 @@ export function buildOffice(options: RangeOptions, kit = createKit(options)): Ra
       if (random() < 0.3) local(sign(`paper${Math.floor(random() * 3)}`, 0.21), signMat, -0.42 + random() * 0.2, 0.7435, 0.5 + random() * 0.15, [-Math.PI / 2, 0, (random() - 0.5) * 1.6], {});
       // Under the desk: a workstation or a drawer pedestal.
       if (random() < 0.6) {
-        local(box(0.19, 0.42, 0.44), plastic, -0.5, 0.23, 0.36);
-        if (high) ledAt(P.clone().multiply(mat4(-0.5, 0.4, 0.582)), 0.012, 0.012, LED.green, 3 + random() * 6, random() * 9, 0.6, true);
+        collect("pc", P.clone().multiply(mat4(-.50,.23,.36)));
       } else local(box(0.4, 0.56, 0.5), frame, 0.44, 0.28, 0.4);
     }
     // The chair, pushed back wherever it stopped.
@@ -1284,6 +1067,32 @@ export function buildOffice(options: RangeOptions, kit = createKit(options)): Ra
   // On the gallery, looking down on the floor, and on the mezzanine under the tape.
   [6.4, 0.6, -5.2, -11, -16.8, -22.6].forEach((z, i) => bench(mat4(11.35, DECK, z, [0, -Math.PI / 2, 0]), 4, { seed: 380 + i, detail: false }));
   bench(mat4(1.6, DECK, -30.25), 15, { seed: 420, detail: false });
+
+  // Keep the glass, shell and indicators in matching slots when one device breaks.
+  for (const [key, poses] of computers) {
+    const parts: THREE.InstancedMesh[] = [];
+    function unit(g: THREE.BufferGeometry, material: THREE.Material) {
+      const mesh = track(new THREE.InstancedMesh(track(g), material, poses.length));
+      poses.forEach((pose,i) => mesh.setMatrixAt(i,pose));
+      mesh.name = "Afterhours / " + key;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      parts.push(mesh);
+    }
+    if (key === "keys") {
+      unit(box(.44,.02,.15),plastic);
+      unit(sign("keys",.43,.14).rotateX(-Math.PI/2).translate(0,.0115,0),signMat);
+    } else if (key === "mouse") {
+      unit(rbox(.06,.03,.1,.012),plastic);
+    } else if (key === "pc") {
+      unit(rbox(.19,.42,.44,.009),plastic);
+      unit(box(.012,.012,.004).translate(0,.17,.22),track(new THREE.MeshBasicMaterial({color:0x42ff91})));
+    } else {
+      unit(monitorShell.clone(),plastic);
+      unit((key === "off" ? new THREE.PlaneGeometry(.53,.31) : sign(key,.53,.31)).translate(0,0,.002),key === "off" ? screenOff : screenOn);
+    }
+    kit.targets.push({parts,kind:"bulb"});
+  }
 
   // ---- Second level: balustrades, the back of the gallery ------------------------------------
   plate(glassIn, "west", FAR_Z, BACK_Z, DECK + 0.05, DECK + 1.08, 9.66, { hit: true });
@@ -1728,8 +1537,7 @@ export function buildOffice(options: RangeOptions, kit = createKit(options)): Ra
     reflection,
     glows,
     look: {
-      sky: "/environment/rooftop_night-2k.hdr", skyIntensity: 1.5, skyRotation: 0, skyClamp: 6,
-      background: 0x2a2438, fog: 0x4a3a4e, fogDensity: 0.0032,
+      ...nightLook,
       haze: new THREE.Color(0.016, 0.014, 0.018), hazeDensity: high ? 0.014 : 0.01, hazeCeiling: 9, hazeFade: 1.5,
       environmentIntensity: 1, exposure: 1, far: 2200,
     },

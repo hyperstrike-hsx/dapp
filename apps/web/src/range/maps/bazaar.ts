@@ -1,3 +1,4 @@
+import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import { staticCells } from "../staticCells";
 import { heightNormals } from "../heightNormals";
@@ -13,6 +14,9 @@ import { createLife } from "../life";
 import { createProps, type PropItem, type PropKind } from "../props";
 import { createTrees, type TreeItem } from "../trees";
 import { createWind } from "../wind";
+
+const cutStock = architecture("bazaar");
+const structuralBox = (w: number, h: number, d: number, metres: number) => cutStock(w, h, d, metres) ?? worldBox(w, h, d, metres);
 
 // Bazaar: a covered market hall late in the afternoon.
 //
@@ -86,7 +90,7 @@ const longest = (w: number, h: number, d: number) => (w >= h && w >= d ? 0 : h >
 
 /** A squared piece with the grain along its longest side. */
 function box(w: number, h: number, d: number, x: number, y: number, z: number, metres = 1.3) {
-  return grain(new THREE.BoxGeometry(w, h, d), longest(w, h, d), metres, Math.abs(x * 0.37 + y * 0.71 + z * 0.53) % 1).translate(x, y, z);
+  return grain((cutStock(w, h, d) ?? new THREE.BoxGeometry(w, h, d)), longest(w, h, d), metres, Math.abs(x * 0.37 + y * 0.71 + z * 0.53) % 1).translate(x, y, z);
 }
 
 /** A box with eased arrises. Corner segments follow the radius: on a small edge one chamfer already reads as round. */
@@ -96,7 +100,7 @@ function softBox(w: number, h: number, d: number, radius: number, metres: number
 
 /** An eased timber placed at a point, grain along its length, each one cut from a different part of the board. */
 function stick(w: number, h: number, d: number, x: number, y: number, z: number, ease = 0.006) {
-  const geometry = ease > 0 ? new RoundedBoxGeometry(w, h, d, 1, Math.min(ease, w / 3, h / 3, d / 3)) : new THREE.BoxGeometry(w, h, d);
+  const geometry = ease > 0 ? new RoundedBoxGeometry(w, h, d, 1, Math.min(ease, w / 3, h / 3, d / 3)) : (cutStock(w, h, d) ?? new THREE.BoxGeometry(w, h, d));
   return grain(geometry, longest(w, h, d), 1.3, Math.abs(x * 0.61 + y * 0.29 + z * 0.83) % 1).translate(x, y, z);
 }
 
@@ -110,7 +114,7 @@ function rod(a: V3, b: V3, radius: number, segments = 6) {
 
 /** A squared timber between two points of the XY plane. */
 function beam(a: [number, number], b: [number, number], depth: number, thick: number, z = 0) {
-  const geometry = worldBox(Math.hypot(b[0] - a[0], b[1] - a[1]), depth, thick, 1.3);
+  const geometry = structuralBox(Math.hypot(b[0] - a[0], b[1] - a[1]), depth, thick, 1.3);
   geometry.rotateZ(Math.atan2(b[1] - a[1], b[0] - a[0]));
   geometry.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z);
   return geometry;
@@ -736,7 +740,7 @@ function shutterGeometry() {
     box(0.02, 1.36, 0.012, 0, 0, 0.026),
   ];
   for (const half of [-1, 1]) for (let i = 0; i < 8; i += 1) {
-    parts.push(worldBox(0.41, 0.012, 0.055, 1.3).rotateX(0.62).translate(0, half * (0.07 + i * 0.082), 0));
+    parts.push(structuralBox(0.41, 0.012, 0.055, 1.3).rotateX(0.62).translate(0, half * (0.07 + i * 0.082), 0));
   }
   return merge(parts);
 }
@@ -851,7 +855,7 @@ function townGeometry(toSun: THREE.Vector3, fine: boolean) {
     geometry.deleteAttribute("uv");
     parts.push(geometry);
   };
-  const block = (w: number, h: number, d: number, x: number, y: number, z: number, colour: THREE.ColorRepresentation, yaw = 0) => add(new THREE.BoxGeometry(w, h, d).rotateY(yaw).translate(x, y, z), colour);
+  const block = (w: number, h: number, d: number, x: number, y: number, z: number, colour: THREE.ColorRepresentation, yaw = 0) => add((cutStock(w, h, d) ?? new THREE.BoxGeometry(w, h, d)).rotateY(yaw).translate(x, y, z), colour);
   const WASHES = [0xd9c3a0, 0xc9a97c, 0xe2d2b4, 0xb98a5e, 0xd0b48a, 0xc79a78, 0xe6dcc6, 0xb7926a], TIMBER = 0x4a3526, DARK = 0x1c1410;
   const PAINTS = [0x2f6f6a, 0x8a3a2a, 0x3c5a80, 0xb9862f, 0x556b3a];
   /** Nothing below the gable masonry can be seen from the hall, so the town starts in mid-air. */
@@ -1811,7 +1815,7 @@ export function buildBazaar(options: RangeOptions, kit = createKit(options)): Ra
     emit("brass", lathe([[0, 0], [0.04, 0], [0.043, 0.008], [0.02, 0.022], [0.011, 0.05], [0.014, 0.2], [0.022, 0.215], [0.012, 0.23], [0.009, 0.4], [0.017, 0.415], [0.007, 0.435], [0.011, 0.455], [0, 0.47]], 12).translate(0, 0.075, 0), m);
     const tilt = 0.1, pivot = 0.5, arm = 0.27;
     const along = (x: number, y = 0): V3 => [x * Math.cos(tilt) - y * Math.sin(tilt), pivot + x * Math.sin(tilt) + y * Math.cos(tilt), 0];
-    emit("brass", worldBox(arm * 2 + 0.03, 0.016, 0.007, 1).rotateZ(tilt).translate(0, pivot, 0), m);
+    emit("brass", structuralBox(arm * 2 + 0.03, 0.016, 0.007, 1).rotateZ(tilt).translate(0, pivot, 0), m);
     emit("brass", rod(along(0, 0), along(0, -0.16), 0.003, 4), m);
     emit("iron", new THREE.ConeGeometry(0.008, 0.02, 4).translate(0, pivot - 0.012, 0), m, IRON);
     for (const side of [-1, 1]) {
@@ -1924,7 +1928,7 @@ export function buildBazaar(options: RangeOptions, kit = createKit(options)): Ra
   const wheel = (m: THREE.Matrix4, x: number, radius: number) => {
     emit("joinery", new THREE.TorusGeometry(radius, 0.034, 6, 26).rotateY(Math.PI / 2).translate(x, radius + 0.04, 0), m, 0xb8a080);
     emit("iron", new THREE.TorusGeometry(radius + 0.03, 0.012, 4, 26).rotateY(Math.PI / 2).translate(x, radius + 0.04, 0), m, IRON);
-    for (let i = 0; i < 4; i += 1) emit("joinery", worldBox(0.03, radius * 2 - 0.05, 0.036, 1.3).rotateX(i * Math.PI / 4).translate(x, radius + 0.04, 0), m, 0xb8a080);
+    for (let i = 0; i < 4; i += 1) emit("joinery", structuralBox(0.03, radius * 2 - 0.05, 0.036, 1.3).rotateX(i * Math.PI / 4).translate(x, radius + 0.04, 0), m, 0xb8a080);
     emit("joinery", new THREE.CylinderGeometry(0.06, 0.06, 0.15, 10).rotateZ(Math.PI / 2).translate(x, radius + 0.04, 0), m);
     emit("iron", new THREE.CylinderGeometry(0.025, 0.025, 0.2, 8).rotateZ(Math.PI / 2).translate(x, radius + 0.04, 0), m, IRON);
   };
@@ -2019,7 +2023,7 @@ export function buildBazaar(options: RangeOptions, kit = createKit(options)): Ra
   };
   for (const side of [-1, 1]) {
     const x = side * WALL_MID;
-    place(new THREE.Mesh(worldBox(0.8, STOREY, groundRun, 2.2), brickwork), x, STOREY / 2, groundZ, true, true);
+    place(new THREE.Mesh(structuralBox(0.8, STOREY, groundRun, 2.2), brickwork), x, STOREY / 2, groundZ, true, true);
     place(new THREE.Mesh(arcade, brickwork), x, 0, 5.35, true, true);
     place(new THREE.Mesh(softBox(0.14, 0.7, 30.2, 0.03, 2), stone), side * 9.5, 0.35, -14.9, false, true);
     // Upper storey: a different wash on each bay.
@@ -2039,8 +2043,8 @@ export function buildBazaar(options: RangeOptions, kit = createKit(options)): Ra
     place(new THREE.Mesh(joinery("lintel", 0.16, 0.2, 40.7, 1.3), darkOak), side * (WALL - 0.06), 7.02, -9.85, false);
   }
   // The wall behind the firing line (the chart hangs on it) and its boarded gable.
-  place(new THREE.Mesh(worldBox(20.7, STOREY, 0.8, 2.2), brickwork), 0, STOREY / 2, 10.12, true, true);
-  place(new THREE.Mesh(worldBox(20.7, 7.3 - STOREY, 0.8, 3), limewash), 0, (7.3 + STOREY) / 2, 10.12, true, true);
+  place(new THREE.Mesh(structuralBox(20.7, STOREY, 0.8, 2.2), brickwork), 0, STOREY / 2, 10.12, true, true);
+  place(new THREE.Mesh(structuralBox(20.7, 7.3 - STOREY, 0.8, 3), limewash), 0, (7.3 + STOREY) / 2, 10.12, true, true);
   place(new THREE.Mesh(softBox(19.1, 0.24, 0.2, 0.02, 1.3), darkOak), 0, STOREY + 0.12, 9.8, false);
   place(new THREE.Mesh(softBox(20.7, 0.3, 0.5, 0.03, 1.3), darkOak), 0, 7.3, 9.95, true);
   const gableShape = (from: number) => {
@@ -2052,7 +2056,7 @@ export function buildBazaar(options: RangeOptions, kit = createKit(options)): Ra
   const backGable = new THREE.ExtrudeGeometry(gableShape(7.3), { depth: 0.3, bevelEnabled: false });
   place(new THREE.Mesh(projectUv(backGable, 1.6), boards), 0, 0, 10.0, true);
   // The far wall behind the control centre, with the open lattice gable above it.
-  place(new THREE.Mesh(worldBox(20.7, 6.2, 0.8, 2.2), brickwork), 0, 3.1, -29.8, true, true);
+  place(new THREE.Mesh(structuralBox(20.7, 6.2, 0.8, 2.2), brickwork), 0, 3.1, -29.8, true, true);
   place(new THREE.Mesh(softBox(20.7, 0.26, 0.92, 0.03, 1.3), darkOak), 0, 6.3, -29.8, true);
   // Real laths, so the screen stays crisp against the sky and prints its own shadow down the hall.
   const gableLaths: THREE.BufferGeometry[] = [];
@@ -2083,7 +2087,7 @@ export function buildBazaar(options: RangeOptions, kit = createKit(options)): Ra
   const truss = (() => {
     const parts: THREE.BufferGeometry[] = [box(20.9, 0.26, 0.2, 0, 7.23, 0), box(0.2, 1.74, 0.18, 0, 8.24, 0)];
     for (const side of [-1, 1]) {
-      const rafter = worldBox(10.8, 0.22, 0.18, 1.3);
+      const rafter = structuralBox(10.8, 0.22, 0.18, 1.3);
       rafter.rotateZ(-side * PITCH);
       rafter.translate(...onSlope(side, 5.4, 0), 0);
       parts.push(rafter,
@@ -2114,19 +2118,19 @@ export function buildBazaar(options: RangeOptions, kit = createKit(options)): Ra
   const postSpots = [...POST_Z, 10].flatMap((z) => [-1, 1].map((side) => ({ side, z })));
   instances(softBox(0.3, 7.1, 0.3, 0.025, 1.3), oak, postSpots.map(({ side, z }) => ({ position: [side * 9.36, 3.55, z] as V3 })), true);
   instances(softBox(0.44, 0.42, 0.44, 0.04, 1.2), stone, postSpots.map(({ side, z }) => ({ position: [side * 9.36, 0.21, z] as V3 })), true);
-  instances(worldBox(0.33, 0.06, 0.33, 1), iron, postSpots.flatMap(({ side, z }) => [0.5, 4.3, 5.45].map((y) => ({ position: [side * 9.36, y, z] as V3 }))), false, false);
+  instances(structuralBox(0.33, 0.06, 0.33, 1), iron, postSpots.flatMap(({ side, z }) => [0.5, 4.3, 5.45].map((y) => ({ position: [side * 9.36, y, z] as V3 }))), false, false);
 
   for (const side of [-1, 1]) {
     const rotation: V3 = [0, 0, -side * PITCH];
-    instances(worldBox(0.14, 0.16, HALL_LENGTH, 1.3), darkOak, PURLINS.map((t) => ({ position: [...onSlope(side, t, 0.19), HALL_MID] as V3, rotation })), false);
+    instances(structuralBox(0.14, 0.16, HALL_LENGTH, 1.3), darkOak, PURLINS.map((t) => ({ position: [...onSlope(side, t, 0.19), HALL_MID] as V3, rotation })), false);
     // Ridge capping, eave boards and a cover batten over every truss.
-    instances(worldBox(0.56, 0.04, HALL_LENGTH, 1.6), boards, [{ position: [...onSlope(side, 0.25, 0.29), HALL_MID] as V3, rotation }], false);
-    instances(worldBox(0.95, 0.04, HALL_LENGTH, 1.6), boards, [{ position: [...onSlope(side, 10.325, 0.29), HALL_MID] as V3, rotation }], false);
-    instances(worldBox(10.75, 0.05, 0.22, 1.6), boards, TRUSS_Z.map((z) => ({ position: [...onSlope(side, 5.4, 0.335), z] as V3, rotation })), false);
+    instances(structuralBox(0.56, 0.04, HALL_LENGTH, 1.6), boards, [{ position: [...onSlope(side, 0.25, 0.29), HALL_MID] as V3, rotation }], false);
+    instances(structuralBox(0.95, 0.04, HALL_LENGTH, 1.6), boards, [{ position: [...onSlope(side, 10.325, 0.29), HALL_MID] as V3, rotation }], false);
+    instances(structuralBox(10.75, 0.05, 0.22, 1.6), boards, TRUSS_Z.map((z) => ({ position: [...onSlope(side, 5.4, 0.335), z] as V3, rotation })), false);
     // Boarding over the two ends of the hall, outside the truss bays.
-    instances(worldBox(10.75, 0.04, 0.72, 1.6), boards, [{ position: [...onSlope(side, 5.4, 0.29), 10.36] as V3, rotation }, { position: [...onSlope(side, 5.4, 0.29), -29.655] as V3, rotation: [0, 0, -side * PITCH] as V3, scale: [1, 1, 1.82] as V3 }], false);
+    instances(structuralBox(10.75, 0.04, 0.72, 1.6), boards, [{ position: [...onSlope(side, 5.4, 0.29), 10.36] as V3, rotation }, { position: [...onSlope(side, 5.4, 0.29), -29.655] as V3, rotation: [0, 0, -side * PITCH] as V3, scale: [1, 1, 1.82] as V3 }], false);
   }
-  place(new THREE.Mesh(worldBox(0.16, 0.26, HALL_LENGTH, 1.3), darkOak), 0, RIDGE - 0.02, HALL_MID, false);
+  place(new THREE.Mesh(structuralBox(0.16, 0.26, HALL_LENGTH, 1.3), darkOak), 0, RIDGE - 0.02, HALL_MID, false);
 
   // ---- Roof covering -------------------------------------------------------
   const boardCells: Transform[] = [], slats: Transform[] = [], latticeCells: Transform[] = [];
@@ -2160,8 +2164,8 @@ export function buildBazaar(options: RangeOptions, kit = createKit(options)): Ra
       }
     }
   });
-  instances(worldBox(2.4, 0.04, 3, 1.6), boards, boardCells, false, true, [0xffffff, 0xe6d9cc, 0xf3e6d2, 0xd9cdbd, 0xfff4e0]);
-  instances(worldBox(2.4, 0.035, 0.11, 1.6), boards, slats, false);
+  instances(structuralBox(2.4, 0.04, 3, 1.6), boards, boardCells, false, true, [0xffffff, 0xe6d9cc, 0xf3e6d2, 0xd9cdbd, 0xfff4e0]);
+  instances(structuralBox(2.4, 0.035, 0.11, 1.6), boards, slats, false);
   instances(latticePanelGeometry(2.4, 2.84, 0.2, 0.045, 0.022), oak, latticeCells, false);
 
   // Beams through the far gable.
@@ -2184,7 +2188,7 @@ export function buildBazaar(options: RangeOptions, kit = createKit(options)): Ra
   /** A cord lashed twice round a tie beam at (x, z) and down to whatever hangs at `y` below it. */
   const lashing = (x: number, z: number, y: number) => {
     for (const dx of [-0.012, 0.012]) for (const [w, h, d, py, pz] of [[0.012, 0.012, 0.226, 7.366, 0], [0.012, 0.012, 0.226, 7.094, 0], [0.012, 0.284, 0.012, 7.23, -0.107], [0.012, 0.284, 0.012, 7.23, 0.107]]) {
-      emit("rope", new THREE.BoxGeometry(w, h, d).translate(x + dx, py, z + pz), HERE, HEMP);
+      emit("rope", (cutStock(w, h, d) ?? new THREE.BoxGeometry(w, h, d)).translate(x + dx, py, z + pz), HERE, HEMP);
     }
     if (y < 7.07) emit("rope", rod([x, 7.09, z], [x, y, z], 0.007, 4), HERE, HEMP);
   };
@@ -2604,9 +2608,9 @@ export function buildBazaar(options: RangeOptions, kit = createKit(options)): Ra
   const clearOfUprights = (z: number, room: number) => UPRIGHTS.every((upright) => Math.abs(z - upright) > room);
   const joists: Transform[] = [];
   for (const side of [-1, 1]) {
-    place(new THREE.Mesh(worldBox(0.6, STOREY, 10.7, 3), umber), side * 14.2, STOREY / 2, 5.35, true);
-    for (const z of [0.15, 10.55]) place(new THREE.Mesh(worldBox(3.6, STOREY, 0.3, 3), umber), side * 12.1, STOREY / 2, z, true);
-    place(new THREE.Mesh(worldBox(4.4, 0.2, 10.7, 1.6), boards), side * 12.3, STOREY - 0.1, 5.35, true);
+    place(new THREE.Mesh(structuralBox(0.6, STOREY, 10.7, 3), umber), side * 14.2, STOREY / 2, 5.35, true);
+    for (const z of [0.15, 10.55]) place(new THREE.Mesh(structuralBox(3.6, STOREY, 0.3, 3), umber), side * 12.1, STOREY / 2, z, true);
+    place(new THREE.Mesh(structuralBox(4.4, 0.2, 10.7, 1.6), boards), side * 12.3, STOREY - 0.1, 5.35, true);
     place(new THREE.Mesh(softBox(3.5, STALL_FLOOR, 10.0, 0.03, 1.6), tiled), side * 12.14, STALL_FLOOR / 2, 5.35, true);
     for (let z = 0.9; z < 10; z += 1.1) joists.push({ position: [side * 12.1, STOREY - 0.28, z] });
     // Shelving along the back wall: uprights front and back, four lipped boards on bearers, a cornice and raking braces.
@@ -2628,7 +2632,7 @@ export function buildBazaar(options: RangeOptions, kit = createKit(options)): Ra
     emit("joinery", stick(9.96, 0.035, 0.09, 0, 3.35, 0.61), m, 0xb8a890);
     for (const [x, lean] of [[-3.6, 1], [3.6, -1]]) emit("joinery", stick(0.05, 2.5, 0.022, 0, 0, 0, 0).rotateZ(lean * 1.0).translate(x, 1.6, 0.028), m, 0xa89078);
   }
-  instances(worldBox(3.5, 0.16, 0.12, 1.3), darkOak, joists, false, false);
+  instances(structuralBox(3.5, 0.16, 0.12, 1.3), darkOak, joists, false, false);
 
   // Prop lists filled by every stall and wall display, instanced once at the end.
   const bolts: Transform[] = [], boltColours: number[] = [], folded: Transform[] = [], foldedColours: number[] = [], rolls: Transform[] = [], rollColours: number[] = [];

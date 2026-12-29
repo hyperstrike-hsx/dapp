@@ -1163,63 +1163,18 @@ def jungle():
 
 @landmark
 def atoll():
-    # Moored two-masted schooner. Cambered sails, stays, bulwarks and deckhouse.
-    def hull(u, v):
-        x = 2 * u - 1
-        return V(
-            (
-                x * 10.83,
-                (1 - x * x) ** 0.72 * 2.71 * sin(tau * v),
-                1.31 + 1.12 * x**4 + 1.96 * cos(tau * v),
-            )
-        )
-
-    surface((1, 0x006A83), 36, 24, hull)
-    for side in [-1, 1]:
-        for f, p in [(0.178, GOLD), (0.216, IVORY), (0.28, RED)]:
-            sweep(p, [hull(i / 36, f * side) for i in range(37)], 0.085)
-        for i in range(18):
-            c = hull((i + 1) / 19, 0.24 * side)
-            rod(DARK, c, c + Y * side * 0.051, 0.148)
-            ring(GOLD, c + Y * side * 0.061, 0.16, 0.031, Y, n=10, sides=5)
-    box(WOOD, (0.73, 0, 3.41), (6.48, 2.4, 1.06))
-    box(IVORY, (0.73, 0, 3.98), (6.8, 2.72, 0.23))
-    for j in range(8):
-        box(DARK, (j * 0.78 - 2, -1.23, 3.46), (0.57, 0.074, 0.51))
-    for x, h, w in [(-3.3, 17.1, 6.1), (4.17, 14.18, 5.42)]:
-        c = X * x + Z * 4.49
-        mast = X * x + Z * h
-        rod(WOOD, X * x + Z * 2.95, mast, 0.179, 12, end=0.085)
-        rod(WOOD, c, c + X * w, 0.136)
-        for d in (-1, 1):
-            rod(TEAK, mast, (x + 1, d * 1.88, 2.81), 0.027, 6)
-        for i in range(8):
-
-            def sail(u, v):
-                f = (v + i) / 8
-                return (
-                    c
-                    + X * (0.12 + w * u * (1 - 0.94 * f))
-                    + Z * (0.18 + (h - 4.97) * f)
-                    - Y * (0.86 * sin(u * pi) * (1 - f))
-                )
-
-            surface(RED if i in (0, 5) else IVORY, 12, 3, sail)
-            sweep(TEAK, [sail(j / 12, 0) for j in range(13)], 0.024, 5)
-    rod(TEAK, (-8.1, 0, 3.81), (-13.11, 0, 5.53), 0.14)
-    rod(TEAK, (-13.11, 0, 5.53), (-3.3, 0, 17.1), 0.041)
-    surface(
-        IVORY,
-        12,
-        10,
-        lambda u, v: V(
-            (
-                -4 - 8.33 * (1 - u) * (1 - v),
-                -0.47 * sin(pi * u) * (1 - v),
-                5.91 + 9.62 * v,
-            )
-        ),
-    )
+    # Port hand channel buoy, steel lifting eyes and a guarded Fresnel lens.
+    lathe(RED, ORIGIN, [(-.39,.12),(-.12,.72),(.18,.72),(.39,.46),(.43,.11)], n=40)
+    for h in [.04,.23,.42]:
+        ring(IVORY, Z*h, .72 if h<.22 else .65 if h<.3 else .46,.032)
+    for a in angles(4):
+        rod(RED,polar(a,.39,.39),polar(a,.19,1.63),.038)
+        rod(RED,polar(a,.19,1.63),polar(a,.19,2.02),.019)
+    rod(IRON,Z*.41,Z*1.6,.084)
+    for h in [1.61,2.02]:
+        rod(RED,Z*h,Z*(h+.055),.26,20)
+    for i in range(7):
+        ring(RUBY,Z*(1.71+i*.043),.116,.032)
 
 
 def crest(name):

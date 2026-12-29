@@ -59,8 +59,8 @@ export function lagoon({ kit, rand, mat, put }: SetDress, sun: T.Vector3, tiles:
       time,
       toSun: sun,
       key: "surf",
-      deep: 0x017a93,
-      bed: 0xffe6b3,
+      deep: 0x00899c,
+      bed: 0xfff1cf,
       envMapIntensity: 1.04,
       wind: [-1, 0.21],
       steep: 0.048,
@@ -78,7 +78,7 @@ export function lagoon({ kit, rand, mat, put }: SetDress, sun: T.Vector3, tiles:
   void wField(vec2 p,float t,out float depth,out float shore,out vec2 flow,out float churn){
     float d=p.x-1.18-.58*sin(p.y*.47)-.24*sin(p.y*1.17);
     shore=max(.0,d+.21*sin(p.y*.88+t*1.74)+.12*sin(t*2.7+p.y*.27));
-    depth=.86*smoothstep(.0,4.4,d)+5.*smoothstep(8.,27.,d);
+    depth=.86*smoothstep(.0,4.4,d)+(.65+4.4*smoothstep(19.,33.,d))*smoothstep(7.,19.,d)+.31*wNoise(p*.21)*smoothstep(5.,12.,d);
     flow=vec2(-.37,.11);
     float roller=sin(d*3.1+t*2.8+.41*sin(p.y*.77));
     churn=.54*smoothstep(.62,.95,roller)*(1.-smoothstep(.2,4.8,d));
@@ -86,6 +86,8 @@ export function lagoon({ kit, rand, mat, put }: SetDress, sun: T.Vector3, tiles:
       finish: `
    if(shore<=.001) discard;
    float lace=wNoise(p*6.+t*.32);
+   float shelf=smoothstep(.35,2.4,depth)*(1.-smoothstep(2.4,5.2,depth));
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.018,.73,.65),.37*shelf*(.54+.46*wNoise(.41*p)));
    float lip=1.-smoothstep(.0,.13+.24*lace,shore);
    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.95,1.,1.),lip);
    diffuseColor.a=smoothstep(0.,.065,shore)*clamp(.15+.085*depth+.49*foam+.4*lip+.41*(1.-toEye.y),.21,1.);

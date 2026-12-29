@@ -1,3 +1,4 @@
+import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -10,6 +11,9 @@ import type { Glow } from "../volumetric";
 import { createLife } from "../life";
 import { createProps, type PropKind } from "../props";
 import { createWind } from "../wind";
+
+const cutStock = architecture("cinema");
+const structuralBox = (w: number, h: number, d: number, metres: number) => cutStock(w, h, d, metres) ?? worldBox(w, h, d, metres);
 
 // Matinee: the auditorium of an old picture palace with nobody in it, and the projector running.
 //
@@ -72,7 +76,7 @@ const mat4 = (x = 0, y = 0, z = 0, rotation: V3 = [0, 0, 0], scale: V3 = [1, 1, 
   new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rotation)), new THREE.Vector3(...scale));
 const MIRROR = mat4(0, 0, 0, [0, 0, 0], [-1, 1, 1]);
 
-const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+const box = (w: number, h: number, d: number) => (cutStock(w, h, d) ?? new THREE.BoxGeometry(w, h, d));
 /** Rounded box with a single bevel segment: the cheap version for small parts. */
 const rbox = (w: number, h: number, d: number, radius = 0.012, metres = 1.2) => projectUv(new RoundedBoxGeometry(w, h, d, 1, radius), metres);
 function cyl(radius: number, length: number, axis: "x" | "y" | "z" = "y", segments = 12, open = false, radiusEnd = radius) {
@@ -248,7 +252,7 @@ function swag(width: number, head: number, drop: number, depth: number) {
 
 /** A tip-up seat with its seat up, facing +z, as the two finishes it is made of. */
 function seatParts(fine: boolean) {
-  const pad = (w: number, h: number, d: number) => fine ? new RoundedBoxGeometry(w, h, d, 1, 0.022) : new THREE.BoxGeometry(w, h, d);
+  const pad = (w: number, h: number, d: number) => fine ? new RoundedBoxGeometry(w, h, d, 1, 0.022) : (cutStock(w, h, d) ?? new THREE.BoxGeometry(w, h, d));
   const set = (geometry: THREE.BufferGeometry, x: number, y: number, z: number, tilt = 0) => geometry.applyMatrix4(mat4(x, y, z, [tilt, 0, 0]));
   const velvet = [set(pad(0.43, 0.48, 0.07), 0, 0.75, -0.2, -0.17), set(pad(0.42, 0.4, 0.07), 0, 0.47, -0.105, 0.12)];
   const shell = [set(pad(0.5, 0.58, 0.045), 0, 0.73, -0.25, -0.17), set(box(0.46, 0.43, 0.03), 0, 0.47, -0.055, 0.12)];
@@ -1193,7 +1197,7 @@ export function buildCinema(options: RangeOptions, kit = createKit(options)): Ra
     add(sideWall(BOXES[side].map(boxHole)), wallpaper, 0, 0, 0, undefined, undefined, { hit: true });
     // The room behind each box: dark paper, a floor at the sill.
     for (const z of BOXES[side]) {
-      add(inside(worldBox(2.2, BOX_HOLE.head - BOX_HOLE.sill + 0.5, BOX_HOLE.half * 2 + 0.5, 1.3)), wallpaper, -WALL_X - 0.6 - 1.1, (BOX_HOLE.head + BOX_HOLE.sill) / 2 + 0.05, z);
+      add(inside(structuralBox(2.2, BOX_HOLE.head - BOX_HOLE.sill + 0.5, BOX_HOLE.half * 2 + 0.5, 1.3)), wallpaper, -WALL_X - 0.6 - 1.1, (BOX_HOLE.head + BOX_HOLE.sill) / 2 + 0.05, z);
     }
   }
   world(joinery("dado", 20.3, HIGH, 0.6, 1.3), wallpaper, 0, HIGH / 2, BACK_Z + 0.3, undefined, undefined, { hit: true });
@@ -1265,8 +1269,8 @@ export function buildCinema(options: RangeOptions, kit = createKit(options)): Ra
     world(ornamentQuad("coffer", x1 - x0, z1 - z0).rotateX(Math.PI / 2), ornament, (x0 + x1) / 2, CEILING, (z0 + z1) / 2);
   }
   // Cross beams are deeper than the long ones, so their soffits never share a plane where they meet.
-  for (const z of linesZ.slice(1, -1)) world(worldBox(OUTER_X * 2, 0.5, 0.46, 2.4), plaster, 0, CEILING - 0.25, z);
-  for (const x of linesX.slice(1, -1)) world(worldBox(0.42, 0.38, REAR_Z - PROS_Z, 2.4), plaster, x, CEILING - 0.19, (REAR_Z + PROS_Z) / 2);
+  for (const z of linesZ.slice(1, -1)) world(structuralBox(OUTER_X * 2, 0.5, 0.46, 2.4), plaster, 0, CEILING - 0.25, z);
+  for (const x of linesX.slice(1, -1)) world(structuralBox(0.42, 0.38, REAR_Z - PROS_Z, 2.4), plaster, x, CEILING - 0.19, (REAR_Z + PROS_Z) / 2);
   {
     // The dome over the middle of the stalls: a ring, a shallow painted cap, and the plaster round them.
     const surround = new THREE.Shape();
@@ -1326,8 +1330,8 @@ export function buildCinema(options: RangeOptions, kit = createKit(options)): Ra
     // Organ grilles in the splays either side.
     for (const side of sides) world(ornamentQuad("grille", 3.1, 4.24), ornament, side * 11.85, 10.2, PROS_Z + 0.02);
     // The stage: boards behind a panelled apron, in a black box.
-    world(worldBox(OUTER_X * 2, STAGE_Y, 8.6, 2.2), boards, 0, STAGE_Y / 2, PROS_Z + 1.5 - 4.3, undefined, undefined, { hit: true });
-    world(worldBox(19.1, STAGE_Y - 0.12, 0.08, 1.2), timber, 0, (STAGE_Y - 0.12) / 2, PROS_Z + 1.54);
+    world(structuralBox(OUTER_X * 2, STAGE_Y, 8.6, 2.2), boards, 0, STAGE_Y / 2, PROS_Z + 1.5 - 4.3, undefined, undefined, { hit: true });
+    world(structuralBox(19.1, STAGE_Y - 0.12, 0.08, 1.2), timber, 0, (STAGE_Y - 0.12) / 2, PROS_Z + 1.54);
     world(rbox(19.3, 0.12, 0.3, 0.03), gilt, 0, STAGE_Y - 0.06, PROS_Z + 1.56);
     world(inside(box(23, CEILING - STAGE_Y, 5.8)), black, 0, (CEILING + STAGE_Y) / 2, PROS_Z - 1 - 2.9);
   }
@@ -1531,8 +1535,8 @@ export function buildCinema(options: RangeOptions, kit = createKit(options)): Ra
       face.holes.push(hole);
     }
     world(projectUv(new THREE.ExtrudeGeometry(face, { depth: 0.3, bevelEnabled: false }).translate(0, 0, BOOTH.z), 2.4), plaster, 0, 0, 0, undefined, undefined, CAST);
-    for (const side of sides) world(worldBox(0.2, BOOTH.y1 - BOOTH.y0, REAR_Z - BOOTH.z - 0.3, 2.4), plaster, side * (BOOTH_HALF - 0.1), (BOOTH.y0 + BOOTH.y1) / 2, (REAR_Z + BOOTH.z + 0.3) / 2);
-    world(worldBox(BOOTH_HALF * 2 + 0.3, 0.22, REAR_Z - BOOTH.z + 0.15, 2.4), plaster, 0, BOOTH.y1 + 0.11, (REAR_Z + BOOTH.z) / 2 - 0.08);
+    for (const side of sides) world(structuralBox(0.2, BOOTH.y1 - BOOTH.y0, REAR_Z - BOOTH.z - 0.3, 2.4), plaster, side * (BOOTH_HALF - 0.1), (BOOTH.y0 + BOOTH.y1) / 2, (REAR_Z + BOOTH.z + 0.3) / 2);
+    world(structuralBox(BOOTH_HALF * 2 + 0.3, 0.22, REAR_Z - BOOTH.z + 0.15, 2.4), plaster, 0, BOOTH.y1 + 0.11, (REAR_Z + BOOTH.z) / 2 - 0.08);
     world(rbox(BOOTH_HALF * 2 + 0.36, 0.1, 0.14, 0.03), gilt, 0, BOOTH.y1 + 0.02, BOOTH.z - 0.06);
     // Inside: a lit back wall for the windows to show, and the dark between.
     world(new THREE.PlaneGeometry(BOOTH_HALF * 2 - 0.4, 2.6).rotateY(Math.PI), boothGlow, 0, PORT.y + 0.5, BOOTH.z + 2.1);
@@ -1565,7 +1569,7 @@ export function buildCinema(options: RangeOptions, kit = createKit(options)): Ra
     const face = -WALL_X;
     PILASTERS.forEach((z, index) => {
       const top = balconyY(z) - 0.02;
-      cast(worldBox(0.14, top - 0.5, 0.62, 2.4), plaster, face + 0.07, 0.5 + (top - 0.5) / 2, z);
+      cast(structuralBox(0.14, top - 0.5, 0.62, 2.4), plaster, face + 0.07, 0.5 + (top - 0.5) / 2, z);
       cast(rbox(0.2, 0.5, 0.72, 0.02), timber, face + 0.1, 0.25, z);
       add(ornamentQuad("shaft", 0.46, top - 1.16).rotateY(Math.PI / 2), ornament, face + 0.145, 0.62 + (top - 1.16) / 2, z);
       add(ornamentQuad("capital", 0.74, 0.62).rotateY(Math.PI / 2), ornament, face + 0.16, top - 0.36, z);
@@ -1584,7 +1588,7 @@ export function buildCinema(options: RangeOptions, kit = createKit(options)): Ra
     const runs: Array<[number, number]> = [[PROS_Z, PILASTERS[5] - 0.31], [PILASTERS[0] + 0.31, DOOR.z - DOOR.half - 0.14], [DOOR.z + DOOR.half + 0.14, BACK_Z], ...PILASTERS.slice(1).map((z, i) => [z + 0.31, PILASTERS[i] - 0.31] as [number, number])];
     for (const [z0, z1] of runs) {
       const length = z1 - z0, mid = (z0 + z1) / 2;
-      add(worldBox(0.035, 1.02, length, 1.4), timber, face + 0.018, 0.51, mid);
+      add(structuralBox(0.035, 1.02, length, 1.4), timber, face + 0.018, 0.51, mid);
       add(rbox(0.07, 0.2, length, 0.012, 1.4), timber, face + 0.035, 0.1, mid);
       add(rbox(0.075, 0.07, length, 0.02, 1.4), timber, face + 0.038, 1.05, mid);
       const panels = Math.max(1, Math.round(length / 1.15)), pitch = length / panels;
@@ -1601,7 +1605,7 @@ export function buildCinema(options: RangeOptions, kit = createKit(options)): Ra
     cast(rbox(0.13, 0.16, DOOR.half * 2 + 0.4, 0.015), timber, face + 0.065, DOOR.head + 0.08, DOOR.z);
     for (const leaf of [-1, 1]) {
       const z = DOOR.z + leaf * DOOR.half / 2;
-      add(worldBox(0.05, DOOR.head, DOOR.half - 0.008, 1.4), timber, face + 0.03, DOOR.head / 2, z, undefined, undefined, { hit: true });
+      add(structuralBox(0.05, DOOR.head, DOOR.half - 0.008, 1.4), timber, face + 0.03, DOOR.head / 2, z, undefined, undefined, { hit: true });
       add(rbox(0.024, 1.04, DOOR.half - 0.24, 0.012), velvet, face + 0.06, 1.44, z);
       add(box(0.012, 0.24, DOOR.half - 0.06), brass, face + 0.061, 0.15, z);
       add(box(0.014, 0.3, 0.08), brass, face + 0.064, 1.1, DOOR.z + leaf * 0.09);
@@ -1640,7 +1644,7 @@ export function buildCinema(options: RangeOptions, kit = createKit(options)): Ra
       if (z > REAR_Z - 1) continue;
       add(rbox(0.04, 0.5, 0.2, 0.012), brass, -OUTER_X + 0.03, 10.05, z);
       add(lathe([[0.04, 0], [0.09, 0.07], [0.1, 0.16], [0.07, 0.23], [0.05, 0.24]], 12), amberGlass, -OUTER_X + 0.2, 10.02, z);
-      add(worldBox(0.1, upperHeight, 0.6, 2.4), plaster, -OUTER_X + 0.05, upperBase + upperHeight / 2, z);
+      add(structuralBox(0.1, upperHeight, 0.6, 2.4), plaster, -OUTER_X + 0.05, upperBase + upperHeight / 2, z);
     }
   }
 
@@ -1713,7 +1717,7 @@ export function buildCinema(options: RangeOptions, kit = createKit(options)): Ra
     world(rbox(19.0, 0.2, 0.07, 0.012, 1.4), timber, 0, 0.1, BACK_Z - 0.035);
     for (const side of sides) {
       const x0 = side * 6.25, x1 = side * (WALL_X - 0.02), mid = (x0 + x1) / 2, length = Math.abs(x1 - x0);
-      world(worldBox(length, 1.02, 0.035, 1.4), timber, mid, 0.51, BACK_Z - 0.018);
+      world(structuralBox(length, 1.02, 0.035, 1.4), timber, mid, 0.51, BACK_Z - 0.018);
       world(rbox(length, 0.07, 0.075, 0.02, 1.4), timber, mid, 1.05, BACK_Z - 0.038);
       for (let k = 0; k < 3; k += 1) world(rbox(length / 3 - 0.2, 0.58, 0.03, 0.012, 1.4), timber, x0 + side * (k + 0.5) * length / 3, 0.6, BACK_Z - 0.045, undefined, undefined, FINE);
       // The soffit lamp over each corner.
@@ -1811,8 +1815,8 @@ export function buildCinema(options: RangeOptions, kit = createKit(options)): Ra
     can(-6.62, 0.186, 9.5, [Math.PI / 2 - 0.22, 0, 0]);
     // The rewind bench: two geared heads, a full reel and a nearly empty one, the film run between them.
     const bx = 7.95, bz = 9.17, top = 0.9;
-    world(worldBox(1.9, 0.05, 0.62, 1.2), pine, bx, top - 0.025, bz, undefined, undefined, SOLID);
-    world(worldBox(1.78, 0.03, 0.5, 1.2), pine, bx, 0.3, bz, undefined, undefined, CAST);
+    world(structuralBox(1.9, 0.05, 0.62, 1.2), pine, bx, top - 0.025, bz, undefined, undefined, SOLID);
+    world(structuralBox(1.78, 0.03, 0.5, 1.2), pine, bx, 0.3, bz, undefined, undefined, CAST);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) world(box(0.07, top - 0.05, 0.07), pine, bx + sx * 0.88, (top - 0.05) / 2, bz + sz * 0.25, undefined, undefined, CAST);
     world(box(1.76, 0.1, 0.03), pine, bx, top - 0.1, bz - 0.27);
     for (const [sx, pack] of [[-1, 0.15], [1, 0.07]]) {

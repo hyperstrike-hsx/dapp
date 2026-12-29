@@ -1,61 +1,69 @@
-"""Generate registered weathering for the four mirrored masonry and reef tiles."""
-from pathlib import Path
-import tempfile, subprocess
-from PIL import Image
+"""Native 4K mirrored coastal and architectural finishes."""
 import numpy as np
+from native import ROOT,SIZE,noise,maps,encode
 
-root=Path(__file__).resolve().parents[2]/"apps/web/public/scenery/surfaces"
-n=2048
-rng=np.random.default_rng(744)
-def noise(h,w):
-    return np.asarray(Image.fromarray(rng.standard_normal((h,w),dtype=np.float32)).resize((n,n),Image.Resampling.BICUBIC))
-def save(name,channels,linear):
-    data=Image.fromarray(np.uint8(255*np.clip(np.stack(channels,-1),0,1)))
-    with tempfile.TemporaryDirectory() as work:
-        for size,tag in [(1024,'-mobile'),(2048,'')]:
-            path=Path(work)/'sheet.png'
-            Image.merge(data.mode,[c.resize((size,size),Image.Resampling.LANCZOS) for c in data.split()]).save(path,compress_level=1)
-            flags=['-linear'] if linear else []
-            subprocess.run(['basisu','-ktx2',*flags,'-mipmap','-max_threads','4','-q','155','-comp_level','1','-file',str(path),'-output_file',str(root/(name+tag+'.ktx2'))],check=True)
-y,x=np.indices((n,n),dtype=np.float32)/n
-grain=noise(900,900)
-pits=np.maximum(noise(308,308)-1.21,0)
-for i,name in enumerate(('polyps','limestone','copper','ashlar')):
-    img=Image.open(root/(name+'.webp')).convert('RGB').resize((n,n),Image.Resampling.LANCZOS)
-    r,g,b=np.asarray(img,np.float32).transpose(2,0,1)/255
-    l=.3*r+.6*g+.1*b
-    metal=np.zeros_like(l)
+def tile(name,seed):
+    rng=np.random.default_rng(seed)
+    field=noise(rng,SIZE)
+    y,x=np.indices((SIZE,SIZE),dtype=np.float32)/SIZE
+    grain=field(SIZE)
+    pits=np.maximum(field(712)-1.21,0)
+    cloud=.47*field(6)+.29*field(21)+.16*field(82)+.08*field(326)
+    metal=np.zeros_like(x)
     if name=='polyps':
-        # Staggered corallites, a raised rim and radial septa surrounding a recessed cup.
-        u=(x*58+.5*np.floor(y*62)+.15*noise(38,38))%1-.5
-        v=(y*62+.12*noise(49,49))%1-.5
+        u=(x*58+.5*np.floor(y*62)+.15*field(38))%1-.5
+        v=(y*62+.12*field(49))%1-.5
         d=np.hypot(u,v)
         lip=np.exp(-((d-.297)*13)**2)
         cup=np.exp(-(d*5)**2)
-        ribs=np.cos(14*np.arctan2(v,u))*lip
-        h=2.2*l+1.15*lip+.33*ribs-1.6*cup+.074*grain
+        ribs=np.cos(24*np.arctan2(v,u))*lip
+        h=2.2*lip+.66*ribs-3.2*cup+.074*grain
         occ=.91-.43*cup+.09*lip
         rough=.56-.16*lip+.057*grain
+        tone=.67+.1*cloud+.15*lip-.32*cup+.081*ribs+.038*grain
+        rgb=[tone+.088,tone-.021,tone-.104]
+    elif name=='granite':
+        # Quartz veins, patches of pink feldspar, biotite flecks and rain channels.
+        streaks=field(8,96)+field(27,235)*.4
+        quartz=np.exp(-np.abs(3*field(8)+cloud+.09*field(153))*9)
+        mica=np.clip(1.7*field(1580)-1.75,0,1)
+        feldspar=np.clip(field(309)*.78+.22*grain,0,1)
+        h=2*cloud+.28*streaks+.19*grain+.34*feldspar-.25*mica+.16*quartz
+        tone=.76+.13*cloud+.031*streaks+.051*grain-.28*mica+.16*quartz
+        rgb=[tone+.058*feldspar,tone-.028*feldspar,tone-.082*feldspar-.025]
+        occ=.95-.11*mica+.05*cloud
+        rough=.7+.07*grain-.16*quartz-.14*mica
     elif name=='limestone':
-        h=6*l+.24*grain-1.46*pits+noise(68,68)
-        occ=.78+.26*l-.27*pits
-        rough=.9-.17*l+.05*grain
+        seam=np.sin(y*63+field(7,3)*2.1+field(120)*.13)
+        h=.21*grain-1.82*pits+cloud*4+.58*seam+field(117)
+        tone=.58+.17*cloud+.036*grain-.23*pits+.046*seam
+        rgb=[tone+.042,tone-.013,tone-.066]
+        occ=.88+.16*cloud-.27*pits
+        rough=.81+.08*cloud+.05*grain
     elif name=='copper':
-        oxide=np.clip((g-r)*3+.4+.08*noise(42,42),0,1)
+        oxide=np.clip(cloud+.18*field(38,512)+.14*field(416)+.017,0,1)
         seam=np.maximum(1-np.abs((x*4+.5)%1-.5)*46,0)
-        h=2.7*l+.076*noise(980,39)+oxide*grain*.12+seam*4
+        h=1.35+.076*field(1980,39)+oxide*grain*.12+seam*4
         metal=.94-.74*oxide
         rough=.33+.43*oxide+.03*grain
-        occ=.89+.11*l-.08*oxide
+        occ=.89+.11*seam-.08*oxide
+        tone=.66+.047*grain+.076*cloud+.088*seam
+        rgb=[tone-.47*oxide,tone*.58+.16*oxide,tone*.36+.23*oxide]
     else:
-        joint=np.clip((.46-l)*4,0,1)
-        h=3*l-2*joint+.12*grain-.73*pits
+        row=np.floor(y*10)
+        u=(x*6+.5*row)%1
+        v=y*10%1
+        edge=np.minimum(np.minimum(u,1-u),.61*np.minimum(v,1-v))
+        joint=np.clip((.026-edge+.005*field(196)+.002*grain)*79,0,1)
+        var=rng.normal(0,.045,(10,7)).astype('f')[row.astype(int),np.floor(x*6+.5*(row%2)).astype(int)]
+        h=3+cloud*.86-3.6*joint+.12*grain-.73*pits
         occ=.96-.29*joint-.16*pits
         rough=.73+.18*joint+.03*grain
-    dy,dx=np.gradient(h)
-    inv=.5/np.sqrt(1+dx*dx+dy*dy)
-    # Piazza uses GLB UVs, the coast uses bottom-origin Three.js UVs.
-    save(name+'-normal',[.5-dx*inv,.5+dy*inv*(1 if i<2 else -1),.5+inv],True)
-    save(name+'-orm',[occ,rough,metal,np.clip((h+1)/6,0,1)],True)
-    tint=(.8+.22*occ+.031*grain+.022*(h-3*l))
-    save(name+'-colour',[r*tint,g*tint,b*tint],False)
+        tone=.76+var+.072*cloud+.03*grain-.23*joint-.13*pits
+        rgb=[tone+.04,tone-.02,tone-.094]
+    return maps(rgb,h,occ,rough,metal,(h+2)/7)
+
+import sys
+for i,name in enumerate(('polyps','limestone','copper','ashlar','granite')):
+    if len(sys.argv)>1 and name not in sys.argv[1:]: continue
+    encode(ROOT/'surfaces',name,tile(name,744+i))

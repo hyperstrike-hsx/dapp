@@ -1,3 +1,4 @@
+import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import {airframeDetail} from "./airframeDetail";
 import {nightDistrict,STREET,TO_MOON,SCREEN_VERTEX,SCREEN_FRAGMENT,rng,nightLook} from "./city";
@@ -13,6 +14,9 @@ import { createProps, type PropItem, type PropKind } from "../props";
 import { createWind } from "../wind";
 import { createTrees, type TreeItem, type TreeKind } from "../trees";
 import { createLife } from "../life";
+
+const cutStock = architecture("rooftop");
+const structuralBox = (w: number, h: number, d: number, metres: number) => cutStock(w, h, d, metres) ?? worldBox(w, h, d, metres);
 
 // Nightline: the roof of a tower after rain in the same district as Hospital.
 //
@@ -309,7 +313,11 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
   const unitRods = new Map<number, THREE.CylinderGeometry>();
   const unitRod = (sides: number) => { let g = unitRods.get(sides); if (!g) { g = new THREE.CylinderGeometry(1, 1, 1, sides); unitRods.set(sides, g); } return g; };
   const AX: V3 = [0, 0, Math.PI / 2], AZ: V3 = [Math.PI / 2, 0, 0];
-  const box = (material: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number, o: Opt = {}) => add(material, unitBox, x, y, z, { ...o, s: [w, h, d] });
+  const box = (material: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number, o: Opt = {}) => {
+    const member=cutStock(w,h,d);
+    if(member)add(material,member,x,y,z,o);
+    else add(material,unitBox,x,y,z,{...o,s:[w,h,d]});
+  };
   const cyl = (material: THREE.Material, radius: number, length: number, x: number, y: number, z: number, o: Opt = {}, sides = 12) => add(material, unitRod(sides), x, y, z, { ...o, s: [radius, length, radius] });
   const ball = (material: THREE.Material, radius: number, x: number, y: number, z: number, o: Opt = {}) => add(material, unitBall, x, y, z, { ...o, s: o.s ? [o.s[0] * radius, o.s[1] * radius, o.s[2] * radius] : [radius, radius, radius] });
   const rodA = new THREE.Vector3(), rodB = new THREE.Vector3(), rodQ = new THREE.Quaternion();
@@ -541,7 +549,7 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
 
   // ---- Plant room (-x) -----------------------------------------------------
   const sideFrom = -28.4, sideTo = 0.3, sideRun = sideTo - sideFrom, sideZ = (sideFrom + sideTo) / 2;
-  place(new THREE.Mesh(worldBox(5.66, PLANT_TOP, sideRun, 2.6), brickwork), -12.37, PLANT_TOP / 2, sideZ, true, true);
+  place(new THREE.Mesh(structuralBox(5.66, PLANT_TOP, sideRun, 2.6), brickwork), -12.37, PLANT_TOP / 2, sideZ, true, true);
   place(new THREE.Mesh(softBox(5.96, 0.22, sideRun + 0.3, 0.04, 3), concrete), -12.37, PLANT_TOP + 0.11, sideZ, true);
   // Plinth and its light strip break at the service door.
   for (const [from, to] of [[sideFrom, -4.72], [-3.28, sideTo]]) {
@@ -736,7 +744,7 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
   });
 
   // ---- Mechanical yard screen (+x) -----------------------------------------
-  place(new THREE.Mesh(worldBox(0.16, SCREEN_TOP, sideRun, 2.2), cladding), 9.62, SCREEN_TOP / 2, sideZ, true, true);
+  place(new THREE.Mesh(structuralBox(0.16, SCREEN_TOP, sideRun, 2.2), cladding), 9.62, SCREEN_TOP / 2, sideZ, true, true);
   place(new THREE.Mesh(softBox(0.3, 0.12, sideRun + 0.1, 0.03, 2), metals.darkMetal), 9.66, SCREEN_TOP + 0.06, sideZ, true);
   place(new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.04, sideRun - 0.2), mintTube), 9.52, SCREEN_TOP - 0.04, sideZ, false);
   instances(joinery("steel", 0.24, 5.9, 0.24, 1.4).translate(0, 2.95, 0), metals.structural, Array.from({ length: 8 }, (_, i) => ({ position: [9.86, 0, sideFrom + 0.3 + i * 4.02] as V3 })), false);
@@ -811,8 +819,8 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
   // Billboard seen from behind: columns, walers, bracing, a catwalk.
   const boardZ = -20.7, boardRun = 12.4, boardLow = 6.2, boardHigh = 12.8;
   const boardColumns = [-26.4, -22.6, -18.8, -15];
-  instances(iBeam(0.3, 0.3, boardHigh + 0.1, 0.035, 0.025), metals.structural, boardColumns.map((z) => ({ position: [10.5, 0, z] as V3 })), false);
-  place(new THREE.Mesh(worldBox(0.1, boardHigh - boardLow, boardRun, 2.4), sheeting), 11.0, (boardLow + boardHigh) / 2, boardZ, true);
+  instances(iBeam(0.3, 0.3, boardHigh + 0.1), metals.structural, boardColumns.map((z) => ({ position: [10.5, 0, z] as V3 })), false);
+  place(new THREE.Mesh(structuralBox(0.1, boardHigh - boardLow, boardRun, 2.4), sheeting), 11.0, (boardLow + boardHigh) / 2, boardZ, true);
   instances(softBox(0.1, 0.12, boardRun, 0.02, 1.4), metals.structural, [6.3, 7.9, 9.5, 11.1, 12.7].map((y) => ({ position: [10.78, y, boardZ] as V3 })), false);
   const bay = 3.8, rise = 3.2, tilt = Math.atan(bay / rise);
   const boardBraces: Transform[] = [];
@@ -820,7 +828,7 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
     boardBraces.push({ position: [10.62, 6.3 + rise * (j + 0.5), boardColumns[i] + bay / 2], rotation: [((i + j) % 2 ? 1 : -1) * tilt, 0, 0] });
   }
   instances(new THREE.BoxGeometry(0.05, Math.hypot(bay, rise), 0.05), metals.structural, boardBraces, false);
-  place(new THREE.Mesh(worldBox(0.95, 0.06, boardRun + 0.4, 1), treadPlate), 10.2, 5.72, boardZ, true);
+  place(new THREE.Mesh(structuralBox(0.95, 0.06, boardRun + 0.4, 1), treadPlate), 10.2, 5.72, boardZ, true);
   box(metals.structural, 0.012, 0.14, boardRun + 0.4, 9.74, 5.82, boardZ);
   for (const z of boardColumns) rod(metals.structural, [10.5, 5.1, z], [9.8, 5.7, z], 0.025, {}, 5);
   // Access ladder up the back of the board, and its junction box.
@@ -864,7 +872,7 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
 
   // ---- Stair and lift core behind the firing line ---------------------------
   const coreTop = 8.4;
-  place(new THREE.Mesh(worldBox(20.8, coreTop, 5.3, 2.6), brickwork), 0, coreTop / 2, 12.35, true, true);
+  place(new THREE.Mesh(structuralBox(20.8, coreTop, 5.3, 2.6), brickwork), 0, coreTop / 2, 12.35, true, true);
   place(new THREE.Mesh(softBox(21.1, 0.24, 5.6, 0.04, 3), concrete), 0, coreTop + 0.12, 12.35, true);
   place(new THREE.Mesh(new THREE.BoxGeometry(20.4, 0.04, 0.03), amberTube), 0, coreTop - 0.06, 9.68, false);
   place(new THREE.Mesh(softBox(6.2, 2.7, 3.8, 0.05, 2.6), concrete), 3.6, coreTop + 1.55, 12.6, true);

@@ -103,8 +103,8 @@ export function RangeTouch({ api, weapon }: { api: { current: TouchApi | null };
   return (
     <div className="range-touch" ref={layer} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
       <div className="touch-stick" ref={ring} aria-hidden="true"><i ref={knob} /><span>MOVE</span></div>
-      <button type="button" className="touch-pause" aria-label="Pause" onPointerDown={tap((controls) => controls.pause())}>
-        <i aria-hidden="true" /> PAUSE
+      <button type="button" className="touch-pause" aria-label="Pause and choose range" onPointerDown={tap((controls) => controls.pause())}>
+        <i aria-hidden="true" /> RANGES
       </button>
       <button type="button" className="touch-light" aria-label="Flashlight" onPointerDown={tap((controls) => controls.flashlight())}>LIGHT</button>
       <button type="button" className="touch-skins" aria-label="Next skin" onPointerDown={tap((controls) => controls.nextFinish())}>SKINS</button>

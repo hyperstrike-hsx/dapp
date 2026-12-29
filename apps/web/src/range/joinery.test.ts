@@ -36,6 +36,7 @@ for (const sheet of new Set([
   ...Object.values(finishes),
   "polyps",
   "limestone",
+  "granite",
   "copper",
   "ashlar",
 ])) {
@@ -55,7 +56,7 @@ for (const sheet of new Set([
             import.meta.url,
           ),
         );
-        const width = mobile ? 1024 : family ? 4096 : 2048;
+        const width = mobile ? 1024 : 4096;
         expect(bytes.toString("ascii", 1, 7)).toBe("KTX 20");
         expect(bytes.readUInt32LE(20)).toBe(width);
         expect(bytes.readUInt32LE(24)).toBe(width);

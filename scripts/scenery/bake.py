@@ -86,7 +86,7 @@ class Part:
                 if dist is not None:
                     occ += 1-dist/reach
             pixel.color = (*[min(1, max(0, c*(1-.88*occ/rays))) for c in color], 1)
-        if self.name not in {"Karst", "StranglerFig", "Montipora"}:
+        if self.name not in {"StranglerFig", "Montipora"}:
             return obj
         # World-unit box projection, independent of the slope of each ledge.
         uv = mesh.uv_layers.new(name="Stone")
@@ -99,40 +99,7 @@ class Part:
         return obj
 
 
-def karst():
-    # Opposing towers and their eroded bridge leave a real, open sea cave.
-    rock = Part("Karst")
-    for x, y, radius, height, seed in [
-        (-6,0,3.8,12,4), (-9,1,2.4,8,2), (-5,1.3,2.2,14,1),
-        (6,0,3.45,10,7), (9.1,1.6,2.48,6.8,3), (6.6,-2,1.32,6.4,1),
-        (-7.6,-3.3,1.4,3.3,1), (12,1,1.1,2.5,4)]:
-        def strata(u, v):
-            a = tau*u
-            h = height*v-.6
-            # Karst fluting, planar fractures, horizontal bedding and tidal erosion.
-            r = 1+.115*sin(5*a+seed)+.095*cos(9*a+v*3)+.052*sin(16*a+v*4)
-            r += .122*field((6*cos(a), 6*sin(a), h*.63)) + .021*sin(h*5+sin(4*a))
-            r -= .22*math.exp(-((h-1.42)/.76)**2)
-            r *= (1-.24*v)*(1-.99*max(0,(v-.87)/.13)**3)
-            p = polar(a, r*radius, h+v*(.53*cos(3*a+seed)+.16*sin(13*a)))
-            p += V((x+sin(seed)*v, y+.6*sin(3*v+seed), 0))
-            p += V((.27*field(p*1.35),.24*field(p*2.7),.26*field(p*1.9)))
-            color = rgb(0xe9f3f5 if h>2 else 0x5e6664)
-            if v>.79+.13*sin(a*5+seed) or (v>.26 and cos(a*7+seed)>.89):
-                color = rgb(0x60843b)
-            return p, color*(.83+.48*field(p*1.6)+.13*sin(13*a))
-        rock.grid(44, 26, strata)
-
-    def bridge(u,v):
-        x = (v-.5)*12
-        a = tau*u
-        r = 1.85+.22*sin(13*v+3*a)+.14*sin(13*a+21*v)+.55*field((3*cos(a),4*sin(a),11*v))
-        p = V((x, .3+r*cos(a), 7.15-.086*x*x+.79*r*sin(a)+.21*sin(1.46*x)))
-        return p, rgb(0x618b37 if sin(a)>.58 else 0xd3dbda)*(.9+.52*field(p))
-    rock.grid(26, 42, bridge)
-    outcrop = rock.mesh(2.7)
-    outcrop.data.set_sharp_from_angle(angle=math.radians(45))
-
+def coral():
     reef = Part("Montipora")
     for j in range(8):
         t = 2.4*j
@@ -258,7 +225,7 @@ def shrine():
 
 
 SCULPTS = {
-    "atoll": (karst, {"Karst", "Montipora"}),
+    "atoll": (coral, {"Montipora"}),
     "jungle": (fig, {"StranglerFig", "Epiphyte"}),
     "matsuri": (shrine, {"GiltPlumage", "Lotus"}),
 }
@@ -284,7 +251,7 @@ def bake(name, options):
         mesh = obj.data
         if mesh.color_attributes.active_color is None:
             raise ValueError(f"Missing vertex colors on {obj.name}")
-        if obj.name in {"Karst", "StranglerFig", "Montipora"} and not mesh.uv_layers:
+        if obj.name in {"StranglerFig", "Montipora"} and not mesh.uv_layers:
             raise ValueError(f"Missing UVs on {obj.name}")
         mesh.calc_loop_triangles()
         total += len(mesh.loop_triangles)

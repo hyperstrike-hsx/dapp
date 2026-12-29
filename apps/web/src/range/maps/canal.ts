@@ -1,3 +1,4 @@
+import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import {canalBream} from "./reef";
 import { canalBirds } from "../wildlife";
@@ -12,6 +13,8 @@ import { causticMaterial, waterMaterial, waterMirror } from "../water";
 import { createWind } from "../wind";
 import type { Cue, CueName } from "../cues";
 import type { Glow } from "../volumetric";
+
+const cutStock = architecture("canal");
 
 // Backwater: a quay in a canal quarter just after sunrise.
 //
@@ -63,8 +66,8 @@ const mat4 = (x = 0, y = 0, z = 0, rotation?: V3, scale?: V3 | number) => {
 
 // ---- Geometry ----------------------------------------------------------------
 
-const box = (w: number, h: number, d: number, metres = 1.8) => projectUv(new THREE.BoxGeometry(w, h, d), metres);
-const bar = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+const box = (w: number, h: number, d: number, metres = 1.8) => projectUv((cutStock(w, h, d) ?? new THREE.BoxGeometry(w, h, d)), metres);
+const bar = (w: number, h: number, d: number) => (cutStock(w, h, d) ?? new THREE.BoxGeometry(w, h, d));
 const rbox = (w: number, h: number, d: number, radius = 0.02, metres = 1.8) => projectUv(new RoundedBoxGeometry(w, h, d, 2, radius), metres);
 const lathe = (profile: number[][], segments = 14) => new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), segments);
 

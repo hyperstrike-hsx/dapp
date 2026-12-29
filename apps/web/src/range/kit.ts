@@ -1,3 +1,5 @@
+import { profile } from "./architecture";
+import { masonry, wallKey } from "./masonry";
 import {looseGround} from "./looseGround";
 import { indexRoundedGrid } from "./roundedGrid";
 import * as THREE from "three";
@@ -135,16 +137,8 @@ export const worldBox = (w: number, h: number, d: number, metres: number) => pro
 export const softBox = (w: number, h: number, d: number, radius: number, metres: number) => projectUv(new RoundedBoxGeometry(w, h, d, 3, radius), metres);
 
 /** Rolled steel I-section standing on the floor. */
-export function iBeam(width: number, depth: number, height: number, flange: number, web: number) {
-  const w = width / 2, d = depth / 2, f = flange, t = web / 2;
-  const shape = new THREE.Shape();
-  shape.moveTo(-w, -d); shape.lineTo(w, -d); shape.lineTo(w, -d + f); shape.lineTo(t, -d + f);
-  shape.lineTo(t, d - f); shape.lineTo(w, d - f); shape.lineTo(w, d); shape.lineTo(-w, d);
-  shape.lineTo(-w, d - f); shape.lineTo(-t, d - f); shape.lineTo(-t, -d + f); shape.lineTo(-w, -d + f);
-  shape.closePath();
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
-  geometry.rotateX(-Math.PI / 2);
-  return projectUv(geometry, 1.4);
+export function iBeam(width: number, depth: number, height: number) {
+  return profile("flange",width,height,depth,1.4,true).translate(0,height/2,0).toNonIndexed();
 }
 
 /** Precast "Jersey" traffic barrier, long axis on X. */
@@ -284,33 +278,7 @@ export function canvasTexture(width: number, height: number, draw: (context: Can
  * `sill` raises an opening off the ground (a window instead of a doorway).
  */
 export function archedWall(width: number, height: number, thickness: number, openings: Array<{ x: number; width: number; spring: number; sill?: number; flat?: boolean }>, metres = 2.4) {
-  // Doorways are notched out of the outline (a hole may not touch its edge); windows are true holes.
-  const shape = new THREE.Shape();
-  shape.moveTo(-width / 2, 0);
-  for (const opening of [...openings].filter((o) => o.sill === undefined).sort((p, q) => p.x - q.x)) {
-    const half = opening.width / 2;
-    shape.lineTo(opening.x - half, 0);
-    shape.lineTo(opening.x - half, opening.spring);
-    if (opening.flat) shape.lineTo(opening.x + half, opening.spring);
-    else shape.absarc(opening.x, opening.spring, half, Math.PI, 0, true);
-    shape.lineTo(opening.x + half, 0);
-  }
-  shape.lineTo(width / 2, 0); shape.lineTo(width / 2, height); shape.lineTo(-width / 2, height); shape.closePath();
-  for (const opening of openings) {
-    if (opening.sill === undefined) continue;
-    const half = opening.width / 2, sill = opening.sill;
-    const hole = new THREE.Path();
-    hole.moveTo(opening.x - half, sill);
-    hole.lineTo(opening.x - half, opening.spring);
-    if (opening.flat) hole.lineTo(opening.x + half, opening.spring);
-    else hole.absarc(opening.x, opening.spring, half, Math.PI, 0, true);
-    hole.lineTo(opening.x + half, sill);
-    hole.closePath();
-    shape.holes.push(hole);
-  }
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false, curveSegments: 14 });
-  geometry.translate(0, 0, -thickness / 2);
-  return projectUv(geometry, metres);
+  return masonry(wallKey(width,height,thickness,openings),metres);
 }
 
 /** Cloth hung between two edges along x, sagging in the middle; `depth` runs along z. */

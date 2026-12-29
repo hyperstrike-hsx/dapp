@@ -1,3 +1,4 @@
+import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import { hazardBody } from "../hazards";
 import * as THREE from "three";
@@ -9,6 +10,8 @@ import type { CueName } from "../cues";
 import { createLife } from "../life";
 import { createWind } from "../wind";
 import type { Glow } from "../volumetric";
+
+const cutStock = architecture("yard");
 
 // Siding: a freight yard at night in steady rain.
 //
@@ -86,7 +89,7 @@ function assemble(parts: Part[]) {
   return mergeGeometries(parts.map(([geometry, hex]) => ready(geometry, colour.set(hex))));
 }
 
-const box = (w: number, h: number, d: number, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+const box = (w: number, h: number, d: number, x = 0, y = 0, z = 0) => (cutStock(w, h, d) ?? new THREE.BoxGeometry(w, h, d)).translate(x, y, z);
 
 function cyl(radius: number, height: number, x: number, y: number, z: number, axis: "x" | "y" | "z" = "y", segments = 12, top = radius) {
   const geometry = new THREE.CylinderGeometry(top, radius, height, segments);
@@ -892,7 +895,7 @@ export function buildYard(options: RangeOptions, kit = createKit(options)): Rang
     }
     const posts = W_PIERS.filter((z) => z < SHED.z1);
     for (const z of posts) {
-      put(paint, iBeam(0.18, 0.18, SHED.edgeY - 0.2 - WALL_TOP, 0.018, 0.012).translate(-WALL_X - 0.25, WALL_TOP, z), 0x3d4a44, CAST);
+      put(paint, iBeam(0.18, 0.18, SHED.edgeY - 0.2 - WALL_TOP).translate(-WALL_X - 0.25, WALL_TOP, z), 0x3d4a44, CAST);
       put(iron, box(0.34, 0.03, 0.34, -WALL_X - 0.25, WALL_TOP + 0.015, z), 0x2a2a2a);
       put(paint, beam([-WALL_X - 0.25, SHED.edgeY - 0.14, z], [SHED.x1, SHED.eaves - 0.24, z], 0.22, 0.1), 0x3d4a44, CAST);
       for (const dz of [-1, 1]) put(paint, beam([-WALL_X - 0.25, SHED.edgeY - 1.0, z], [-WALL_X - 0.25, SHED.edgeY - 0.24, z + dz * 0.8], 0.06), 0x3d4a44, FINE);

@@ -108,7 +108,7 @@ export function streamFinish(
 
 export function surface(
   options: RangeOptions,
-  name: "limestone" | "polyps" | "ashlar" | "copper",
+  name: "granite" | "limestone" | "polyps" | "ashlar" | "copper",
   x: number,
   y = x,
 ) {
@@ -125,6 +125,7 @@ export function surface(
   const depth = {
     polyps: 0.004,
     limestone: 0.012,
+    granite: 0.013,
     copper: 0.003,
     ashlar: 0.008,
   };

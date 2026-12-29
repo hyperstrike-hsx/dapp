@@ -1,3 +1,4 @@
+import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -13,6 +14,9 @@ import { createLife } from "../life";
 import { createTrees } from "../trees";
 import { createWind } from "../wind";
 import type { Glow } from "../volumetric";
+
+const cutStock = architecture("reactor");
+const structuralBox = (w: number, h: number, d: number, metres: number) => cutStock(w, h, d, metres) ?? worldBox(w, h, d, metres);
 
 // Core Hall: a sealed containment hall with the range laid out on its floor.
 //
@@ -79,7 +83,7 @@ const mat4 = (x = 0, y = 0, z = 0, rotation: V3 = [0, 0, 0], scale: V3 = [1, 1, 
 
 /** Rounded box with a single bevel segment: the cheap version for small parts. */
 const rbox = (w: number, h: number, d: number, radius = 0.012, metres = 1.2) => projectUv(new RoundedBoxGeometry(w, h, d, 1, radius), metres);
-const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+const box = (w: number, h: number, d: number) => (cutStock(w, h, d) ?? new THREE.BoxGeometry(w, h, d));
 /** Cylinder along a chosen axis. */
 function cyl(radius: number, length: number, axis: "x" | "y" | "z" = "y", segments = 12, open = false, radiusEnd = radius) {
   const geometry = new THREE.CylinderGeometry(radiusEnd, radius, length, segments, 1, open);
@@ -883,20 +887,20 @@ export function buildReactor(options: RangeOptions, kit = createKit(options)): R
   // ---- Shell ---------------------------------------------------------------
   const hallLength = BACK_Z - END_Z, hallMid = (BACK_Z + END_Z) / 2;
   for (const side of sides) {
-    place(new THREE.Mesh(worldBox(0.6, CEILING, hallLength + 1.2, 4.8), concrete), side * (CONCRETE_X + 0.3), CEILING / 2, hallMid, false, true);
+    place(new THREE.Mesh(structuralBox(0.6, CEILING, hallLength + 1.2, 4.8), concrete), side * (CONCRETE_X + 0.3), CEILING / 2, hallMid, false, true);
     // Painted steel wainscot: the flat face the range signs hang on.
     place(new THREE.Mesh(joinery("panel", 0.08, WAINSCOT, hallLength, 2.4), wainscot), side * (WALL_X + 0.04), WAINSCOT / 2, hallMid, false, true);
     place(new THREE.Mesh(softBox(0.16, 0.1, hallLength, 0.02, 1.4), metals.structural), side * (WALL_X + 0.02), WAINSCOT + 0.03, hallMid, false);
     place(new THREE.Mesh(softBox(0.3, 0.32, hallLength, 0.03, 2.2), shieldConcrete), side * 9.48, 0.16, hallMid, false, true);
     place(new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.13, 37), hazardMaterial(37 / 0.52, 1)), side * (WALL_X - 0.003), 4.42, -9.5, false);
-    place(new THREE.Mesh(worldBox(0.06, 0.08, hallLength, 1.4), metals.darkMetal), side * 9.5, 0.44, hallMid, false);
+    place(new THREE.Mesh(structuralBox(0.06, 0.08, hallLength, 1.4), metals.darkMetal), side * 9.5, 0.44, hallMid, false);
     place(new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.035, hallLength), side < 0 ? ledAmber : ledMint), side * 9.47, 0.44, hallMid, false);
   }
   // Cover strips over the wainscot sheet joints.
   instances(joinery("steel", 0.01, 4.0, 0.05, 1.4), metals.structural, sides.flatMap((side) => Array.from({ length: 24 }, (_, i) => at(side * (WALL_X - 0.004), 2.34, 8.5 - i * 2.4))), false, false);
-  place(new THREE.Mesh(worldBox(20.4, CEILING, 0.6, 4.8), concrete), 0, CEILING / 2, BACK_Z + 0.3, false, true);
-  place(new THREE.Mesh(worldBox(20.4, CEILING, 0.6, 4.8), concrete), 0, CEILING / 2, END_Z - 0.3, false, true);
-  place(new THREE.Mesh(worldBox(19.1, WAINSCOT, 0.08, 2.4), wainscot), 0, WAINSCOT / 2, END_Z + 0.04, false, true);
+  place(new THREE.Mesh(structuralBox(20.4, CEILING, 0.6, 4.8), concrete), 0, CEILING / 2, BACK_Z + 0.3, false, true);
+  place(new THREE.Mesh(structuralBox(20.4, CEILING, 0.6, 4.8), concrete), 0, CEILING / 2, END_Z - 0.3, false, true);
+  place(new THREE.Mesh(structuralBox(19.1, WAINSCOT, 0.08, 2.4), wainscot), 0, WAINSCOT / 2, END_Z + 0.04, false, true);
 
   // Pilasters carry the crane rails; they start above the wainscot so the sign wall stays flat.
   const pilasterZ = [9, -3, -15, -27, -39];
@@ -955,8 +959,8 @@ export function buildReactor(options: RangeOptions, kit = createKit(options)): R
     world(new THREE.PlaneGeometry(wellZ * 2, wellRise).rotateY(-Math.PI / 2), wellMaterial, wellX, wellY, z);
   });
   // The long bar is deeper than the cross bars, so their faces never share a plane where they cross.
-  instances(worldBox(0.11, 0.16, SLOT_HALF.z * 2, 1.4), metals.structural, SLOTS.flatMap((z) => [-6.75, -4.5, -2.25, 0, 2.25, 4.5, 6.75].map((x) => at(x, CEILING + 0.06, z))), false);
-  instances(worldBox(SLOT_HALF.x * 2, 0.22, 0.13, 1.4), metals.structural, SLOTS.map((z) => at(0, CEILING + 0.06, z)), false);
+  instances(structuralBox(0.11, 0.16, SLOT_HALF.z * 2, 1.4), metals.structural, SLOTS.flatMap((z) => [-6.75, -4.5, -2.25, 0, 2.25, 4.5, 6.75].map((x) => at(x, CEILING + 0.06, z))), false);
+  instances(structuralBox(SLOT_HALF.x * 2, 0.22, 0.13, 1.4), metals.structural, SLOTS.map((z) => at(0, CEILING + 0.06, z)), false);
 
   // Extract fans between the slots: a short duct through the slab with the motor carried under it on a
   // cross of flat bar. The rotors and the daylight behind them are drawn with the rest of the motion.
@@ -968,8 +972,8 @@ export function buildReactor(options: RangeOptions, kit = createKit(options)): R
 
   // ---- Bridge crane --------------------------------------------------------
   const railRun = hallLength - 0.6;
-  instances(iBeam(0.34, 0.55, railRun, 0.05, 0.03), metals.structural, sides.map((side) => at(side * 9.02, 10.075, END_Z + 0.3, [Math.PI / 2, 0, 0])), false);
-  instances(worldBox(0.07, 0.08, railRun, 1.4), metals.darkMetal, sides.map((side) => at(side * 9.02, 10.39, hallMid)), false, false);
+  instances(iBeam(0.34, 0.55, railRun), metals.structural, sides.map((side) => at(side * 9.02, 10.075, END_Z + 0.3, [Math.PI / 2, 0, 0])), false);
+  instances(structuralBox(0.07, 0.08, railRun, 1.4), metals.darkMetal, sides.map((side) => at(side * 9.02, 10.39, hallMid)), false, false);
   // Everything that rides the rails is a rig, built where the crane parks, so the bridge can travel:
   // the hook block hangs from a pivot of its own at the drum, the pendant from one at the girder.
   const hookX = -2.6, blockY = 8.0, pendantX = -7.9;
@@ -1011,7 +1015,7 @@ export function buildReactor(options: RangeOptions, kit = createKit(options)): R
   hook.rotation.z = Math.PI * 0.82;
   openRig(bridge);
   // Festoon track with its loops of flat cable.
-  place(new THREE.Mesh(worldBox(17.4, 0.05, 0.05, 1.4), metals.darkMetal), 0, 11.66, CRANE_Z + 1.36, false);
+  place(new THREE.Mesh(structuralBox(17.4, 0.05, 0.05, 1.4), metals.darkMetal), 0, 11.66, CRANE_Z + 1.36, false);
   instances(new THREE.TorusGeometry(0.3, 0.02, 6, 14, Math.PI), cable, Array.from({ length: 17 }, (_, i) => at(hookX + 0.9 + i * 0.6, 11.62, CRANE_Z + 1.36, [Math.PI, 0, 0], [1, 1 + (i % 3) * 0.25, 1])), false);
   openRig(null);
 
@@ -1032,17 +1036,17 @@ export function buildReactor(options: RangeOptions, kit = createKit(options)): R
   };
   instances(gratingPanel(1.4, walkRun), gratingMaterial, sides.map((side) => at(side * 8.85, deckY, walkMid)), false);
   // Stringers carry the grating on their top flange, three centimetres under the walking surface.
-  instances(worldBox(0.07, 0.2, walkRun, 1.4), metals.structural, sides.flatMap((side) => [8.17, 9.5].map((x) => at(side * x, deckY - 0.13, walkMid))), false);
+  instances(structuralBox(0.07, 0.2, walkRun, 1.4), metals.structural, sides.flatMap((side) => [8.17, 9.5].map((x) => at(side * x, deckY - 0.13, walkMid))), false);
   const bracketZ = Array.from({ length: 13 }, (_, i) => 8 - i * 3);
-  instances(worldBox(1.46, 0.1, 0.08, 1.4), metals.structural, bracketZ.flatMap((z) => sides.map((side) => at(side * 8.89, deckY - 0.28, z))), false);
+  instances(structuralBox(1.46, 0.1, 0.08, 1.4), metals.structural, bracketZ.flatMap((z) => sides.map((side) => at(side * 8.89, deckY - 0.28, z))), false);
   const strut = Math.atan2(0.36, 1.25);
-  instances(worldBox(Math.hypot(1.25, 0.36), 0.07, 0.07, 1.4), metals.structural, bracketZ.flatMap((z) => sides.map((side) => at(side * 8.9, deckY - 0.5, z, [0, 0, -side * strut]))), false);
+  instances(structuralBox(Math.hypot(1.25, 0.36), 0.07, 0.07, 1.4), metals.structural, bracketZ.flatMap((z) => sides.map((side) => at(side * 8.9, deckY - 0.5, z, [0, 0, -side * strut]))), false);
   const postZ = Array.from({ length: 26 }, (_, i) => walkTo - 0.35 - i * 1.5);
   instances(new THREE.CylinderGeometry(0.022, 0.022, 1.13, 8), yellowPaint, postZ.flatMap((z) => sides.map((side) => at(side * 8.17, deckY + 0.535, z))), false);
   const handrail = new THREE.CylinderGeometry(0.024, 0.024, walkRun, 8);
   handrail.rotateX(Math.PI / 2);
   instances(scaleUv(handrail, 1, 30), yellowPaint, sides.flatMap((side) => [1.1, 0.6].map((y) => at(side * 8.17, deckY + y, walkMid))), false);
-  instances(worldBox(0.012, 0.12, walkRun, 1.4), metals.structural, sides.map((side) => at(side * 8.15, deckY + 0.07, walkMid)), false, false);
+  instances(structuralBox(0.012, 0.12, walkRun, 1.4), metals.structural, sides.map((side) => at(side * 8.15, deckY + 0.07, walkMid)), false, false);
   // Wall-wash tubes hang under the decks, clear of the risers, and light the wainscot.
   const washZ = bracketZ.slice(0, -1).map((z) => z - 1.5);
   const washTube = new THREE.CylinderGeometry(0.024, 0.024, 2.3, 8);
@@ -1059,14 +1063,14 @@ export function buildReactor(options: RangeOptions, kit = createKit(options)): R
   // ---- Services ------------------------------------------------------------
   // Cable trays on cantilever arms every three metres (the arms at the pilasters die into them).
   const trayY = 7.5, trayX = 8.7, trayRun = hallLength - 0.4;
-  instances(worldBox(0.03, 0.1, trayRun, 1.4), metals.brushed, sides.flatMap((side) => [-0.2, 0.2].map((o) => at(side * trayX + o, trayY, hallMid))), false);
-  instances(worldBox(0.4, 0.02, 0.04, 1.4), metals.brushed, sides.flatMap((side) => Array.from({ length: 94 }, (_, i) => at(side * trayX, trayY - 0.03, BACK_Z - 0.5 - i * 0.6))), false, false);
+  instances(structuralBox(0.03, 0.1, trayRun, 1.4), metals.brushed, sides.flatMap((side) => [-0.2, 0.2].map((o) => at(side * trayX + o, trayY, hallMid))), false);
+  instances(structuralBox(0.4, 0.02, 0.04, 1.4), metals.brushed, sides.flatMap((side) => Array.from({ length: 94 }, (_, i) => at(side * trayX, trayY - 0.03, BACK_Z - 0.5 - i * 0.6))), false, false);
   const trayCable = new THREE.CylinderGeometry(0.03, 0.03, trayRun, 8);
   trayCable.rotateX(Math.PI / 2);
   instances(trayCable, cable, sides.flatMap((side) => [-0.12, -0.04, 0.05, 0.13].map((o, i) => at(side * trayX + o, trayY + 0.012, hallMid, [0, 0, 0], [1 - (i % 2) * 0.3, 1 - (i % 2) * 0.3, 1]))), false, false);
   const trayArmZ = Array.from({ length: 19 }, (_, i) => 9 - i * 3);
-  instances(worldBox(1.22, 0.07, 0.07, 1.4), metals.structural, trayArmZ.flatMap((z) => sides.map((side) => at(side * 9.05, trayY - 0.09, z))), false, false);
-  instances(worldBox(0.05, 0.3, 0.05, 1.4), metals.structural, trayArmZ.filter((z) => !pilasterZ.includes(z)).flatMap((z) => sides.map((side) => at(side * 9.6, trayY - 0.22, z))), false, false);
+  instances(structuralBox(1.22, 0.07, 0.07, 1.4), metals.structural, trayArmZ.flatMap((z) => sides.map((side) => at(side * 9.05, trayY - 0.09, z))), false, false);
+  instances(structuralBox(0.05, 0.3, 0.05, 1.4), metals.structural, trayArmZ.filter((z) => !pilasterZ.includes(z)).flatMap((z) => sides.map((side) => at(side * 9.6, trayY - 0.22, z))), false, false);
   // Process mains above the trays, colour-coded: teal feed, amber return, grey service.
   const mainFrom = -39.8, mainTo = 9.5, mainRun = mainTo - mainFrom, mainMid = (mainFrom + mainTo) / 2;
   const mains: Array<{ x: number; y: number; radius: number; material: THREE.Material }> = [
@@ -1092,13 +1096,13 @@ export function buildReactor(options: RangeOptions, kit = createKit(options)): R
     const tip = Math.min(...pair.map((entry) => Math.abs(entry.x) - entry.radius)) - 0.1, reach = CONCRETE_X + 0.03 - tip, mid = (CONCRETE_X + 0.03 + tip) / 2;
     for (let z = 9.3; z > mainFrom; z -= 6) {
       pair.forEach(({ x, y, radius }) => {
-        world(worldBox(reach, 0.08, 0.1, 1.4), metals.structural, side * mid, y - radius - 0.04, z);
+        world(structuralBox(reach, 0.08, 0.1, 1.4), metals.structural, side * mid, y - radius - 0.04, z);
         world(new THREE.TorusGeometry(radius + 0.014, 0.013, 5, 16, Math.PI), metals.brushed, x, y, z);
         for (const o of [-1, 1]) world(cyl(0.013, radius, "y", 5), metals.brushed, x + o * (radius + 0.014), y - radius / 2, z);
       });
       const low = pair[0].y - pair[0].radius - 0.08, high = pair[1].y - pair[1].radius;
-      world(worldBox(0.06, high - low, 0.1, 1.4), metals.structural, side * (tip + 0.03), (low + high) / 2, z);
-      world(worldBox(Math.hypot(0.62, 0.62), 0.06, 0.06, 1.4), metals.structural, side * (CONCRETE_X - 0.3), low - 0.3, z, [0, 0, -side * Math.PI / 4]);
+      world(structuralBox(0.06, high - low, 0.1, 1.4), metals.structural, side * (tip + 0.03), (low + high) / 2, z);
+      world(structuralBox(Math.hypot(0.62, 0.62), 0.06, 0.06, 1.4), metals.structural, side * (CONCRETE_X - 0.3), low - 0.3, z, [0, 0, -side * Math.PI / 4]);
     }
   }
   // Relief valves on the feed and service mains: a stub off the pipe and a nozzle aimed across the hall.
@@ -1604,7 +1608,7 @@ export function buildReactor(options: RangeOptions, kit = createKit(options)): R
   });
   for (const [side, z, w] of [[-1, -1.95, 1.5], [-1, 7.0, 0.8], [1, -4.625, 1.5], [1, 5.4, 0.8]]) {
     const add = wallFrame(side, z);
-    add(worldBox(w, 0.012, 0.7, 1.5), galvanised, 0, 0.014, 0.42);
+    add(structuralBox(w, 0.012, 0.7, 1.5), galvanised, 0, 0.014, 0.42);
     for (const o of [0.07, 0.77]) add(box(w, 0.05, 0.015), galvanised, 0, 0.035, o);
     for (const x of [-w / 2, w / 2]) add(box(0.015, 0.05, 0.7), galvanised, x, 0.035, 0.42);
   }
@@ -1632,7 +1636,7 @@ export function buildReactor(options: RangeOptions, kit = createKit(options)): R
       for (let k = 0; k < 3; k += 1) { const a = k * TAU / 3 + 1; add(box(0.016, 0.172, 0.005), metals.structural, Math.sin(a) * 0.0575, 1.43, Math.cos(a) * 0.0575, [0, a, 0]); }
       add(guardRing, metals.structural, 0, 1.512, 0);
     }
-    world(worldBox(0.29, 0.012, 1.5, 0.6), chequer, -9.18, 0.006, mid);
+    world(structuralBox(0.29, 0.012, 1.5, 0.6), chequer, -9.18, 0.006, mid);
     for (const y of [0.55, 1.08]) {
       world(box(0.04, 0.04, 1.5), metals.structural, -9.33, y, mid);
       for (const z of [-7.26, mid, -5.86]) {
@@ -1657,7 +1661,7 @@ export function buildReactor(options: RangeOptions, kit = createKit(options)): R
   for (const side of sides) for (let i = 0; i < 31; i += 1) {
     const z = 8.9 - i * 1.2;
     if (side > 0 && z < -9.4 && z > -13.8) continue;
-    world(worldBox(0.5, 0.01, 1.185, 0.6), chequer, side * 9.05, 0.004, z);
+    world(structuralBox(0.5, 0.01, 1.185, 0.6), chequer, side * 9.05, 0.004, z);
   }
   for (const side of sides) for (let i = 0; i < 24; i += 1) for (let j = 0; j < 8; j += 1) fineWorld(cyl(0.013, 0.014, "x", 6), metals.brushed, side * (WALL_X - 0.012), 0.5 + j * 0.55, 8.5 - i * 2.4);
   for (const side of sides) {
@@ -1717,13 +1721,13 @@ export function buildReactor(options: RangeOptions, kit = createKit(options)): R
   {
     // Extract duct along the back wall with louvred grilles and two risers through the roof.
     const dz = 9.29;
-    world(worldBox(14.8, 0.8, 0.8, 1.5), galvanised, 0, 7.9, dz, undefined, undefined, { shadow: true });
+    world(structuralBox(14.8, 0.8, 0.8, 1.5), galvanised, 0, 7.9, dz, undefined, undefined, { shadow: true });
     for (let x = -7.4; x <= 7.41; x += 1.85) {
       world(box(0.04, 0.88, 0.88), metals.structural, x, 7.9, dz);
       world(box(0.05, 0.05, 0.86), metals.structural, x, 7.46, dz);
     }
     for (const side of sides) {
-      world(worldBox(0.8, 5.3, 0.8, 1.5), galvanised, side * 7.0, 10.95, dz, undefined, undefined, { shadow: true });
+      world(structuralBox(0.8, 5.3, 0.8, 1.5), galvanised, side * 7.0, 10.95, dz, undefined, undefined, { shadow: true });
       for (const y of [9.2, 11.0, 12.8]) world(box(0.88, 0.04, 0.88), metals.structural, side * 7.0, y, dz);
       world(rbox(0.24, 0.32, 0.16, 0.02), greyPaint, side * 6.8, 9.75, dz - 0.48);
       world(cyl(0.016, 0.5, "x", 6), metals.brushed, side * 7.0, 9.5, dz - 0.44);
@@ -1814,8 +1818,8 @@ export function buildReactor(options: RangeOptions, kit = createKit(options)): R
     world(deck, chequer, CORE.x, CORE.base + 0.09, CORE.z);
     world(cyl(5.9, 0.12, "y", 72, true), metals.structural, CORE.x, CORE.base + 0.16, CORE.z);
     const SX = 2.65, n = 13, rise = (CORE.base + 0.09) / n, go = 0.215, z0 = -30.75, slope = Math.atan2(rise, go), run = Math.hypot(n * go, n * rise), mid = z0 - (n - 1) * go / 2;
-    for (let i = 0; i < n; i += 1) world(worldBox(0.9, 0.03, 0.25, 0.6), chequer, SX, (i + 1) * rise - 0.015, z0 - i * go, undefined, undefined, { shadow: true });
-    world(worldBox(0.94, 0.03, 0.6, 0.6), chequer, SX, n * rise - 0.015, z0 - n * go - 0.15);
+    for (let i = 0; i < n; i += 1) world(structuralBox(0.9, 0.03, 0.25, 0.6), chequer, SX, (i + 1) * rise - 0.015, z0 - i * go, undefined, undefined, { shadow: true });
+    world(structuralBox(0.94, 0.03, 0.6, 0.6), chequer, SX, n * rise - 0.015, z0 - n * go - 0.15);
     for (const x of [SX - 0.47, SX + 0.47]) {
       world(box(0.03, 0.24, run), metals.structural, x, n * rise / 2 - 0.1, mid, [slope, 0, 0], undefined, { shadow: true });
       for (const h of [1.05, 0.55]) world(cyl(0.022, run, "y", 8, true), yellowPaint, x, n * rise / 2 + h, mid, [slope - Math.PI / 2, 0, 0]);
@@ -1848,7 +1852,7 @@ export function buildReactor(options: RangeOptions, kit = createKit(options)): R
   for (const side of sides) {
     const px = side * 7.9, pz = -33.8, hot = side < 0 ? amberPaint : tealPaint, cold = side < 0 ? tealPaint : amberPaint;
     const add = frame(mat4(px, 0, pz), { shadow: true }), fine = frame(mat4(px, 0, pz), { fine: true });
-    add(worldBox(1.7, 0.14, 1.7, 0.6), chequer, 0, 0.07, 0);
+    add(structuralBox(1.7, 0.14, 1.7, 0.6), chequer, 0, 0.07, 0);
     add(lathe([[0, 0.14], [0.5, 0.14], [0.72, 0.3], [0.78, 0.55], [0.72, 0.8], [0.5, 0.95], [0.42, 1.0], [0.42, 1.08]], 24), oldGreen);
     add(cyl(0.34, 0.5, "y", 16), metals.darkMetal, 0, 1.33, 0);
     add(cyl(0.385, 0.3, "y", 16, true), yellowPaint, 0, 1.3, 0);
@@ -1873,7 +1877,7 @@ export function buildReactor(options: RangeOptions, kit = createKit(options)): R
     world(shieldBlock, shieldConcrete, x, y, z, [0, turn, 0], undefined, { shadow: true, hit: true });
     for (const o of [-0.42, 0.42]) world(eye, metals.structural, x + o, y + 0.35, z);
   }
-  world(worldBox(1.7, 0.05, 1.7, 1.5), galvanised, 8.15, 0.025, -31.3);
+  world(structuralBox(1.7, 0.05, 1.7, 1.5), galvanised, 8.15, 0.025, -31.3);
   // Boards on the fence, a kick plate under it.
   world(box(18.5, 0.12, 0.012), yellowPaint, 0, 0.07, fenceZ);
   for (const [x, key, width, y] of [[-4.6, "noentry", 0.95, 0.83], [4.6, "zone", 0.9, 1.0]] as Array<[number, string, number, number]>) {

@@ -1,3 +1,4 @@
+import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import { hazardBody } from "../hazards";
 import * as THREE from "three";
@@ -12,6 +13,9 @@ import { createProps, type PropItem, type PropKind } from "../props";
 import { createWind } from "../wind";
 import { createTrees, type TreeItem } from "../trees";
 import { createLife } from "../life";
+
+const cutStock = architecture("hangar");
+const structuralBox = (w: number, h: number, d: number, metres: number) => cutStock(w, h, d, metres) ?? worldBox(w, h, d, metres);
 
 // Airframe: a maintenance hangar with its doors rolled open onto a desert apron at noon.
 //
@@ -1023,7 +1027,7 @@ export function buildHangar(options: RangeOptions, kit = createKit(options)): Ra
     const make = (fixed?: number, shine = 0, glow = 0): Batch => {
       const api: Batch = {
         add(geometry, x = 0, y = 0, z = 0, r, s, tint) { push(geometry, local(x, y, z, r, s), tint ?? fixed, shine, glow); return api; },
-        box(w, h, d, x, y, z, r, tint) { push(new THREE.BoxGeometry(w, h, d), local(x, y, z, r), tint ?? fixed, shine, glow); return api; },
+        box(w, h, d, x, y, z, r, tint) { push((cutStock(w, h, d) ?? new THREE.BoxGeometry(w, h, d)), local(x, y, z, r), tint ?? fixed, shine, glow); return api; },
         rbox(w, h, d, radius, x, y, z, r) { push(new RoundedBoxGeometry(w, h, d, 2, radius), local(x, y, z, r), fixed, shine, glow); return api; },
         cyl(top, bottom, h, x, y, z, r, segments = 12, open = false, tint) { push(new THREE.CylinderGeometry(top, bottom, h, segments, 1, open), local(x, y, z, r), tint ?? fixed, shine, glow); return api; },
         sphere(radius, x, y, z, s, segments = 12) { push(new THREE.SphereGeometry(radius, segments, Math.max(6, Math.round(segments * 0.6))), local(x, y, z, undefined, s), fixed, shine, glow); return api; },
@@ -1227,7 +1231,7 @@ export function buildHangar(options: RangeOptions, kit = createKit(options)): Ra
   steelwork.box(XC, 8.9, 9.64, 44.4, 0.08, 0.12);
   claddingB.add(gableGeometry(DOOR_TOP + 0.9, 0.5), 0, 0, HALL.zDoor - 0.25);
   // Door header: a box girder carrying the top guides, with stiffeners and a hazard band along its soffit edge.
-  steelB.add(worldBox(54.6, 1, 1.5, 1.6), XC, DOOR_TOP + 0.5, HALL.zDoor - 0.55);
+  steelB.add(structuralBox(54.6, 1, 1.5, 1.6), XC, DOOR_TOP + 0.5, HALL.zDoor - 0.55);
   hazardStrip(33.4, 0.3, (DOOR_CLEAR.x0 + DOOR_CLEAR.x1) / 2, DOOR_TOP + 0.2, HALL.zDoor + 0.212);
   for (let x = HALL.x0 + 1.5; x < HALL.x1; x += 3) { steelwork.box(x, DOOR_TOP + 0.44, HALL.zDoor + 0.235, 0.14, 0.88, 0.07); fineSteel.box(0.3, 0.3, 0.03, x, DOOR_TOP + 0.5, HALL.zDoor + 0.285); }
   // Top guides: a pair of channels under the girder for each track, on hangers.
@@ -1512,7 +1516,7 @@ export function buildHangar(options: RangeOptions, kit = createKit(options)): Ra
   whiteB.box(0.3, sill - 4.84, blockRun - 0.6, officeX + 0.15, (sill + 4.84) / 2, blockZ).box(0.3, 7.94 - head, blockRun - 0.6, officeX + 0.15, (head + 7.94) / 2, blockZ);
   [-32.25, ...windowZ, 11.35].forEach((z, i, all) => { if (i) { const z0 = all[i - 1] + 1.65, z1 = z - 1.65; whiteB.box(0.3, head - sill, z1 - z0, officeX + 0.15, (sill + head) / 2, (z0 + z1) / 2); } });
   steelB.add(softBox(8.6, 0.3, blockRun - 0.2, 0.03, 2.4), officeX + 3.7, 8.05, blockZ);
-  whiteB.add(worldBox(7.2, 3.1, 0.3, 2.4), officeX + 3.9, 6.39, -30.3);
+  whiteB.add(structuralBox(7.2, 3.1, 0.3, 2.4), officeX + 3.9, 6.39, -30.3);
   sign("fascia", 5.6, 0.525, officeX - 0.012, 7.63, -8.5, [0, -Math.PI / 2, 0]);
   const signGlow = batch(new THREE.MeshBasicMaterial({ map: sheet, color: new THREE.Color(1.15, 1.08, 0.95), toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { mirror: false });
   const room = { back: 15.3, floor: 4.86, ceiling: 7.9 };

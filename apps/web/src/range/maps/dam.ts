@@ -1,3 +1,4 @@
+import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -8,6 +9,9 @@ import { createTrees, type TreeItem } from "../trees";
 import { createWind } from "../wind";
 import { fallMaterial, waterMaterial } from "../water";
 import type { Glow } from "../volumetric";
+
+const cutStock = architecture("dam");
+const structuralBox = (w: number, h: number, d: number, metres: number) => cutStock(w, h, d, metres) ?? worldBox(w, h, d, metres);
 
 // Spillway: the apron at the foot of a dam in a rock gorge.
 //
@@ -85,7 +89,7 @@ const vnoise = (x: number, seed: number) => { const i = Math.floor(x), f = x - i
 
 const mat4 = (x = 0, y = 0, z = 0, rotation: V3 = [0, 0, 0], scale: V3 = [1, 1, 1]) =>
   new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rotation)), new THREE.Vector3(...scale));
-const box = (w: number, h: number, d: number, metres = 2.4) => worldBox(w, h, d, metres);
+const box = (w: number, h: number, d: number, metres = 2.4) => structuralBox(w, h, d, metres);
 /** Cylinder along an axis; `top` is the radius at its +axis end. */
 function cyl(radius: number, length: number, axis: "x" | "y" | "z" = "y", segments = 10, top = radius) {
   const geometry = new THREE.CylinderGeometry(top, radius, length, segments);

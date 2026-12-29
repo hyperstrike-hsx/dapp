@@ -1,3 +1,4 @@
+import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -7,6 +8,8 @@ import { createLife } from "../life";
 import { createProps } from "../props";
 import { applyWind, createWind } from "../wind";
 import { fallMaterial, waterMaterial } from "../water";
+
+const cutStock = architecture("ruin");
 
 // Canopy: the paved court of a stone ruin that the forest has taken back.
 //
@@ -347,9 +350,7 @@ export function buildRuin(options: RangeOptions, kit = createKit(options)): Rang
   };
   /** A plain slab between two corners, its texture laid in world metres. */
   const box = (material: THREE.Material, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, opt: Opt = { hit: true }, metres = 2.4) => {
-    const geometry = Math.abs(y1-y0) > 1.6 && Math.max(Math.abs(x1-x0),Math.abs(z1-z0)) > 2
-      ? joinery("course", Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0))
-      : new THREE.BoxGeometry(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0));
+    const geometry = cutStock(Math.abs(x1-x0),Math.abs(y1-y0),Math.abs(z1-z0),metres || 2.4) ?? new THREE.BoxGeometry(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0));
     geometry.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
     add(material, projectUv(geometry, metres), opt);
   };

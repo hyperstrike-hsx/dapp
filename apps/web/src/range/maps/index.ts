@@ -1,3 +1,4 @@
+import { exterior } from "./exteriors";
 import { observatory, shrine } from "./horizons";
 import {expedition} from "./expedition";
 import { buildRange } from "../environment";
@@ -54,5 +55,6 @@ export function buildMap(id: RangeMapId, options: RangeOptions): RangeEnvironmen
   const kit = createKit(options);
   const range = BUILDERS[id](options, kit);
   dressVenue(id, kit, range, options.cue);
+  if(id==="atoll")exterior(kit,options.loadingManager,"lagoon-club",range);
   return range;
 }

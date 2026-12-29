@@ -1,3 +1,4 @@
+import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -9,6 +10,9 @@ import { shrinkRgba } from "../touch";
 import type { Glow } from "../volumetric";
 import { applyWind, createWind } from "../wind";
 import { fallMaterial, waterMaterial } from "../water";
+
+const cutStock = architecture("glasshouse");
+const structuralBox = (w: number, h: number, d: number, metres: number) => cutStock(w, h, d, metres) ?? worldBox(w, h, d, metres);
 
 // Glasshouse: the nave of a nineteenth-century palm house, white iron and glass, with the range laid down it.
 //
@@ -56,7 +60,7 @@ function rng(seed: number) {
 
 const mat4 = (at: V3 = [0, 0, 0], rotation: V3 = [0, 0, 0], scale: V3 | number = 1) =>
   new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rotation)), typeof scale === "number" ? new THREE.Vector3(scale, scale, scale) : new THREE.Vector3(...scale));
-const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+const box = (w: number, h: number, d: number) => (cutStock(w, h, d) ?? new THREE.BoxGeometry(w, h, d));
 /** Cylinder along a chosen axis. */
 function cyl(radius: number, length: number, axis: "x" | "y" | "z" = "y", segments = 10, radiusEnd = radius) {
   const geometry = new THREE.CylinderGeometry(radiusEnd, radius, length, segments, 1);
@@ -894,7 +898,7 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
     solid(brick, archedWall(NAVE_LEN, WALL_TOP, WALL_T, holes, 1.15), [side * COL_X, 0, NAVE_MID], [0, -HALF, 0]);
     solid(stone, joinery("dado", 0.06, 0.45, NAVE_LEN, 1.6), [side * (WALL - 0.02), 0.225, NAVE_MID]);
     solid(stone, softBox(0.1, 0.16, NAVE_LEN, 0.02, 1.6), [side * (WALL - 0.02), 4.26, NAVE_MID]);
-    solid(stone, worldBox(0.84, 0.2, NAVE_LEN, 1.6), [side * COL_X, 4.52, NAVE_MID]);
+    solid(stone, structuralBox(0.84, 0.2, NAVE_LEN, 1.6), [side * COL_X, 4.52, NAVE_MID]);
     for (const z of OPENINGS[side]) {
       const face = onWall(side, z, { shadow: false }), frame = onWall(side, z, { shadow: true }, 0.4);
       // Stone arch ring and sill; the ring lies flush, so that whatever is fixed beside it sits on a flat wall.
@@ -916,14 +920,14 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
 
   // ---- Back wall: a brick gable with the chart on it, a glazed lunette above -----------
   solid(brick, joinery("course", COL_X * 2 + WALL_T, 8.6, 0.6, 1.15), [0, 4.3, Z_BACK]);
-  solid(stone, worldBox(COL_X * 2 + 0.9, 0.2, 0.84, 1.6), [0, 8.7, Z_BACK - 0.04]);
-  solid(stone, worldBox(COL_X * 2 + WALL_T, 0.45, 0.06, 1.6), [0, 0.225, Z_BACK - 0.32]);
+  solid(stone, structuralBox(COL_X * 2 + 0.9, 0.2, 0.84, 1.6), [0, 8.7, Z_BACK - 0.04]);
+  solid(stone, structuralBox(COL_X * 2 + WALL_T, 0.45, 0.06, 1.6), [0, 0.225, Z_BACK - 0.32]);
   for (const x of [-9.12, -6.95, 6.95, 9.12]) {
-    solid(brick, worldBox(0.72, 8.4, 0.09, 1.15), [x, 4.2, Z_BACK - 0.34]);
+    solid(brick, structuralBox(0.72, 8.4, 0.09, 1.15), [x, 4.2, Z_BACK - 0.34]);
     solid(stone, softBox(0.86, 0.14, 0.16, 0.02, 1.6), [x, 8.43, Z_BACK - 0.36]);
     solid(stone, softBox(0.84, 0.5, 0.15, 0.015, 1.6), [x, 0.25, Z_BACK - 0.36]);
   }
-  for (const side of [-1, 1]) solid(brick, worldBox(AISLE_A + 0.3, EAVE, 0.4, 1.15), [side * (COL_X + WALL_T / 2 + AISLE_A / 2 + 0.05), EAVE / 2, Z_BACK + 0.1]);
+  for (const side of [-1, 1]) solid(brick, structuralBox(AISLE_A + 0.3, EAVE, 0.4, 1.15), [side * (COL_X + WALL_T / 2 + AISLE_A / 2 + 0.05), EAVE / 2, Z_BACK + 0.1]);
 
   /** The glazed segment under the end of the vault: a sunburst of bars over a chord beam. */
   const lunette = (z: number) => {
@@ -949,9 +953,9 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
   const columnShaft = lathe([[0.13, 0.34], [0.13, 0.38], [0.105, 0.42], [0.115, 0.46], [0.09, 0.5], [0.085, 1.2], [0.096, 1.22], [0.096, 1.26], [0.083, 1.28], [0.072, 2.18], [0.086, 2.2], [0.086, 2.24], [0.07, 2.26], [0.076, 2.3], [0.14, 2.44], [0.15, 2.47]], high ? 10 : 7);
   const spandrelRing = ring2d(0.15, 0.035, 0.04, 12);
   for (const side of [-1, 1]) {
-    cast(iron, worldBox(0.22, 0.26, NAVE_LEN, 1.2), [side * COL_X, DECK, NAVE_MID]);
-    cast(iron, worldBox(0.3, 0.3, NAVE_LEN, 1.2), [side * COL_X, SPRING, NAVE_MID]);
-    plain(iron, worldBox(0.4, 0.05, NAVE_LEN, 1.2), [side * COL_X, SPRING + 0.17, NAVE_MID]);
+    cast(iron, structuralBox(0.22, 0.26, NAVE_LEN, 1.2), [side * COL_X, DECK, NAVE_MID]);
+    cast(iron, structuralBox(0.3, 0.3, NAVE_LEN, 1.2), [side * COL_X, SPRING, NAVE_MID]);
+    plain(iron, structuralBox(0.4, 0.05, NAVE_LEN, 1.2), [side * COL_X, SPRING + 0.17, NAVE_MID]);
     for (const z of LINES) {
       if (z >= Z_BACK || z <= Z_END) continue;
       const at = onWall(side, z, { shadow: true }, WALL_T / 2);
@@ -986,7 +990,7 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
     kit.targets.push({parts:[clerestory], kind:"pane"});
 
     // Gallery: five flat bars for a deck (their shadow is a ladder, not a slab), and a light rail.
-    for (let k = 0; k < 5; k += 1) cast(iron, worldBox(0.07, 0.03, NAVE_LEN - 0.6, 1.2), [side * (COL_X - 0.2 - k * 0.165), DECK + 0.155, NAVE_MID]);
+    for (let k = 0; k < 5; k += 1) cast(iron, structuralBox(0.07, 0.03, NAVE_LEN - 0.6, 1.2), [side * (COL_X - 0.2 - k * 0.165), DECK + 0.155, NAVE_MID]);
     const railX = side * (COL_X - 0.88);
     cast(iron, cyl(0.024, NAVE_LEN - 0.9, "z", 6), [railX, DECK + 1.18, NAVE_MID]);
     for (const y of [0.52, 0.85]) cast(iron, cyl(0.013, NAVE_LEN - 0.9, "z", 5), [railX, DECK + y, NAVE_MID]);
@@ -994,7 +998,7 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
   }
   // The gallery crosses under both lunettes: hung from the chord beam at the back, on the gable frame at the far end.
   for (const [z, inward] of [[Z_BACK - 0.34, -1], [Z_END + 0.1, 1]] as P2[]) {
-    for (let k = 0; k < 5; k += 1) cast(iron, worldBox(COL_X * 2 - 0.3, 0.03, 0.07, 1.2), [0, DECK + 0.155, z + inward * (0.06 + k * 0.165)]);
+    for (let k = 0; k < 5; k += 1) cast(iron, structuralBox(COL_X * 2 - 0.3, 0.03, 0.07, 1.2), [0, DECK + 0.155, z + inward * (0.06 + k * 0.165)]);
     const rail = z + inward * 0.8;
     cast(iron, cyl(0.024, COL_X * 2 - 1.7, "x", 6), [0, DECK + 1.18, rail]);
     for (const y of [0.52, 0.85]) cast(iron, cyl(0.013, COL_X * 2 - 1.7, "x", 5), [0, DECK + y, rail]);
@@ -1018,7 +1022,7 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
   });
   for (let k = -7; k <= 7; k += 1) {
     const a = (k / 8) * VA, r = VR - 0.1;
-    cast(iron, worldBox(k === 0 ? 0.16 : 0.09, 0.08, NAVE_LEN, 1.2), [r * Math.sin(a), VCY + r * Math.cos(a), NAVE_MID], [0, 0, -a]);
+    cast(iron, structuralBox(k === 0 ? 0.16 : 0.09, 0.08, NAVE_LEN, 1.2), [r * Math.sin(a), VCY + r * Math.cos(a), NAVE_MID], [0, 0, -a]);
   }
   const curveRadius = VR + .01, step = VA / 18;
   // Plane local X runs down the nave, local Y follows the arch.
@@ -1071,10 +1075,10 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
     }
     // Outer wall: a brick dwarf wall, iron posts and glass to the eave.
     const x = side * AISLE_X;
-    solid(brick, worldBox(0.3, 0.9, NAVE_LEN, 1.15), [x, 0.45, NAVE_MID]);
-    plain(stone, worldBox(0.38, 0.07, NAVE_LEN, 1.6), [x, 0.93, NAVE_MID]);
-    cast(iron, worldBox(0.14, 0.14, NAVE_LEN, 1.2), [x, EAVE, NAVE_MID]);
-    cast(iron, worldBox(0.05, 0.05, NAVE_LEN, 1.2), [x, 2.55, NAVE_MID]);
+    solid(brick, structuralBox(0.3, 0.9, NAVE_LEN, 1.15), [x, 0.45, NAVE_MID]);
+    plain(stone, structuralBox(0.38, 0.07, NAVE_LEN, 1.6), [x, 0.93, NAVE_MID]);
+    cast(iron, structuralBox(0.14, 0.14, NAVE_LEN, 1.2), [x, EAVE, NAVE_MID]);
+    cast(iron, structuralBox(0.05, 0.05, NAVE_LEN, 1.2), [x, 2.55, NAVE_MID]);
     for (const z of LINES) cast(iron, box(0.1, EAVE - 0.9, 0.1), [x, (EAVE + 0.9) / 2, z]);
     for (let z = Z_BACK - 1; z > Z_END; z -= 1) if (Math.abs((Z_BACK - z) % BAY) > 0.01) cast(iron, box(0.04, EAVE - 0.9, 0.04), [x, (EAVE + 0.9) / 2, z], undefined, undefined, { detail: true });
     glaze("Outer wall glass",BAY,EAVE-.95,[BAY,1],LINES.slice(0,-1).map(z=>({
@@ -1099,7 +1103,7 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
       customPane("Aisle fan glass", scaleUv(new THREE.ShapeGeometry(pane), 1 / 0.9, 1 / 1.4),[0,0,z]);
       for (let k = 1; k < 6; k += 1) { const px = side * (COL_X + k * 1.22); end(iron, box(0.05, aisleY(px) - sill, 0.05), [px, (aisleY(px) + sill) / 2, 0]); }
       if (z < 0) {
-        solid(brick, worldBox(AISLE_A + 0.3, 0.9, 0.3, 1.15), [side * (COL_X + AISLE_A / 2), 0.45, z]);
+        solid(brick, structuralBox(AISLE_A + 0.3, 0.9, 0.3, 1.15), [side * (COL_X + AISLE_A / 2), 0.45, z]);
         end(iron, box(AISLE_A, 0.05, 0.05), [side * (COL_X + AISLE_A / 2), EAVE, 0]);
       }
     }
@@ -1107,7 +1111,7 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
   // The far gable below the lunette: a dwarf wall, mullions and transoms.
   {
     const end = maker({ shadow: true }, mat4([0, 0, Z_END]));
-    solid(brick, worldBox(COL_X * 2, 0.9, 0.3, 1.15), [0, 0.45, Z_END]);
+    solid(brick, structuralBox(COL_X * 2, 0.9, 0.3, 1.15), [0, 0.45, Z_END]);
     for (let k = -8; k <= 8; k += 1) end(iron, box(k % 4 === 0 ? 0.1 : 0.06, SPRING - 0.9, 0.08), [k * 1.23, (SPRING + 0.9) / 2, 0]);
     for (const y of [EAVE, 5.3, DECK]) end(iron, box(COL_X * 2, 0.06, 0.06), [0, y, 0]);
     const transoms = [0.9, EAVE, 5.3, DECK, SPRING];
@@ -1237,11 +1241,11 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
   const hoop = new THREE.TorusGeometry(0.11, 0.011, 4, 8, Math.PI).rotateY(HALF);
   for (const bed of BEDS) {
     const { side, from, to, top } = bed, long = to - from, mid = (from + to) / 2, front = side * 8.73;
-    solid(brick, worldBox(0.22, top, long, 0.9), [front, top / 2, mid]);
-    for (const z of [from + 0.11, to - 0.11]) solid(brick, worldBox(0.7, top, 0.22, 0.9), [side * 9.16, top / 2, z]);
+    solid(brick, structuralBox(0.22, top, long, 0.9), [front, top / 2, mid]);
+    for (const z of [from + 0.11, to - 0.11]) solid(brick, structuralBox(0.7, top, 0.22, 0.9), [side * 9.16, top / 2, z]);
     solid(stone, softBox(0.3, 0.06, long + 0.08, 0.015, 1.6), [front, top + 0.03, mid]);
     for (const z of [from + 0.11, to - 0.11]) solid(stone, softBox(0.66, 0.06, 0.3, 0.015, 1.6), [side * 9.18, top + 0.03, z]);
-    plain(soil, worldBox(0.68, 0.04, long - 0.4, 0.8), [side * 9.17, top - 0.05, mid]);
+    plain(soil, structuralBox(0.68, 0.04, long - 0.4, 0.8), [side * 9.17, top - 0.05, mid]);
     for (let z = from + 0.2; z < to - 0.1; z += 0.24) fine(iron, hoop, [front, top + 0.06, z]);
   }
 
@@ -1299,10 +1303,10 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
   // The aisles: a bed against the nave wall, a path, a bed against the glass.
   const aisle = leaves.aisle;
   for (const side of [-1, 1]) {
-    solid(brick, worldBox(0.2, 0.36, NAVE_LEN - 0.8, 0.9), [side * 12.9, 0.18, NAVE_MID]);
-    solid(brick, worldBox(0.2, 0.36, NAVE_LEN - 0.8, 0.9), [side * 14.3, 0.18, NAVE_MID]);
-    plain(soil, worldBox(2.66, 0.04, NAVE_LEN - 0.8, 0.8), [side * 11.52, 0.3, NAVE_MID]);
-    plain(soil, worldBox(2.66, 0.04, NAVE_LEN - 0.8, 0.8), [side * 15.68, 0.3, NAVE_MID]);
+    solid(brick, structuralBox(0.2, 0.36, NAVE_LEN - 0.8, 0.9), [side * 12.9, 0.18, NAVE_MID]);
+    solid(brick, structuralBox(0.2, 0.36, NAVE_LEN - 0.8, 0.9), [side * 14.3, 0.18, NAVE_MID]);
+    plain(soil, structuralBox(2.66, 0.04, NAVE_LEN - 0.8, 0.8), [side * 11.52, 0.3, NAVE_MID]);
+    plain(soil, structuralBox(2.66, 0.04, NAVE_LEN - 0.8, 0.8), [side * 15.68, 0.3, NAVE_MID]);
     for (let z = Z_BACK - 1.2; z > Z_END + 1; z -= 2.1 + random() * 0.9) {
       const seed = Math.round(500 + z * 7 + side * 3), inner: V3 = [side * (10.9 + random() * 1.3), 0.3, z], outer: V3 = [side * (14.9 + random() * 1.5), 0.3, z + (random() - 0.5) * 1.2];
       const pick = random();
@@ -1370,7 +1374,7 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
   const fountainFall = new THREE.Vector2(WALL - 0.41, NICHE.z), waterTime = { value: 0 };
   {
     const at = onWall(1, NICHE.z, { shadow: true, hit: true }), face = onWall(1, NICHE.z, { shadow: false });
-    at(stone, worldBox(1.7, 3.0, 0.1, 1.6), [0, 1.95, -0.47]);
+    at(stone, structuralBox(1.7, 3.0, 0.1, 1.6), [0, 1.95, -0.47]);
     at(stone, softBox(1.6, 0.09, 0.56, 0.015, 1.6), [0, NICHE.sill + 0.02, -0.19]);
     face(stone, projectUv(new THREE.RingGeometry(NICHE.width / 2, NICHE.width / 2 + 0.2, 24, 1, 0, Math.PI), 1.6), [0, NICHE.spring, 0.004]);
     face(stone, softBox(0.2, 0.34, 0.05, 0.012, 1.6), [0, NICHE.spring + NICHE.width / 2 + 0.1, 0.02]);
@@ -1476,8 +1480,8 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
   };
   {
     const cx = -8.05, cz = 9.3, top = 0.88, y0 = top + 0.018;
-    for (let k = 0; k < 5; k += 1) solid(wood, worldBox(2.6, 0.035, 0.118, 0.7), [cx, top, cz - 0.248 + k * 0.124]);
-    cast(wood, worldBox(2.6, 0.17, 0.025, 0.7), [cx, top + 0.09, cz + 0.31]);
+    for (let k = 0; k < 5; k += 1) solid(wood, structuralBox(2.6, 0.035, 0.118, 0.7), [cx, top, cz - 0.248 + k * 0.124]);
+    cast(wood, structuralBox(2.6, 0.17, 0.025, 0.7), [cx, top + 0.09, cz + 0.31]);
     for (const x of [-1.2, 0, 1.2]) for (const z of [-0.26, 0.26]) cast(iron, box(0.05, top - 0.02, 0.05), [cx + x, (top - 0.02) / 2, cz + z]);
     for (const z of [-0.26, 0.26]) cast(iron, box(2.45, 0.04, 0.03), [cx, top - 0.05, cz + z]);
     for (const x of [-1.2, 0, 1.2]) cast(iron, box(0.03, 0.04, 0.52), [cx + x, top - 0.05, cz]);
@@ -1490,7 +1494,7 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
     for (let k = 0; k < 5; k += 1) potted([cx + 1.0, y0 + k * 0.052, cz + 0.12], 0.95, [0, k * 0.7, 0]);
     for (let k = 0; k < 3; k += 1) potted([cx + 0.74, y0 + k * 0.04, cz + 0.16], 0.7, [0, k * 1.1, 0]);
     potted([cx + 0.62, y0 + 0.105, cz - 0.12], 1, [0, 0.5, HALF]);
-    cast(wood, worldBox(0.52, 0.07, 0.32, 0.5), [cx + 0.1, y0 + 0.035, cz - 0.04]);
+    cast(wood, structuralBox(0.52, 0.07, 0.32, 0.5), [cx + 0.1, y0 + 0.035, cz - 0.04]);
     plain(soil, box(0.48, 0.012, 0.28), [cx + 0.1, y0 + 0.068, cz - 0.04], undefined, undefined, small);
     for (let k = 0; k < (high ? 15 : 8); k += 1) tuft(leaves.near, CELLS.strap, [cx - 0.1 + (k % 5) * 0.1, y0 + 0.072, cz - 0.13 + Math.floor(k / 5) * 0.09], 0.085 + (k % 3) * 0.02, 4, 860 + k, [0.95, 1, 0.8], 4);
     // Big pots under the bench and along the wall.

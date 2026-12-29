@@ -15,7 +15,7 @@ The [geometry generator](../scripts/scenery/bake.py) and [bark generator](../scr
 
 | Range | Blender mesh names | Triangles before instancing | Placement |
 | --- | --- | ---: | --- |
-| Atoll | Karst, Montipora | 24,072 | Sea arch with wind-driven palm crowns and branching shelves of coral |
+| Atoll | Montipora | 3,584 | Coral shelves. The separate coast.py export provides the islands and tree anchors. |
 | Jungle | StranglerFig, Epiphyte | 18,128 | Buttress roots, lianas, foliage and wind-driven rosettes with separate bark colour and normal maps |
 | Matsuri | GiltPlumage, Lotus | 13,664 | Gilded feather relief on gate beams and pierced lotus screens on lamps |
 
@@ -33,7 +33,7 @@ output/sculpt/bin/python -B scripts/scenery/bake.py
 
 ### Edit a source in Blender
 
-Work in metres, Z up. Preserve the origin and names of both meshes. Apply transforms and modifiers, remove any helper objects and limit each range to 30,000 source triangles. Preserve the active colour layer including baked cavity shading. Keep UVs on Karst and StranglerFig. The generator bakes occlusion into vertex colours when building the initial mesh. Exporting an edited file preserves those colours, so repaint shading after substantive shape changes. Save edited sources separately if they become the master for future releases.
+Work in metres, Z up. Preserve the origin and names of the meshes. Apply transforms and modifiers, remove any helper objects and limit each range to 30,000 source triangles. Preserve the active colour layer including baked cavity shading. Keep UVs on Montipora and StranglerFig. The generator bakes occlusion into vertex colours when building the initial mesh. Exporting an edited file preserves those colours, so repaint shading after substantive shape changes. Save edited sources separately if they become the master for future releases.
 
 ```sh
 output/sculpt/bin/python -B scripts/scenery/bake.py jungle --source output/artist-sources --output output/review

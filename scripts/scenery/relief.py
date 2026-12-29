@@ -1,49 +1,60 @@
-"""Bake registered tangent normals and occlusion/roughness/metal for architectural quadrant sheets.
-Run with the scenery Python environment and basisu 1.16.3 on PATH.
-"""
-from pathlib import Path
-import tempfile, subprocess
+"""Four native 4096 architectural sheets with isolated two-kilopixel cells."""
 import numpy as np
 from PIL import Image
+from native import ROOT,SIZE,noise,maps,encode
 
-root=Path(__file__).resolve().parents[2]/'apps/web/public/scenery/details'
-for seed,name in enumerate(('marine','atelier','industrial','heritage')):
-    rng=np.random.default_rng(seed+429)
-    atlas=Image.open(root/(name+'.webp')).convert('RGB')
-    n=2048
-    normal=Image.new('RGB',(2*n,2*n))
-    orm=Image.new('RGBA',normal.size)
-    colour=normal.copy()
+PALETTES={
+    'marine':[(156,147,111),(160,158,151),(213,198,171),(190,174,156)],
+    'atelier':[(156,118,64),(143,143,141),(221,195,161),(159,91,44)],
+    'industrial':[(209,197,182),(184,193,201),(212,209,204),(240,214,177)],
+    'heritage':[(213,176,112),(173,169,164),(232,213,185),(211,155,91)]}
+
+def cell(name,i,rng):
+    n=SIZE//2
+    field=noise(rng,n)
+    y,x=np.indices((n,n),dtype=np.float32)/n
+    dust=field(n)
+    cloud=.55*field(5)+.28*field(18)+.17*field(64)
+    pits=np.maximum(0,field(490)-1.5)
+    patina=np.clip(cloud+.23*field(144)+.22*pits-.48,0,1)
+    if i<2:
+        # Drawn brass and sand cast ferrous alloy.
+        stroke=field(1640,17) if not i else field(560)
+        cuts=np.maximum(0,field(2010,6)-2.34)
+        wear=patina*(.92 if name=='marine' else .51)
+        h=.1*dust+.12*stroke-.35*cuts-.68*pits-.58*wear
+        value=.99+.06*cloud+.038*stroke-.13*pits+.08*cuts
+        rough=.32+.18*i+.1*stroke+.4*wear+.09*pits
+        metal=.88-.14*i-.64*wear
+        stain=(.21,.47,.42) if not i else (.44,.21,.096)
+    elif i==2:
+        # Veins and dissolution pits in honed stone.
+        vein=np.exp(-np.abs(np.sin(18*x+6*y+2*field(6)+.28*field(54)+.08*field(302)))*23)
+        h=.14*dust+.32*field(352)+cloud*2-1.13*pits-.52*vein
+        value=.98+.081*cloud-.13*vein-.19*pits
+        rough=.79+.08*cloud+.12*pits
+        metal=np.zeros_like(x)
+        wear=.19*patina
+        stain=(.41,.33,.23)
+    else:
+        radius=np.hypot((x-.43)*.45,(y-.56)*2.8)
+        knots=np.exp(-radius*9)
+        rings=y*81+field(7,3)*.52+field(72,10)*.085+knots*13
+        latewood=np.clip(np.sin(6.283*rings)-.38,0,1)
+        fibre=field(1756,19)
+        h=.21*fibre-.74*latewood+.07*dust-.68*knots
+        value=1.03+.095*fibre-.245*latewood-.38*knots+.053*cloud
+        rough=.58+.16*latewood+.046*fibre
+        metal=np.zeros_like(x)
+        stain=(.32,.24,.14)
+        wear=.17*patina
+    colour=[(value+.023*dust)*v/255*(1-wear)+wear*s for v,s in zip(PALETTES[name][i],stain)]
+    return maps(colour,h,.97+np.minimum(h,0)*.112,rough,metal,.62+.16*h)
+
+for seed,name in enumerate(PALETTES):
+    rng=np.random.default_rng(815+seed)
+    sheets=[Image.new(mode,(SIZE,SIZE)) for mode in ('RGB','RGB','RGBA')]
     for i in range(4):
-        x,y=i%2,i//2
-        w,h=atlas.size
-        patch=atlas.crop((x*w//2,y*h//2,(x+1)*w//2,(y+1)*h//2))
-        sample=patch.resize((n,n),Image.Resampling.LANCZOS)
-        tone=np.asarray(sample.convert('L'),np.float32)/255
-        def grain(a,b):
-            return np.asarray(Image.fromarray(rng.standard_normal((a,b),dtype=np.float32)).resize((n,n),Image.Resampling.BICUBIC))
-        # Rolled metal, pits in casting, aggregate, long wood fibres.
-        fine=grain(*[(840,36),(440,440),(768,768),(64,920)][i])
-        relief=tone*[2,4,10,5][i]+grain(108,108)*[.07,.15,.55,.16][i]+fine*[.12,.15,.32,.21][i]
-        # Colour and height share the casting pits, tooling and grain in the normal.
-        detail=fine*[.027,.049,.061,.052][i]+grain(n,n)*.012
-        base=np.asarray(sample,np.float32)*(1+detail[:,:,None])
-        colour.paste(Image.fromarray(np.clip(base,0,255).astype('uint8')),(x*n,y*n))
-        height=relief/[2,4,10,5][i]
-        dy,dx=np.gradient(relief)
-        inv=1/np.sqrt(1+dx*dx+dy*dy)
-        occ=1-np.maximum(0,.72-tone)*[.12,.22,.46,.32][i]
-        rough=[.39,.53,.9,.68][i]+(.5-tone)*.24+fine*.027
-        for img,planes in [(normal,(.5-.5*dx*inv,.5-.5*dy*inv,.5+.5*inv)),(orm,(occ,rough,np.full_like(tone,[.81,.58,.025,.025][i]),height))]:
-            img.paste(Image.fromarray((np.clip(np.stack(planes,axis=-1),0,1)*255).astype('uint8')),(x*n,y*n))
-    with tempfile.TemporaryDirectory() as work:
-        for img,suffix in [(colour,'colour'),(normal,'normal'),(orm,'orm')]:
-            for size,tag in [(1024,'-mobile'),(4096,'')]:
-                path=Path(work)/'sheet.png'
-                layer=img
-                if size!=img.width:
-                    # Resize each data channel independently, never premultiply by height.
-                    layer=Image.merge(img.mode,[c.resize((size,size),Image.Resampling.LANCZOS) for c in img.split()])
-                layer.save(path,compress_level=1)
-                flags=[] if suffix=='colour' else ['-linear']
-                subprocess.run(['basisu','-ktx2',*flags,'-mipmap','-max_threads','4','-q','135','-comp_level','1','-file',str(path),'-output_file',str(root/(name+'-'+suffix+tag+'.ktx2'))],check=True)
+        for sheet,tile in zip(sheets,cell(name,i,rng)):
+            sheet.paste(tile,((i%2)*SIZE//2,(i//2)*SIZE//2))
+    encode(ROOT/'details',name,sheets)

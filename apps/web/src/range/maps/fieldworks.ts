@@ -1,4 +1,3 @@
-import { relief, type Reef } from "./surfaces";
 import * as T from "three";
 import { forestTexture } from "./ruin";
 
@@ -87,90 +86,6 @@ export function mounts(s: SetDress, outdoor: boolean, tropical: boolean) {
       }
     }
   }
-}
-
-// Irregular beach ridges with a pale tide scar, deep water notches and a
-// green crown. Unequal radial spacing keeps the silhouette detailed at sea level.
-export function islands(s: SetDress, trees: Trees, reef: Reef) {
-  const { kit, rand } = s;
-  const rock = relief(s.mat(0xe9efe2), reef.limestone, .035);
-  rock.vertexColors = true;
-  const palms: TreeItem[] = [],
-    bushes: TreeItem[] = [];
-  for (const [x, z, rx, rz, h, yaw] of [
-    [45, -54, 23, 11, 9.2, 0.36],
-    [64, -26, 18, 11, 14, 0.63],
-    [86, -29, 25, 15, 20, -0.61],
-    [54, 25, 15, 6, 6, 0.2],
-    [39, 50, 21, 10, 6.1, -0.28],
-    [75, 41, 12, 6, 3, -0.48],
-    [15, -53, 7, 9, 2.4, -0.78],
-  ]) {
-    const sides = 112,
-      levels = 24;
-    const g = new T.PlaneGeometry(1, 1, sides, levels);
-    const p = g.attributes.position,
-      uv = g.attributes.uv,
-      c = new T.Color(),
-      cols = [];
-    for (let j = 0; j <= levels; j++)
-      for (let i = 0; i <= sides; i++) {
-        const a = (2 * Math.PI * i) / sides,
-          t = j / levels;
-        const r =
-          t *
-          (1 +
-            0.12 * Math.sin(a * 4 + yaw) +
-            0.074 * Math.cos(a * 7) +
-            0.043 * Math.sin(a * 21));
-        const u = Math.cos(a) * r,
-          v = -Math.sin(a) * r;
-        const ridge =
-          0.63 +
-          0.16 * Math.sin(7 * u + v) +
-          0.15 * Math.sin(11 * u - 2 * v + yaw) +
-          0.08 * Math.sin(21 * u + 7 * v) +
-          0.06 * Math.cos(23 * v) +
-          0.048 * Math.sin(61 * u + 3 * v) * Math.cos(49 * v) +
-          0.03 * Math.sin(134 * u + 8 * v);
-        const y =
-          1.08 +
-          h * (1 - T.MathUtils.smoothstep(t, 0.53, 0.94)) * ridge -
-          1.05 * t ** 14 +
-          0.18 * Math.sin(a * 19) * t;
-        const k = j * (sides + 1) + i;
-        p.setXYZ(k, rx * u, y, rz * v);
-        uv.setXY(k, (i * 18) / sides, t * 4.1 - y * 0.31);
-        const cap = y > 1.3 && t < 0.84 + Math.sin(a * 17) * 0.062;
-        c.setHex(
-          cap ? 0x477341 : y < 1.38 ? 0xffe6ad : 0x727d66,
-        ).multiplyScalar(0.64 + 0.6 * rand());
-        cols.push(c.r, c.g, c.b);
-        if (cap && k % 23 === 0) {
-          const at: [number, number, number] = [
-            x + rx * u * Math.cos(yaw) + rz * v * Math.sin(yaw),
-            y - 0.34,
-            z + rz * v * Math.cos(yaw) - rx * u * Math.sin(yaw),
-          ];
-          bushes.push({ at, yaw: a, scale: 1.28 + rand() });
-          if (rand() < 0.18)
-            palms.push({
-              at,
-              yaw: a * 3,
-              scale: 0.39 + rand() * 0.45,
-              lean: 0.1 + 0.36 * rand(),
-            });
-        }
-      }
-    g.setAttribute("color", new T.Float32BufferAttribute(cols, 3));
-    g.computeVertexNormals();
-    const mesh = kit.place(new T.Mesh(kit.track(g), rock), x, 0, z, false);
-    mesh.rotation.y = yaw;
-    mesh.userData.infrastructure = true;
-    kit.mirrorHidden.push(mesh);
-  }
-  trees.place("datePalm", palms, { detail: "far", hit: false });
-  trees.place("shrub", bushes, { detail: "far", hit: false });
 }
 
 // Build a spray of narrow folded leaves around branching side shoots. Its

@@ -6,7 +6,8 @@ import { staticCells } from "./staticCells";
 import { indexedPart } from "./kit";
 
 const assets = {
-  atoll: ["Karst", "Montipora"],
+  atoll: ["Montipora"],
+  "lagoon-islets": ["Granite", "ShellSand"],
   jungle: ["StranglerFig", "Epiphyte"],
   matsuri: ["GiltPlumage", "Lotus"],
 };
@@ -35,13 +36,13 @@ for (const [map, parts] of Object.entries(assets)) {
           expect(g.attributes[key].count).toBe(n);
           expect(g.attributes[key].array.every(Number.isFinite)).toBe(true);
         }
-        if (name === "Karst" || name === "StranglerFig")
+        if (map === "lagoon-islets" || name === "Montipora" || name === "StranglerFig")
           expect(g.attributes.uv.count).toBe(n);
         g.computeBoundingSphere();
         expect(g.boundingSphere!.radius).toBeGreaterThan(0.1);
       }
-      expect(triangles).toBeGreaterThan(10000);
-      expect(triangles).toBeLessThan(30000);
+      expect(triangles).toBeGreaterThan(map === "atoll" ? 3500 : 10000);
+      expect(triangles).toBeLessThan(map === "lagoon-islets" ? 180000 : 30000);
     },
   );
 }

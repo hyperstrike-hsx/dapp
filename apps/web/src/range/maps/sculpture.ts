@@ -1,3 +1,5 @@
+import roots from "./isletRoots.json";
+import { surface } from "./surfaces";
 import { relief, submerged, type Reef } from "./surfaces";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -68,36 +70,31 @@ function install(
   );
 }
 
-export function coastline(s: SetDress, options: RangeOptions, trees: Trees, reef: Reef) {
-  const limestone = relief(s.mat(0xffffff, .82), reef.limestone, .038);
-  const yaw = -1.65;
-  const arch = site(44, 0, 3.8, yaw);
+export function coastline(
+  s: SetDress,
+  options: RangeOptions,
+  trees: Trees,
+  reef: Reef,
+) {
+  const granite = s.kit.track(surface(options, "granite", 0.27));
+  const foliage = (["datePalm", "fanPalm", "shrub"] as const).flatMap(
+    (species) => {
+      const plants: TreeItem[] = roots[species].map(
+        ([x, y, z, yaw, scale, lean]) => ({ at: [x, y, z], yaw, scale, lean }),
+      );
+      return trees.place(species, plants, { detail: "mid", hit: false });
+    },
+  );
+  const sites = [site(0, 0, 0, 0)];
+  install(s.kit, options.loadingManager, "lagoon-islets", {
+    Granite: { material: relief(s.mat(0xffffff, 0.79), granite, 0.021), sites },
+    ShellSand: {
+      material: s.photo("shell_sand", 0xfff9f0, 0.32),
+      sites,
+      crowns: foliage,
+    },
+  });
   const patches: Transform[] = [];
-  // Local crown anchors on the Blender towers. Keep their foliage on the
-  // same wind and lighting as the palms on the mainland.
-  const caps: TreeItem[] = [],
-    palms: TreeItem[] = [];
-  for (const [x, z, y] of [
-    [-6, 0, 10.6],
-    [-8.26, -1, 6.83],
-    [-4.32, -1.3, 12.58],
-    [6.63, 0, 8.7],
-    [9.24, -1.6, 5.51],
-    [7.35, 2, 5.2],
-    [0, -0.3, 8.22],
-  ]) {
-    const at: [number, number, number] = [
-      44 + x * Math.cos(yaw) + z * Math.sin(yaw),
-      y,
-      3.8 + z * Math.cos(yaw) - x * Math.sin(yaw),
-    ];
-    if (y > 7 && x !== 0) palms.push({ at, yaw: x, lean: 0.22, scale: 0.39 });
-    caps.push({ at, scale: 1.55, yaw: x });
-  }
-  const foliage = [
-    ...trees.place("shrub", caps, { detail: "far", hit: false }),
-    ...trees.place("datePalm", palms, { detail: "far", hit: false }),
-  ];
   // Keep the ray's feeding channel clear. The boats stay west of x = 36.
   for (const [x, z] of [
     [5, 6.8],
@@ -120,8 +117,14 @@ export function coastline(s: SetDress, options: RangeOptions, trees: Trees, reef
       );
   }
   install(s.kit, options.loadingManager, "atoll", {
-    Karst: { material: limestone, sites: [arch], crowns: foliage },
-    Montipora: { material: submerged(relief(s.mat(0xffffff, 0.68), reef.polyps, .006), reef), sites: patches, casts: true },
+    Montipora: {
+      material: submerged(
+        relief(s.mat(0xffffff, 0.68), reef.polyps, 0.006),
+        reef,
+      ),
+      sites: patches,
+      casts: true,
+    },
   });
 }
 

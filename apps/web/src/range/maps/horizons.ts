@@ -9,7 +9,7 @@ import { orbital } from "./eclipse";
 import type { CueName } from "../cues";
 
 export function buildHorizon(options: RangeOptions, kit: Kit, space: boolean) {
-  const s = scenery(kit, space ? 8204 : 7121, options.cue);
+  const s = scenery(kit, space ? "eclipse" : "matsuri", space ? 8204 : 7121, options.cue);
   const metals = kit.metals();
   const floor = s.photo(
     space ? "metal_plate" : "cobblestone_floor_04",

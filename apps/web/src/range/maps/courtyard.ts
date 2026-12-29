@@ -1,3 +1,4 @@
+import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import { staticCells } from "../staticCells";
 import * as THREE from "three";
@@ -12,6 +13,9 @@ import {
   archedWall, canvasTexture, clothGeometry, createKit, indexedPart, projectUv, softBox, sunlitFromBoxes, worldBox,
   type RangeEnvironment, type RangeOptions, type Transform,
 } from "../kit";
+
+const cutStock = architecture("courtyard");
+const structuralBox = (w: number, h: number, d: number, metres: number) => cutStock(w, h, d, metres) ?? worldBox(w, h, d, metres);
 
 // Dust Court: a walled desert courtyard under a midday sun.
 //
@@ -1184,13 +1188,13 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
     place(new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.9, WINDOW.width + 0.3), shade), -10.24, 2.2, WINDOW.z, false, true);
     swinging.shutter = looseLeaf([-9.48, WINDOW.sill + 0.6, WINDOW.z - WINDOW.width / 2 - 0.045], Math.PI / 2, 1, WINDOW.width / 2 + 0.03, WINDOW.spring - WINDOW.sill + 0.2, 0.35);
     nicheSet(west(NICHE.z));
-    place(new THREE.Mesh(worldBox(0.3, 1.2, NICHE.width + 0.3, 3), plinthPlaster), -10.17, 1.5, NICHE.z, false, true);
+    place(new THREE.Mesh(structuralBox(0.3, 1.2, NICHE.width + 0.3, 3), plinthPlaster), -10.17, 1.5, NICHE.z, false, true);
     CAGED.z.forEach((z, index) => {
       windowSet(east(z), CAGED.width, CAGED.sill, CAGED.spring, "caged", 6 + index);
       place(new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.8, CAGED.width + 0.3), shade), 10.24, 2.1, z, false, true);
     });
     nicheSet(east(NICHE.z));
-    place(new THREE.Mesh(worldBox(0.3, 1.2, NICHE.width + 0.3, 3), plinthPlaster), 10.17, 1.5, NICHE.z, false, true);
+    place(new THREE.Mesh(structuralBox(0.3, 1.2, NICHE.width + 0.3, 3), plinthPlaster), 10.17, 1.5, NICHE.z, false, true);
   }
 
   const buttressZ = [-1.5, -7.5, -14.05, -19.95, -26.2];
@@ -1208,7 +1212,7 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
   ], 3);
   place(new THREE.Mesh(gateWall, wallPlaster), 0, 0, 10.12, true, true);
   place(new THREE.Mesh(softBox(21, 0.26, 1.04, 0.06, 3), capPlaster), 0, 7.72, 10.12, true);
-  place(new THREE.Mesh(worldBox(20.7, 6.2, 0.8, 3), wallPlaster), 0, 3.1, -29.8, true, true);
+  place(new THREE.Mesh(structuralBox(20.7, 6.2, 0.8, 3), wallPlaster), 0, 3.1, -29.8, true, true);
   place(new THREE.Mesh(softBox(21, 0.26, 1.04, 0.06, 3), capPlaster), 0, 6.32, -29.8, true);
   {
     const door = gate(GATE_DOOR.x);
@@ -1476,8 +1480,8 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
     ];
     const near = maker(null, "skyline");
     skyline.forEach(([x, z, w, d, h, tone], index) => {
-      near(mid[tone], worldBox(w, h, d, 3.4), [x, h / 2, z]);
-      near(mid[1 - tone], worldBox(w + 0.5, 0.6, d + 0.5, 3.4), [x, h + 0.2, z]);
+      near(mid[tone], structuralBox(w, h, d, 3.4), [x, h / 2, z]);
+      near(mid[1 - tone], structuralBox(w + 0.5, 0.6, d + 0.5, 3.4), [x, h + 0.2, z]);
       const facing = Math.abs(x) > Math.abs(z + 10) ? [-Math.sign(x), 0] : [0, z < -10 ? 1 : -1];
       for (let floor = 0; floor < Math.floor((h - 3) / 3.2); floor += 1) {
         const span = facing[0] ? d : w, columns = Math.floor(span / 3.4);
@@ -1503,12 +1507,12 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
     const r = rng(77);
     const house = (add: Add, tier: typeof tiers[number], x: number, z: number, w: number, d: number, h: number, index: number) => {
       const base = rise(z), top = base + h, tone = tier.tones[index % 2], other = tier.tones[(index + 1) % 2];
-      add(tone, worldBox(w, top, d, 3.4), [x, top / 2, z]);
+      add(tone, structuralBox(w, top, d, 3.4), [x, top / 2, z]);
       // Parapet: a low wall round the roof, sometimes stepped at the corners.
-      add(other, worldBox(w + 0.36, 0.7, d + 0.36, 3.4), [x, top + 0.2, z]);
-      if (index % 3 === 0) for (const sx of [-1, 1]) add(other, worldBox(0.9, 0.7, 0.9, 3.4), [x + sx * (w / 2 - 0.3), top + 0.85, z + d / 2 - 0.3]);
+      add(other, structuralBox(w + 0.36, 0.7, d + 0.36, 3.4), [x, top + 0.2, z]);
+      if (index % 3 === 0) for (const sx of [-1, 1]) add(other, structuralBox(0.9, 0.7, 0.9, 3.4), [x + sx * (w / 2 - 0.3), top + 0.85, z + d / 2 - 0.3]);
       // An upper room set back on the roof.
-      if (index % 5 < 2) add(other, worldBox(w * 0.46, 3.1, d * 0.6, 3.4), [x + (index % 2 ? 1 : -1) * w * 0.22, top + 1.75, z - d * 0.12]);
+      if (index % 5 < 2) add(other, structuralBox(w * 0.46, 3.1, d * 0.6, 3.4), [x + (index % 2 ? 1 : -1) * w * 0.22, top + 1.75, z - d * 0.12]);
       // Windows on the face toward the court and the sunlit flank.
       const floors = Math.max(1, Math.floor(h / 3.1)), columns = Math.max(2, Math.floor(w / 2.7));
       for (let floor = 0; floor < floors; floor += 1) for (let column = 0; column < columns; column += 1) {
@@ -1534,23 +1538,23 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
     // Citadel on the crest: a keep between four corner towers.
     {
       const x = -24, z = -112, base = rise(z);
-      landmark(crown.tones[0], worldBox(24, base + 13, 14, 3.4), [x, (base + 13) / 2, z]);
-      landmark(crown.tones[1], worldBox(24.5, 0.8, 14.5, 3.4), [x, base + 13.2, z]);
+      landmark(crown.tones[0], structuralBox(24, base + 13, 14, 3.4), [x, (base + 13) / 2, z]);
+      landmark(crown.tones[1], structuralBox(24.5, 0.8, 14.5, 3.4), [x, base + 13.2, z]);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        landmark(crown.tones[1], worldBox(4.4, base + 18, 4.4, 3.4), [x + sx * 11.5, (base + 18) / 2, z + sz * 6.5]);
-        landmark(crown.tones[0], worldBox(5, 0.9, 5, 3.4), [x + sx * 11.5, base + 18.2, z + sz * 6.5]);
-        for (const mx of [-1, 1]) for (const mz of [-1, 1]) landmark(crown.tones[0], worldBox(1.1, 1.1, 1.1, 3.4), [x + sx * 11.5 + mx * 1.95, base + 19.1, z + sz * 6.5 + mz * 1.95]);
+        landmark(crown.tones[1], structuralBox(4.4, base + 18, 4.4, 3.4), [x + sx * 11.5, (base + 18) / 2, z + sz * 6.5]);
+        landmark(crown.tones[0], structuralBox(5, 0.9, 5, 3.4), [x + sx * 11.5, base + 18.2, z + sz * 6.5]);
+        for (const mx of [-1, 1]) for (const mz of [-1, 1]) landmark(crown.tones[0], structuralBox(1.1, 1.1, 1.1, 3.4), [x + sx * 11.5 + mx * 1.95, base + 19.1, z + sz * 6.5 + mz * 1.95]);
       }
-      for (let i = 0; i < 9; i += 1) landmark(crown.tones[1], worldBox(1.3, 1.1, 0.8, 3.4), [x - 8 + i * 2, base + 14.1, z + 6.9]);
+      for (let i = 0; i < 9; i += 1) landmark(crown.tones[1], structuralBox(1.3, 1.1, 0.8, 3.4), [x - 8 + i * 2, base + 14.1, z + 6.9]);
       for (let i = 0; i < 6; i += 1) landmark(crown.dark, new THREE.BoxGeometry(0.6, 2.2, 0.3), [x - 7.5 + i * 3, base + 8.5, z + 7]);
       landmark(crown.dark, new THREE.BoxGeometry(3, 5.5, 0.3), [x, base + 2.75, z + 7]);
     }
     // Minarets and domes among the roofs.
     const minaret = (x: number, z: number, height: number, tier: typeof tiers[number], add: Add) => {
       const base = rise(z), top = base + height;
-      add(tier.tones[0], worldBox(2.8, top, 2.8, 3.4), [x, top / 2, z]);
-      add(tier.tones[1], worldBox(4, 0.5, 4, 3.4), [x, top - 5, z]);
-      add(tier.tones[1], worldBox(3.2, 0.4, 3.2, 3.4), [x, top + 0.2, z]);
+      add(tier.tones[0], structuralBox(2.8, top, 2.8, 3.4), [x, top / 2, z]);
+      add(tier.tones[1], structuralBox(4, 0.5, 4, 3.4), [x, top - 5, z]);
+      add(tier.tones[1], structuralBox(3.2, 0.4, 3.2, 3.4), [x, top + 0.2, z]);
       add(tier.dark, new THREE.BoxGeometry(0.8, 2.2, 0.3), [x, top - 2.4, z + 1.4]);
       for (const side of [-1, 1]) add(tier.dark, new THREE.BoxGeometry(0.3, 2.2, 0.8), [x + side * 1.4, top - 2.4, z]);
       for (let i = 0; i < 3; i += 1) add(tier.dark, new THREE.BoxGeometry(0.4, 1.4, 0.3), [x, base + 6 + i * 5, z + 1.4]);
@@ -1561,7 +1565,7 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
     minaret(-47, -92, 27, crown, landmark);
     for (const [x, z, radius, tier] of [[12, -66, 3.4, 0], [-37, -74, 2.8, 0], [26, -96, 3.6, 1], [-6, -88, 3, 1], [50, -84, 2.6, 1]] as number[][]) {
       const add = maker(null, tier ? "upper-b" : "upper-a"), set = tiers[tier], y = rise(z) + 12.5;
-      add(set.tones[1], worldBox(radius * 2.3, y, radius * 2.3, 3.4), [x, y / 2, z]);
+      add(set.tones[1], structuralBox(radius * 2.3, y, radius * 2.3, 3.4), [x, y / 2, z]);
       add(set.tones[0], uvScale(new THREE.CylinderGeometry(radius * 1.02, radius * 1.02, 1.2, 20), 6, 0.4), [x, y + 0.6, z]);
       add(set.tones[1], new THREE.SphereGeometry(radius, 22, 10, 0, Math.PI * 2, 0, Math.PI / 2), [x, y + 1.2, z]);
       for (let i = 0; i < 8; i += 1) { const a = (i / 8) * Math.PI * 2; add(set.dark, new THREE.BoxGeometry(0.4, 0.7, 0.2), [x + Math.sin(a) * radius, y + 0.6, z + Math.cos(a) * radius], [0, a, 0]); }
@@ -1619,7 +1623,7 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
       if (index % 3 === 0) {
         // Stair hut with a boarded door.
         const hx = x + (x > 0 ? 1 : -1) * (w / 2 - 2.2) * (Math.abs(x) > 12 ? 1 : 0.3), hz = z + d * 0.2;
-        roof(townPlaster[(index + 1) % 3], worldBox(2.2, 2.3, 2.4, 3.4), [hx, top + 1.15, hz]);
+        roof(townPlaster[(index + 1) % 3], structuralBox(2.2, 2.3, 2.4, 3.4), [hx, top + 1.15, hz]);
         roof(capPlaster, new THREE.BoxGeometry(2.5, 0.14, 2.7), [hx, top + 2.35, hz]);
         roof(darkTimber, grain(new THREE.BoxGeometry(0.06, 1.8, 0.85), 1.8, true), [hx - Math.sign(x || 1) * 1.11, top + 0.9, hz]);
       }

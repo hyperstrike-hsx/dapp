@@ -1,3 +1,4 @@
+import { architecture } from "./architecture";
 import { joinery } from "./joinery";
 import { hazardBody } from "./hazards";
 import * as THREE from "three";
@@ -14,6 +15,9 @@ import { createTrees, type TreeItem } from "./trees";
 import { createWind } from "./wind";
 import { waterMaterial } from "./water";
 import { leanAssets } from "./touch";
+
+const cutStock = architecture("foundry");
+const structuralBox = (w: number, h: number, d: number, metres: number) => cutStock(w, h, d, metres) ?? worldBox(w, h, d, metres);
 
 export { projectUv } from "./kit";
 export type { RangeEnvironment, RangeQuality } from "./kit";
@@ -208,7 +212,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   side2.forEach((side, row) => {
     place(new THREE.Mesh(joinery("panel", 0.7, 8, 48, 2.4), claddingMaterial), side * 10, 4, -9, true, true);
     // Brickwork at true brick size, with a second UV set addressing its strip of the light map.
-    const brickwork = worldBox(0.12, 4.2, 42, 1.3);
+    const brickwork = structuralBox(0.12, 4.2, 42, 1.3);
     const position = brickwork.attributes.position, lightUv = new Float32Array(position.count * 2);
     for (let i = 0; i < position.count; i += 1) {
       lightUv[i * 2] = (position.getZ(i) + 21) / 42;
@@ -219,7 +223,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   });
   // Cast kerb at the foot of the brickwork, broken at every door, and a steel capping above it.
   place(new THREE.Mesh(mergeGeometries(side2.flatMap((side) => wallRuns(side, -30, 12).map(([a, b]) => softBox(0.3, 0.32, b - a, 0.03, 2.2).translate(side * 9.48, 0.16, (a + b) / 2)))), concrete), 0, 0, 0, false, true);
-  instances(worldBox(0.2, 0.09, 42, 1.4), structural, side2.map((side) => T(side * 9.56, 4.44, -9)), false, false);
+  instances(structuralBox(0.2, 0.09, 42, 1.4), structural, side2.map((side) => T(side * 9.56, 4.44, -9)), false, false);
   place(new THREE.Mesh(joinery("panel", 20, 7, 0.6, 2.4), claddingMaterial), 0, 3.5, -29, true, true);
   place(new THREE.Mesh(joinery("panel", 20, 8, 0.6, 2.4), claddingMaterial), 0, 4, 10, true, true);
 
@@ -230,30 +234,30 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   // ---- Structure -----------------------------------------------------------
   instances(joinery("steel", 0.44, 6.25, 0.46, 1.4).translate(0, 3.125, 0), structural, bayZ.flatMap((z) => [-9.42, 9.42].map((x) => ({ position: [x, 0, z] as [number, number, number], rotation: [0, Math.PI / 2, 0] as [number, number, number] }))));
   // Base plates with anchor bolts.
-  instances(worldBox(0.62, 0.035, 0.6, 1.4), structural, bayZ.flatMap((z) => [-9.4, 9.4].map((x) => ({ position: [x, 0.018, z] as [number, number, number] }))), false, false);
+  instances(structuralBox(0.62, 0.035, 0.6, 1.4), structural, bayZ.flatMap((z) => [-9.4, 9.4].map((x) => ({ position: [x, 0.018, z] as [number, number, number] }))), false, false);
   instances(new THREE.CylinderGeometry(0.022, 0.022, 0.05, 6), darkMetal, bayZ.flatMap((z) => [-9.4, 9.4].flatMap((x) => [[-0.25, -0.24], [0.25, -0.24], [-0.25, 0.24], [0.25, 0.24]].map(([ox, oz]) => ({ position: [x + ox, 0.05, z + oz] as [number, number, number] })))), false, false);
 
   // Gallery decks along both walls with brackets and a two-rail balustrade.
   instances(fitting(2.2, 0.24, 5.3, 0.02, 1.3), plateMaterial, bayZ.flatMap((z) => [-8.55, 8.55].map((x) => ({ position: [x, 3.78, z - 2.7] as [number, number, number] }))));
-  instances(worldBox(1.9, 0.14, 0.1, 1.4), structural, bayZ.flatMap((z) => [-8.5, 8.5].map((x) => ({ position: [x, 3.59, z - 0.34] as [number, number, number] }))), false);
+  instances(structuralBox(1.9, 0.14, 0.1, 1.4), structural, bayZ.flatMap((z) => [-8.5, 8.5].map((x) => ({ position: [x, 3.59, z - 0.34] as [number, number, number] }))), false);
   const railTransforms = bayZ.flatMap((z) => [-7.62, 7.62].map((x) => ({ x, z: z - 2.7 })));
   const railGeometry = new THREE.CylinderGeometry(0.024, 0.024, 5.3, 8);
   railGeometry.rotateX(Math.PI / 2);
   instances(railGeometry, ductMaterial, railTransforms.flatMap(({ x, z }) => [4.92, 4.42].map((y) => ({ position: [x, y, z] as [number, number, number] }))), false);
   instances(new THREE.CylinderGeometry(0.022, 0.022, 1.04, 8), ductMaterial, bayZ.flatMap((z) => [-7.62, 7.62].flatMap((x) => [z - 5.1, z - 3.5, z - 1.9, z - 0.3].map((postZ) => ({ position: [x, 4.42, postZ] as [number, number, number] })))), false);
-  instances(worldBox(0.012, 0.1, 5.3, 1.4), structural, railTransforms.map(({ x, z }) => ({ position: [x, 3.96, z] as [number, number, number] })), false, false);
+  instances(structuralBox(0.012, 0.1, 5.3, 1.4), structural, railTransforms.map(({ x, z }) => ({ position: [x, 3.96, z] as [number, number, number] })), false, false);
 
   // Open-web roof trusses.
   const trussZ = [8, 1.8, -4.4, -10.6, -16.8, -23];
   instances(joinery("lintel", 19.3, 0.11, 0.15, 1.4), structural, trussZ.flatMap((z) => [6.14, 5.72].map((y) => ({ position: [0, y, z] as [number, number, number] }))), false);
   const webRun = 1.2, webRise = 0.42, webAngle = Math.atan2(webRise, webRun);
-  instances(worldBox(Math.hypot(webRun, webRise), 0.05, 0.05, 1.4), structural, trussZ.flatMap((z) => Array.from({ length: 16 }, (_, index) => ({
+  instances(structuralBox(Math.hypot(webRun, webRise), 0.05, 0.05, 1.4), structural, trussZ.flatMap((z) => Array.from({ length: 16 }, (_, index) => ({
     position: [-9 + webRun / 2 + index * webRun, 5.93, z] as [number, number, number],
     rotation: [0, 0, index % 2 ? -webAngle : webAngle] as [number, number, number],
   }))), false);
-  instances(worldBox(0.05, 0.42, 0.05, 1.4), structural, trussZ.flatMap((z) => [-9.6, -4.8, 0, 4.8, 9.6].map((x) => ({ position: [x, 5.93, z] as [number, number, number] }))), false);
+  instances(structuralBox(0.05, 0.42, 0.05, 1.4), structural, trussZ.flatMap((z) => [-9.6, -4.8, 0, 4.8, 9.6].map((x) => ({ position: [x, 5.93, z] as [number, number, number] }))), false);
   // Purlins tie the trusses together under the deck.
-  instances(worldBox(0.08, 0.1, 38, 1.4), structural, [-8.4, -6, 6, 8.4].map((x) => ({ position: [x, 6.19, -9.5] as [number, number, number] })), false, false);
+  instances(structuralBox(0.08, 0.1, 38, 1.4), structural, [-8.4, -6, 6, 8.4].map((x) => ({ position: [x, 6.19, -9.5] as [number, number, number] })), false, false);
 
   // ---- Roof ----------------------------------------------------------------
   // One sheet of decking: the side runs, and centre panels that reach under the roof-light kerbs and into
@@ -308,10 +312,10 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
     const kerbs: Array<[number, number, number, number, number]> = [
       [7.8, 0.34, 0, z - 1.98, 0], [7.8, 0.34, 0, z + 1.98, 0], [0.34, 3.62, -3.73, z, 0], [0.34, 3.62, 3.73, z, 0],
     ];
-    kerbs.forEach(([w, d, x, kz]) => place(new THREE.Mesh(worldBox(w, 0.3, d, 1.4), structural), x, 6.32, kz, true));
+    kerbs.forEach(([w, d, x, kz]) => place(new THREE.Mesh(structuralBox(w, 0.3, d, 1.4), structural), x, 6.32, kz, true));
     // Glazing bars: these are what print the window pattern into the sun patches.
-    for (const x of [-1.15, 1.15]) place(new THREE.Mesh(worldBox(0.105, 0.1, 3.62, 1.4), structural), x, 6.22, z, true, true);
-    place(new THREE.Mesh(worldBox(6.9, 0.1, 0.105, 1.4), structural), 0, 6.22, z, true, true);
+    for (const x of [-1.15, 1.15]) place(new THREE.Mesh(structuralBox(0.105, 0.1, 3.62, 1.4), structural), x, 6.22, z, true, true);
+    place(new THREE.Mesh(structuralBox(6.9, 0.1, 0.105, 1.4), structural), 0, 6.22, z, true, true);
     for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) {
       if (z === BROKEN_LIGHT && i < 2 && j === 3) continue;
       panes.push(T((i - 2.5) * 1.15, 6.26, z + (j - 1.5) * .8625, -PI / 2));
@@ -341,7 +345,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   // ---- Lamps ---------------------------------------------------------------
   const lampSpots = trussZ.flatMap((z) => [-5, 0, 5].filter((x) => x !== 0 || !SKYLIGHTS.some((sky) => Math.abs(sky - z) < 2.6)).map((x) => ({ x, z })));
   instances(fitting(2.86, 0.09, 0.24, 0.02, 1.4), darkMetal, lampSpots.map(({ x, z }) => ({ position: [x, 5.565, z] as [number, number, number] })), false);
-  instances(worldBox(0.012, 0.16, 0.012, 1.4), darkMetal, lampSpots.flatMap(({ x, z }) => [-1.1, 1.1].map((o) => ({ position: [x + o, 5.66, z] as [number, number, number] }))), false, false);
+  instances(structuralBox(0.012, 0.16, 0.012, 1.4), darkMetal, lampSpots.flatMap(({ x, z }) => [-1.1, 1.1].map((o) => ({ position: [x + o, 5.66, z] as [number, number, number] }))), false, false);
   const tubeMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xe4f2ff).multiplyScalar(2.1), toneMapped: false });
   const tubeGeometry = new THREE.CylinderGeometry(0.028, 0.028, 2.66, 10);
   tubeGeometry.rotateZ(Math.PI / 2);
@@ -365,7 +369,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   flange.rotateX(Math.PI / 2);
   const ductJoints = Array.from({ length: 14 }, (_, index) => 8.2 - index * 2.9);
   instances(flange, structural, ductJoints.flatMap((z) => [-7.2, 7.2].map((x) => ({ position: [x, 5.3, z] as [number, number, number] }))), false, false);
-  instances(worldBox(0.014, 0.66, 0.014, 1), darkMetal, ductJoints.filter((_, index) => index % 2 === 0).flatMap((z) => [-7.2, 7.2].flatMap((x) => [-0.24, 0.24].map((o) => ({ position: [x + o, 5.83, z + 0.08] as [number, number, number] })))), false, false);
+  instances(structuralBox(0.014, 0.66, 0.014, 1), darkMetal, ductJoints.filter((_, index) => index % 2 === 0).flatMap((z) => [-7.2, 7.2].flatMap((x) => [-0.24, 0.24].map((o) => ({ position: [x + o, 5.83, z + 0.08] as [number, number, number] })))), false, false);
   // Electrical conduit runs with junction boxes at each column.
   const conduit = new THREE.CylinderGeometry(0.022, 0.022, 41.6, 8);
   conduit.rotateX(Math.PI / 2);
@@ -385,11 +389,11 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   const ledOrange = new THREE.MeshBasicMaterial({ color: new THREE.Color(STRIKE_ORANGE).multiplyScalar(2.4), toneMapped: false });
   const ledMint = new THREE.MeshBasicMaterial({ color: new THREE.Color(BRAND).multiplyScalar(2.2), toneMapped: false });
   const ledRun = (side: number, x: number) => wallRuns(side, -29.5, 11.5).map(([a, b]) => T(side * x, 0.44, (a + b) / 2, 0, 0, 0, [1, 1, b - a]));
-  instances(worldBox(0.03, 0.035, 1, 1), ledOrange, ledRun(-1, 9.47), false, false);
-  instances(worldBox(0.03, 0.035, 1, 1), ledMint, ledRun(1, 9.47), false, false);
-  instances(worldBox(0.06, 0.08, 1, 1.4), darkMetal, side2.flatMap((side) => ledRun(side, 9.5)), false, false);
+  instances(structuralBox(0.03, 0.035, 1, 1), ledOrange, ledRun(-1, 9.47), false, false);
+  instances(structuralBox(0.03, 0.035, 1, 1), ledMint, ledRun(1, 9.47), false, false);
+  instances(structuralBox(0.06, 0.08, 1, 1.4), darkMetal, side2.flatMap((side) => ledRun(side, 9.5)), false, false);
   const laneMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(BRAND).multiplyScalar(1.9), toneMapped: false });
-  instances(worldBox(0.03, 0.006, 16, 1), laneMaterial, [-3.2, 3.2].map((x) => ({ position: [x, 0.006, -17] as [number, number, number] })), false, false);
+  instances(structuralBox(0.03, 0.006, 16, 1), laneMaterial, [-3.2, 3.2].map((x) => ({ position: [x, 0.006, -17] as [number, number, number] })), false, false);
 
   // ---- Props ---------------------------------------------------------------
   // Concrete barriers as cover: [x, z, yaw]. They are solid to the player, so each one either leaves a full
@@ -410,15 +414,15 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   // Service doors with frames, kick plates and pull handles.
   const doors: Array<[number, number]> = [[-9.56, -4.6], [9.56, -6.2]];
   instances(fitting(0.16, 2.72, 1.72, 0.012, 2), machineMaterial, doors.map(([x, z]) => ({ position: [x, 1.38, z] as [number, number, number] })));
-  instances(worldBox(0.22, 2.92, 0.12, 1.4), structural, doors.flatMap(([x, z]) => [-0.95, 0.95].map((o) => ({ position: [x, 1.46, z + o] as [number, number, number] }))), false, false);
+  instances(structuralBox(0.22, 2.92, 0.12, 1.4), structural, doors.flatMap(([x, z]) => [-0.95, 0.95].map((o) => ({ position: [x, 1.46, z + o] as [number, number, number] }))), false, false);
   // Panic bars across the steel doors, with cast end housings and a brushed push plate.
   instances(fitting(.11,.132,.16,.016,1), darkMetal, doors.flatMap(([x,z]) =>
     [-.59,.59].map(dz=>T(x-Math.sign(x)*.13,1.12,z+dz))),false,false);
   instances(fitting(.063,.087,1.12,.012,1), ductMaterial, doors.map(([x,z]) =>
     T(x-Math.sign(x)*.17,1.12,z)),false,false);
   // The head fits between the jambs, so the frame has no doubled faces at its corners.
-  instances(worldBox(0.22, 0.12, 1.78, 1.4), structural, doors.map(([x, z]) => ({ position: [x, 2.86, z] as [number, number, number] })), false, false);
-  instances(worldBox(0.012, 0.3, 1.6, 1.4), ductMaterial, doors.map(([x, z]) => ({ position: [x - Math.sign(x) * 0.085, 0.24, z] as [number, number, number] })), false, false);
+  instances(structuralBox(0.22, 0.12, 1.78, 1.4), structural, doors.map(([x, z]) => ({ position: [x, 2.86, z] as [number, number, number] })), false, false);
+  instances(structuralBox(0.012, 0.3, 1.6, 1.4), ductMaterial, doors.map(([x, z]) => ({ position: [x - Math.sign(x) * 0.085, 0.24, z] as [number, number, number] })), false, false);
   instances(new THREE.CylinderGeometry(0.016, 0.016, 0.42, 8), ductMaterial, doors.map(([x, z]) => ({ position: [x - Math.sign(x) * 0.12, 1.2, z + 0.62] as [number, number, number] })), false, false);
 
   // ==== Detail pass ==========================================================
@@ -803,8 +807,8 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
 
   // ---- Steelwork ------------------------------------------------------------
   // Eaves beams carry the trusses between columns.
-  instances(worldBox(0.2, 0.22, 39, 1.4), structural, side2.map((s) => T(s * 9.3, 5.55, -9.5)), false, false);
-  instances(worldBox(0.08, 0.1, 38, 1.4), structural, [-4.6, 4.6].map((x) => T(x, 6.19, -9.5)), false, false);
+  instances(structuralBox(0.2, 0.22, 39, 1.4), structural, side2.map((s) => T(s * 9.3, 5.55, -9.5)), false, false);
+  instances(structuralBox(0.08, 0.1, 38, 1.4), structural, [-4.6, 4.6].map((x) => T(x, 6.19, -9.5)), false, false);
   // Wind bracing in the upper wall of each bay, with gussets and turnbuckles.
   const braceBays = bayZ.slice(0, -1).map((z) => z - 3);
   const braceLength = Math.hypot(5.5, 1.1), braceAngle = Math.atan2(1.1, 5.5);
@@ -827,8 +831,8 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   instances(guardGeometry, hazardBand, bayZ.flatMap((z) => side2.map((s) => T(s * 9.17, 0.56, z, 0, s < 0 ? PI : 0, 0))), true, false);
 
   // ---- Gallery: joists, fascia, struts, grating infill and end rails ---------
-  instances(worldBox(2.05, 0.11, 0.06, 1.4), structural, bayZ.flatMap((z) => side2.flatMap((s) => [-4.6, -3.55, -2.5, -1.45, -0.75].map((o) => T(s * 8.55, 3.61, z - 2.7 + o + 2.65 - 0.4)))), false, false);
-  instances(worldBox(0.04, 0.3, 32.55, 1.4), structural, side2.map((s) => T(s * 7.44, 3.78, -12.325)), false, false);
+  instances(structuralBox(2.05, 0.11, 0.06, 1.4), structural, bayZ.flatMap((z) => side2.flatMap((s) => [-4.6, -3.55, -2.5, -1.45, -0.75].map((o) => T(s * 8.55, 3.61, z - 2.7 + o + 2.65 - 0.4)))), false, false);
+  instances(structuralBox(0.04, 0.3, 32.55, 1.4), structural, side2.map((s) => T(s * 7.44, 3.78, -12.325)), false, false);
   for (const z of bayZ) for (const s of side2) for (const o of [-0.17, 0.17]) bar(steelB, 0.045, [s * 9.19, 2.72, z + o], [s * 7.74, 3.56, z + o]);
   const grating = track(canvasTexture(128, 128, (c) => {
     c.clearRect(0, 0, 128, 128);
@@ -844,7 +848,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   gratingGeometry.rotateX(PI / 2);
   const gapZ = bayZ.slice(1).map((z) => z + 0.3);
   instances(gratingGeometry, gratingMaterial, gapZ.flatMap((z) => side2.map((s) => T(s * 8.55, 3.86, z))), false, false);
-  instances(worldBox(2.2, 0.06, 0.05, 1.4), structural, gapZ.flatMap((z) => side2.flatMap((s) => [-0.34, 0.34].map((o) => T(s * 8.55, 3.83, z + o)))), false, false);
+  instances(structuralBox(2.2, 0.06, 0.05, 1.4), structural, gapZ.flatMap((z) => side2.flatMap((s) => [-0.34, 0.34].map((o) => T(s * 8.55, 3.83, z + o)))), false, false);
   instances(railGeometry, ductMaterial, gapZ.flatMap((z) => side2.flatMap((s) => [4.92, 4.42].map((y) => T(s * 7.62, y, z, 0, 0, 0, [1, 1, 0.72 / 5.3])))), false, false);
   // Welded gallery screens. Single-sided strips seen from the lanes, batched into
   // one repeating bay. Actual openings preserve the silhouettes of the pipes behind.
@@ -957,7 +961,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
 
   // -x wall: ladder tray with cable bundles, boxes and drops.
   const trayX = -9.2;
-  instances(worldBox(0.018, 0.075, pipeLength, 1.4), structural, [-0.16, 0.16].map((o) => T(trayX + o, 5.0, pipeMid)), false, false);
+  instances(structuralBox(0.018, 0.075, pipeLength, 1.4), structural, [-0.16, 0.16].map((o) => T(trayX + o, 5.0, pipeMid)), false, false);
   instances(new THREE.BoxGeometry(0.32, 0.016, 0.035), structural, Array.from({ length: high ? 77 : 39 }, (_, index) => T(trayX, 4.975, 9.4 - index * (high ? 0.5 : 1))), false, false);
   for (const z of bayZ) { box(steelB, 0.42, 0.05, 0.05, -9.23, 4.93, z + 0.3); bar(steelB, 0.03, [-9.4, 4.6, z + 0.3], [-9.06, 4.9, z + 0.3]); }
   [[-0.1, 0.026, 0], [-0.04, 0.02, 1.3], [0.02, 0.03, 2.1], [0.09, 0.022, 0.6], [0.125, 0.014, 2.9]].forEach(([offset, radius, phase], index) => {

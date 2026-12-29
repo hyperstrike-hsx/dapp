@@ -1,7 +1,8 @@
+import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import { relief, surface } from "./surfaces";
 import { coastline, stranglers } from "./sculpture";
-import { mounts, grove, islands } from "./fieldworks";
+import { mounts, grove } from "./fieldworks";
 import * as T from "three";
 import {
   canvasTexture,
@@ -24,7 +25,7 @@ import type { Cue } from "../cues";
 
 type Site = "atoll" | "jungle" | "hospital" | "cathedral";
 type Vec = [number, number, number];
-export function scenery(kit: Kit, seed: number, cue?: Cue) {
+export function scenery(kit: Kit, id: Site | "matsuri" | "eclipse", seed: number, cue?: Cue) {
   function rand() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
@@ -39,6 +40,8 @@ export function scenery(kit: Kit, seed: number, cue?: Cue) {
       }),
     );
   const shapes = new Map<T.BufferGeometry, Map<T.Material, Transform[]>>();
+  const cutStock = architecture(id);
+  const stock=new Map<string,T.BufferGeometry|null>();
   const cube = projectUv(new T.BoxGeometry(), 1);
   function put(
     g: T.BufferGeometry,
@@ -63,7 +66,11 @@ export function scenery(kit: Kit, seed: number, cue?: Cue) {
     d: number,
     angle = 0,
   ) {
-    put(cube, m, [x, y, z], [w, h, d], [0, angle, 0]);
+    const key=w+","+h+","+d;
+    if(!stock.has(key)) stock.set(key,cutStock(w,h,d)??null);
+    const member=stock.get(key);
+    if(member)put(member,m,[x,y,z],[1,1,1],[0,angle,0]);
+    else put(cube, m, [x, y, z], [w, h, d], [0, angle, 0]);
   }
   function label(
     text: string,
@@ -138,6 +145,7 @@ export function expedition(id: Site) {
       outside = beach || jungle;
     const s = scenery(
       kit,
+      id,
       beach ? 197 : jungle ? 429 : wardRoom ? 54 : 217,
       options.cue,
     );
@@ -337,7 +345,6 @@ export function expedition(id: Site) {
           { detail: "mid", hit: false },
         );
         const reef = { limestone: limestone!, polyps: kit.track(surface(options, "polyps", 1.5)), time: { value: 0 } };
-        islands(s, trees, reef);
         coastline(s, options, trees, reef);
         trees.place(
           "shrub",
@@ -417,7 +424,7 @@ export function expedition(id: Site) {
       ward(s, light);
     } else cathedral(s, light, loader);
     mounts(s, outside, beach);
-    if(beach) resort(s);
+
     s.flush();
     props.place("crateSmall", [
       { position: [-8.3, 0, -5.1] },
@@ -484,44 +491,4 @@ export function expedition(id: Site) {
       footfall,
     };
   };
-}
-
-// Bent laminated timber chaise frames, woven slings and ribbed sunshades.
-function resort({put,mat,photo,box}:SetDress){
-  const teak=photo("lacquered_cherry_wood",0x9e704c),linen=mat(0xfff0ce),blue=mat(0x09737c),brass=mat(0xe4b060,.28,.7);
-  const rod=new T.CylinderGeometry(1,1,1,16),sphere=new T.SphereGeometry(1,16,10);
-  const beam=new T.BoxGeometry(.83,.075,.075),strip=new T.BoxGeometry(.84,.05,.077);
-  const panel=new T.PlaneGeometry(1,1,10,10),p=panel.attributes.position;
-  linen.side=blue.side=T.DoubleSide;
-  for(let i=0;i<p.count;i++){
-    const u=p.getX(i)+.5,r=.5-p.getY(i),a=u*Math.PI/6;
-    p.setXYZ(i,1.58*r*Math.sin(a),-.46*r*r-.065*r*Math.sin(u*Math.PI)-.095*Math.pow(r,14)*Math.sin(u*Math.PI),1.58*r*Math.cos(a));
-  }
-  panel.computeVertexNormals();
-  for(const z of [-3.6,-14.5,-23.5]){
-    const x=-7.55;
-    put(rod,teak,[x,1.28,z],[.042,2.56,.042]);
-    put(rod,brass,[x,.14,z],[.25,.28,.25]);
-    put(sphere,brass,[x,2.58,z],[.076,.12,.076]);
-    for(let i=0;i<12;i++){
-      const a=i*Math.PI/6;
-      put(panel,i%2?linen:blue,[x,2.55,z],[1,1,1],[0,a,0]);
-      const tilt=new T.Euler().setFromQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(Math.sin(a),-.2,Math.cos(a)).normalize()));
-      put(rod,teak,[x+.75*Math.sin(a),2.22,z+.75*Math.cos(a)],[.016,1.59,.016],[tilt.x,tilt.y,tilt.z]);
-    }
-    for(const side of [-1,1]){
-      const at=z+side*.82;
-      for(const d of [-1,1]){
-        for(const dx of [-.61,.64])box(teak,x+dx,.18,at+d*.36,.073,.36,.075);
-        box(teak,x,.34,at+d*.36,2.04,.074,.07);
-        put(beam,teak,[x-.64,.6,at+d*.36],[1,1,1],[0,0,-.7]);
-      }
-      for(let j=0;j<9;j++){
-        const m=j%2?blue:linen,k=at+(j-4)*.076;
-        box(m,x+.37,.376,k,1.29,.048,.077);
-        put(strip,m,[x-.594,.649,k],[1,1,1],[0,0,-.7]);
-      }
-      put(sphere,linen,[x-.79,.88,at],[.145,.089,.335],[0,0,-.7]);
-    }
-  }
 }

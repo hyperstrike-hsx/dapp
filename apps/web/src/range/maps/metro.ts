@@ -1,3 +1,4 @@
+import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import { hazardBody } from "../hazards";
 import * as THREE from "three";
@@ -12,6 +13,9 @@ import type { CueName } from "../cues";
 import { createLife } from "../life";
 import { createWind } from "../wind";
 import type { Glow } from "../volumetric";
+
+const cutStock = architecture("metro");
+const structuralBox = (w: number, h: number, d: number, metres: number) => cutStock(w, h, d, metres) ?? worldBox(w, h, d, metres);
 
 // Underline: T Spawn station, an island platform under one tiled vault.
 //
@@ -896,7 +900,7 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
     const normal = new THREE.Vector2(-Math.cos(t) / HALF, -Math.sin(t) / RISE).normalize();
     return at(x + normal.x * 0.1, y + normal.y * 0.1, (from + to) / 2, [0, 0, Math.atan2(normal.y, normal.x) - Math.PI / 2], [1, 1, to - from]);
   };
-  instances(worldBox(0.32, 0.3, 1, 3), ribConcrete, [
+  instances(structuralBox(0.32, 0.3, 1, 3), ribConcrete, [
     ...[90, 68, 112, 50, 130].map((degrees) => purlin(degrees, END_Z, BACK_Z)),
     ...[28, 152].map((degrees) => purlin(degrees, HEAD_Z, BACK_Z)),
   ], false, false);
@@ -935,11 +939,11 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
   instances(new THREE.BoxGeometry(1.3, 0.2, 0.03).rotateZ(Math.PI / 2), hazardMaterial(2.6, 1), portalEnds.flatMap(({ x, z }) => [-1, 1].map((o) => at(x + o * (ringIn + 0.12), 0.75, z + (z < 0 ? 0.15 : -0.15)))), false, false);
   // Far walls of the two tracks.
   for (const side of sides) {
-    place(new THREE.Mesh(worldBox(0.4, 5.7, platformLength, 2.4), tileTrack), side * (HALF + 0.2), PIT + 2.85, platformMid, false, true);
+    place(new THREE.Mesh(structuralBox(0.4, 5.7, platformLength, 2.4), tileTrack), side * (HALF + 0.2), PIT + 2.85, platformMid, false, true);
     place(new THREE.Mesh(softBox(0.34, 0.26, platformLength, 0.03, 3), ribConcrete), side * (HALF - 0.1), SPRING - 0.06, platformMid, false);
-    place(new THREE.Mesh(worldBox(0.02, 0.3, platformLength, 2.4), tileAmber), side * (HALF - 0.008), 3.3, platformMid, false);
-    place(new THREE.Mesh(worldBox(0.03, 0.075, platformLength, 2.4), tileDark), side * (HALF - 0.012), 3.49, platformMid, false);
-    place(new THREE.Mesh(worldBox(0.03, 0.075, platformLength, 2.4), tileDark), side * (HALF - 0.012), 3.11, platformMid, false);
+    place(new THREE.Mesh(structuralBox(0.02, 0.3, platformLength, 2.4), tileAmber), side * (HALF - 0.008), 3.3, platformMid, false);
+    place(new THREE.Mesh(structuralBox(0.03, 0.075, platformLength, 2.4), tileDark), side * (HALF - 0.012), 3.49, platformMid, false);
+    place(new THREE.Mesh(structuralBox(0.03, 0.075, platformLength, 2.4), tileDark), side * (HALF - 0.012), 3.11, platformMid, false);
   }
   // Concourse walls: tiled dado the range signs hang on, plaster above. The left one is cut for the kiosk.
   const kiosk = { from: -24, to: -20.8, top: 2.5, depth: 1.3 };
@@ -948,22 +952,22 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
   const dadoRuns: Array<[number, number, number, number, number]> = [
     [1, END_Z, hallTo, 0, DADO], [-1, END_Z, kiosk.from, 0, DADO], [-1, kiosk.to, hallTo, 0, DADO], [-1, kiosk.from, kiosk.to, kiosk.top, DADO],
   ];
-  for (const [side, from, to, low, top] of dadoRuns) place(new THREE.Mesh(worldBox(0.1, top - low, to - from, 2.4), tileCream), side * (EDGE + 0.05), (top + low) / 2, (from + to) / 2, false, true);
+  for (const [side, from, to, low, top] of dadoRuns) place(new THREE.Mesh(structuralBox(0.1, top - low, to - from, 2.4), tileCream), side * (EDGE + 0.05), (top + low) / 2, (from + to) / 2, false, true);
   for (const side of sides) {
     place(new THREE.Mesh(joinery("dado", 0.1, 3.6, hallTo - END_Z, 3), wallPlaster), side * (EDGE + 0.05), DADO + 1.8, (hallTo + END_Z) / 2, false, true);
-    place(new THREE.Mesh(worldBox(0.024, 0.3, hallLength, 2.4), tileAmber), side * (EDGE - 0.01), DADO - 0.2, hallMid, false);
+    place(new THREE.Mesh(structuralBox(0.024, 0.3, hallLength, 2.4), tileAmber), side * (EDGE - 0.01), DADO - 0.2, hallMid, false);
     place(new THREE.Mesh(softBox(0.09, 0.08, hallLength, 0.02, 2.4), tileDark), side * (EDGE - 0.02), DADO, hallMid, false);
-    place(new THREE.Mesh(worldBox(0.034, 0.05, hallLength, 2.4), tileDark), side * (EDGE - 0.012), DADO - 0.375, hallMid, false);
+    place(new THREE.Mesh(structuralBox(0.034, 0.05, hallLength, 2.4), tileDark), side * (EDGE - 0.012), DADO - 0.375, hallMid, false);
   }
   const skirtRuns: Array<[number, number, number]> = [[1, END_Z, HEAD_Z], [-1, END_Z, kiosk.from], [-1, kiosk.to, HEAD_Z]];
   for (const [side, from, to] of skirtRuns) place(new THREE.Mesh(softBox(0.07, 0.3, to - from, 0.015, 2.4), tileDark), side * (EDGE - 0.02), 0.15, (from + to) / 2, false);
   // End wall behind the control centre.
-  place(new THREE.Mesh(worldBox(19.4, DADO, 0.4, 2.4), tileCream), 0, DADO / 2, END_Z - 0.2, false, true);
-  place(new THREE.Mesh(worldBox(19.4, 5.2, 0.4, 3), wallPlaster), 0, DADO + 2.6, END_Z - 0.2, false, true);
-  place(new THREE.Mesh(worldBox(19.1, 0.3, 0.024, 2.4), tileAmber), 0, DADO - 0.2, END_Z + 0.01, false);
+  place(new THREE.Mesh(structuralBox(19.4, DADO, 0.4, 2.4), tileCream), 0, DADO / 2, END_Z - 0.2, false, true);
+  place(new THREE.Mesh(structuralBox(19.4, 5.2, 0.4, 3), wallPlaster), 0, DADO + 2.6, END_Z - 0.2, false, true);
+  place(new THREE.Mesh(structuralBox(19.1, 0.3, 0.024, 2.4), tileAmber), 0, DADO - 0.2, END_Z + 0.01, false);
   place(new THREE.Mesh(softBox(19.1, 0.08, 0.09, 0.02, 2.4), tileDark), 0, DADO, END_Z + 0.02, false);
   // Back wall trim either side of the chart.
-  for (const side of sides) place(new THREE.Mesh(worldBox(3.1, 0.3, 0.024, 2.4), tileAmber), side * 7.95, DADO - 0.2, BACK_Z - 0.01, false);
+  for (const side of sides) place(new THREE.Mesh(structuralBox(3.1, 0.3, 0.024, 2.4), tileAmber), side * 7.95, DADO - 0.2, BACK_Z - 0.01, false);
   for (const [from, to] of [[-9.5, ESC_X - 1], [ESC_X + 1, -6.4], [6.4, 9.5]]) place(new THREE.Mesh(softBox(to - from, 0.3, 0.07, 0.015, 2.4), tileDark), (from + to) / 2, 0.15, BACK_Z - 0.02, false);
   place(new THREE.Mesh(softBox(19.1, 0.08, 0.09, 0.02, 2.4), tileDark), 0, 7.3, BACK_Z - 0.02, false);
 
@@ -977,10 +981,10 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
     const strip = place(new THREE.Mesh(tactileGeometry, tactileMaterial), side * 9.2, 0.006, platformMid, false);
     kit.mirrorHidden.push(strip);
     place(new THREE.Mesh(softBox(0.34, 0.22, platformLength, 0.018, 1.6), coping), side * (EDGE + 0.06), -0.1, platformMid, false, true);
-    place(new THREE.Mesh(worldBox(0.22, 0.95, platformLength, 2.4), pitConcrete), side * (EDGE + 0.13), PIT + 0.475, platformMid, false, true);
+    place(new THREE.Mesh(structuralBox(0.22, 0.95, platformLength, 2.4), pitConcrete), side * (EDGE + 0.13), PIT + 0.475, platformMid, false, true);
   }
   const trackFrom = HEAD_Z - 0.4, trackTo = BACK_Z + 0.4, trackRun = trackTo - trackFrom, trackMid = (trackFrom + trackTo) / 2;
-  instances(worldBox(3.9, 0.3, trackRun, 1.8), ballast, sides.map((side) => at(side * 11.45, PIT - 0.15, trackMid)), true, false);
+  instances(structuralBox(3.9, 0.3, trackRun, 1.8), ballast, sides.map((side) => at(side * 11.45, PIT - 0.15, trackMid)), true, false);
   instances(softBox(2.5, 0.16, 0.26, 0.02, 1.2), pitConcrete, sides.flatMap((side) => Array.from({ length: Math.floor(trackRun / 0.7) }, (_, i) => at(side * TRACK_X, PIT + 0.05, trackFrom + 0.4 + i * 0.7))), false, false);
   const railX = sides.flatMap((side) => [-0.7175, 0.7175].map((o) => side * TRACK_X + o));
   instances(softBox(0.07, 0.15, trackRun, 0.012, 1), metals.brushed, railX.map((x) => at(x, PIT + 0.2, trackMid)), false, false);
@@ -1458,8 +1462,8 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
     for (let i = 0; i < 9; i += 1) inner.add(poleYellow, new THREE.CylinderGeometry(0.012, 0.012, 0.25, 6), side * 0.52, 2.125, -6.5 + i * 1.8);
   }
   // Floor, ceiling and the vestibule poles.
-  inner.add(trainFloor, worldBox(HW * 2 - 0.14, 0.04, HL * 2 - 0.16, 1.5), 0, FL - 0.02, 0);
-  inner.add(lining, worldBox(1.84, 0.02, HL * 2 - 0.16, 2), 0, 2.25, 0);
+  inner.add(trainFloor, structuralBox(HW * 2 - 0.14, 0.04, HL * 2 - 0.16, 1.5), 0, FL - 0.02, 0);
+  inner.add(lining, structuralBox(1.84, 0.02, HL * 2 - 0.16, 2), 0, 2.25, 0);
   inner.add(gasket, new THREE.BoxGeometry(0.26, 0.01, 15.0), 0, 2.238, 0.7);
   for (const d of doorsZ) inner.add(poleYellow, new THREE.CylinderGeometry(0.019, 0.019, 2.19, 10), 0, FL + 1.095, d);
   // Cab bulkhead with its door and window; gangway door at the other end.
@@ -1560,7 +1564,7 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
   }
 
   // Underframe: centre sill, equipment cases, air reservoirs and the two bogies.
-  under.add(metals.darkMetal, worldBox(2.5, 0.12, HL * 2 - 0.4, 1.4), 0, SILL - 0.06, 0);
+  under.add(metals.darkMetal, structuralBox(2.5, 0.12, HL * 2 - 0.4, 1.4), 0, SILL - 0.06, 0);
   const cases: Array<[number, number, number, number, number]> = [
     [-0.92, 0.72, 0.5, 1.6, -2.7], [-0.92, 0.72, 0.42, 1.1, -1.1], [-0.92, 0.72, 0.5, 1.9, 0.75], [-0.95, 0.62, 0.36, 0.9, 2.5],
     [0.92, 0.72, 0.5, 2.2, -2.3], [0.92, 0.72, 0.4, 1.3, 0], [0.95, 0.62, 0.5, 1.5, 1.9],
@@ -1810,8 +1814,8 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
   instances(softBox(0.5, 0.05, 0.06, 0.01, 1), metals.structural, sides.flatMap((side) => Array.from({ length: 5 }, (_, i) => at(side * (EDGE - 0.24), ductY - 0.33, ductFrom + 2 + i * 4.1))), false, false);
   // Cable tray under the duct.
   const trayY = 5.25, trayX = EDGE - 0.22;
-  instances(worldBox(0.03, 0.08, hallLength - 0.1, 1.4), galvanised, sides.flatMap((side) => [-0.17, 0.17].map((o) => at(side * trayX + o, trayY, hallMid))), false, false);
-  instances(worldBox(0.34, 0.02, 0.04, 1.4), galvanised, sides.flatMap((side) => Array.from({ length: 34 }, (_, i) => at(side * trayX, trayY - 0.03, END_Z + 0.4 + i * 0.6))), false, false);
+  instances(structuralBox(0.03, 0.08, hallLength - 0.1, 1.4), galvanised, sides.flatMap((side) => [-0.17, 0.17].map((o) => at(side * trayX + o, trayY, hallMid))), false, false);
+  instances(structuralBox(0.34, 0.02, 0.04, 1.4), galvanised, sides.flatMap((side) => Array.from({ length: 34 }, (_, i) => at(side * trayX, trayY - 0.03, END_Z + 0.4 + i * 0.6))), false, false);
   const trayCable = new THREE.CylinderGeometry(0.026, 0.026, hallLength - 0.1, 8);
   trayCable.rotateX(Math.PI / 2);
   instances(trayCable, rubber, sides.flatMap((side) => [-0.1, -0.03, 0.05, 0.11].map((o, i) => at(side * trayX + o, trayY + 0.012, hallMid, [0, 0, 0], [1 - (i % 2) * 0.3, 1 - (i % 2) * 0.3, 1]))), false, false);
@@ -2026,7 +2030,7 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
 
   // Kiosk: tiled floor, stocked shelves, magazines face-out, papers and a till on the counter.
   const kioskBack = -(EDGE + kiosk.depth);
-  dress.add(kioskFloor, worldBox(kiosk.depth, 0.02, kioskRun, 1.5), -(EDGE + kiosk.depth / 2), 0.012, kioskMid);
+  dress.add(kioskFloor, structuralBox(kiosk.depth, 0.02, kioskRun, 1.5), -(EDGE + kiosk.depth / 2), 0.012, kioskMid);
   const shelfY = [1.18, 1.52, 1.86, 2.2];
   for (const y of shelfY) dress.add(wood, softBox(0.3, 0.026, kioskRun - 0.06, 0.006, 1.2), kioskBack + 0.16, y, kioskMid);
   for (const z of [kiosk.from + 0.05, kioskMid, kiosk.to - 0.05]) dress.add(metals.brushed, new THREE.BoxGeometry(0.03, 1.5, 0.03), kioskBack + 0.03, 1.7, z);
@@ -2580,12 +2584,12 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
   }));
   const tread = new THREE.MeshStandardMaterial({ map: treadTexture, roughness: 0.5, metalness: 0.5, envMapIntensity: 0.9, emissive: 0xffffff, emissiveMap: treadTexture, emissiveIntensity: 0.16 });
   const shaft = [
-    instances(worldBox(0.1, 10, HEAD - BACK_Z, 2.4), shaftTile, sides.map((side) => at(ESC_X + side * 1.05, 4.6, (BACK_Z + 0.4 + HEAD + 0.4) / 2)), false, false),
-    place(new THREE.Mesh(worldBox(2.3, 4.4, 0.1, 2.4), shaftTile), ESC_X, liftTo(HEAD) + 1.6, HEAD + 0.4, false),
-    place(new THREE.Mesh(worldBox(2.2, 0.5, 0.06, 3), shaftPlaster), ESC_X, 3.27, BACK_Z + 0.43, false),
+    instances(structuralBox(0.1, 10, HEAD - BACK_Z, 2.4), shaftTile, sides.map((side) => at(ESC_X + side * 1.05, 4.6, (BACK_Z + 0.4 + HEAD + 0.4) / 2)), false, false),
+    place(new THREE.Mesh(structuralBox(2.3, 4.4, 0.1, 2.4), shaftTile), ESC_X, liftTo(HEAD) + 1.6, HEAD + 0.4, false),
+    place(new THREE.Mesh(structuralBox(2.2, 0.5, 0.06, 3), shaftPlaster), ESC_X, 3.27, BACK_Z + 0.43, false),
   ];
   // The soffit follows the rake three metres over the treads, and keeps the key out of the shaft.
-  const soffit = place(new THREE.Mesh(worldBox(2.2, 0.12, (HEAD + 0.4 - BACK_Z - 0.4) / Math.cos(RAKE), 3), shaftPlaster), ESC_X, 3.0 + liftTo((HEAD + BACK_Z + 0.8) / 2), (HEAD + BACK_Z + 0.8) / 2, true);
+  const soffit = place(new THREE.Mesh(structuralBox(2.2, 0.12, (HEAD + 0.4 - BACK_Z - 0.4) / Math.cos(RAKE), 3), shaftPlaster), ESC_X, 3.0 + liftTo((HEAD + BACK_Z + 0.8) / 2), (HEAD + BACK_Z + 0.8) / 2, true);
   soffit.rotation.x = -RAKE;
   // Decks: one profile from the newel on the platform to the head of the shaft, with a rubber handrail on its inner edge.
   const rakeTop = HEAD + 0.3, deckLine = (lift: number): Array<[number, number]> => [[8.55, 0.25], [8.55, 0.8 + lift], [8.7, 0.95 + lift], [FOOT, 0.95 + lift], [rakeTop, liftTo(rakeTop) + 0.95 + lift]];
