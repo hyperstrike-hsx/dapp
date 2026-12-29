@@ -19,7 +19,7 @@ const MARCH_SHADER = {
     void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
   `,
   fragmentShader: /* glsl */ `
-    #define STEPS 18
+    #define STEPS 32
     #define MAX_GLOWS ${MAX_GLOWS}
     uniform sampler2D tDepth;
     uniform sampler2DShadow tShadow;
@@ -76,34 +76,29 @@ const MARCH_SHADER = {
       vec3 direction = normalize(ray);
 
       // Forward-scattering phase function: shafts brighten when looking toward the sun.
-      float cosine = dot(direction, -sunDirection);
+      float cosine = clamp(dot(direction, -sunDirection),-1.,1.);
       float g = 0.52;
       float phase = (1.0 - g * g) / (4.0 * 3.14159 * pow(1.0 + g * g - 2.0 * g * cosine, 1.5));
 
+      if(direction.y > .001 && eye.y < hazeTop) reach=min(reach,(hazeTop-eye.y)/direction.y);
       float stride = reach / float(STEPS);
       float jitter = marchPhase(gl_FragCoord.xy);
       vec3 scatter = vec3(0.0);
       float transmittance = 1.0;
       vec3 drift = vec3(time * 0.035, time * -0.012, time * 0.02);
       for (int i = 0; i < STEPS; i++) {
-        vec3 p = eye + direction * (float(i) + fract(jitter + float(i)*.61803399)) * stride;
+        vec3 p = eye + direction * (float(i) + (.35+.3*fract(jitter + float(i)*.61803399))) * stride;
         vec4 coordinate = shadowMatrix * vec4(p, 1.0);
         coordinate.xyz /= coordinate.w;
         float lit = 0.0;
         if (coordinate.x > 0.0 && coordinate.x < 1.0 && coordinate.y > 0.0 && coordinate.y < 1.0 && coordinate.z < 1.0) {
           lit = texture(tShadow, vec3(coordinate.xy, coordinate.z - 0.0006));
         }
-        // Project each sample back to the roof. Dusty mullion edges transmit
-        // less light than the clear middle of each pane.
-        if (skylightPitch > 0.) {
-          float x = p.x + (hazeTop-p.y)*sunDirection.x/min(-.01,sunDirection.y);
-          float openPane = smoothstep(.085,.29,abs(fract(x/skylightPitch+.5)-.5));
-          lit *= mix(.13,1.74,smoothstep(-1.25,2.,x)) * (.12+1.18*openPane);
-        }
-        float swirl = 0.55 + 0.9 * noise(p * 0.55 + drift);
+        // Preserve the actual sun occluders, without a second synthetic roof grid.
+        float swirl = .94 + .12 * noise(p * .31 + drift);
         // The haze belongs to the venue: nothing scatters above its ceiling.
-        float local = density * swirl * (1.0 + 0.5 * (1.-smoothstep(0.,2.4,p.y))) * (1.0 - smoothstep(hazeTop - hazeFade, hazeTop, p.y));
-        scatter += transmittance * (sunColor * phase * lit + hazeColor*.78) * local * stride;
+        float local = density * swirl * (1.0 + 0.5 * (1.-smoothstep(0.,2.4,p.y))) * (1.0 - smoothstep(hazeTop - max(.001,hazeFade), hazeTop, p.y));
+        scatter += transmittance * (sunColor * phase * lit * 1.24 + hazeColor*.55) * local * stride;
         transmittance *= exp(-local * stride * 0.85);
       }
 
@@ -158,11 +153,11 @@ const COMPOSITE_SHADER = {
         sum+=texture2D(tVolume,tapUV)*weight;
         total+=weight;
       }
-      vec4 volume = sum / total;
+      vec4 volume = total > .00001 ? sum / total : texture2D(tVolume,vUv);
       vec4 scene = texture2D(tDiffuse, vUv);
       #ifdef RANGE_AO
         vec4 ao = texture2D(tOcclusion, vUv);
-        scene *= vec4(mix(vec3(1.), ao.rgb, aoStrength), ao.a);
+        scene.rgb *= mix(vec3(1.), clamp(ao.rgb,0.,1.), aoStrength);
       #endif
       gl_FragColor = vec4(scene.rgb * volume.a + volume.rgb, scene.a);
     }

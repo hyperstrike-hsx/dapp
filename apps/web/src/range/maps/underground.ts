@@ -1,3 +1,4 @@
+import { joinery } from "../joinery";
 import { wardPower, alarmBox, shadeChain } from "./switches";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { uniteParts } from "../fracture";
@@ -17,11 +18,12 @@ function enclosure(s: SetDress, brick: T.Material) {
   const { box } = s;
   box(brick, 4, -0.01, -35, 32, 0.05, 12);
   for (const side of [-1, 1])
-    box(brick, -1.1, 4, side === 1 ? 10.3 : -31, 23.8, 9, 0.48);
+    s.put(joinery("panel", 23.8, 9, 0.48, 6), brick, [-1.1, 4, side === 1 ? 10.3 : -31]);
   box(brick, -1.1, 7.5, -10, 23.8, 0.35, 44);
 }
 export function ward(s: SetDress, light: Light) {
   const { kit, box, put, photo, mat, label, rand } = s;
+  const mullion = joinery("steel", 0.23, 5.51, 0.067);
   const plaster = photo("painted_plaster_wall", 0xd3cfc6),
     tile = photo("tiled_floor_001", 0x79a69d),
     metal = photo("green_metal_rust", 0x9ca99e);
@@ -123,7 +125,7 @@ export function ward(s: SetDress, light: Light) {
       for (const h of [0.65, 1.16, 5.46])
         box(steel, x, h, -10, 0.26, 0.085, 41);
       for (let j = 0; j <= 20; j++)
-        box(steel, x, 3, -30 + 2 * j, 0.23, 5.51, 0.067);
+        put(mullion, steel, [x, 3, -30 + 2 * j]);
       for (let j = 0; j < 20; j++) {
         const z = 8.96 - 2 * j;
         box(steel, 11.44, 0.32, z, 3.04, 0.21, 2.01);

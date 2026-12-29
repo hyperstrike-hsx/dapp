@@ -1,3 +1,4 @@
+import { joinery } from "../joinery";
 import { relief, surface } from "./surfaces";
 import { coastline, stranglers } from "./sculpture";
 import { mounts, grove, islands } from "./fieldworks";
@@ -157,16 +158,17 @@ export function expedition(id: Site) {
     const metals = kit.metals();
     const ground = photo(
       beach
-        ? "snow_02"
+        ? "shell_sand"
         : jungle
           ? "grass_ground"
           : wardRoom
             ? "tiled_floor_001"
             : "tiled_floor_001",
-      beach ? 0xffd998 : jungle ? 0x89724c : wardRoom ? 0xadbbb3 : 0x92878e,
+      beach ? 0xffefd7 : jungle ? 0x89724c : wardRoom ? 0xadbbb3 : 0x92878e,
       beach ? 17 : wardRoom ? 8 : 24,
     );
-    ground.normalScale.setScalar(beach ? 0.46 : 1);
+    ground.normalScale.setScalar(beach ? 0.84 : 1);
+    if(beach) ground.userData.impact="sand";
     const reflection = kit.floor(
       ground,
       wardRoom
@@ -289,7 +291,8 @@ export function expedition(id: Site) {
       const timber = photo("weathered_brown_planks", 0x986c42);
       // Stilt huts with slatted walls and overhanging pitched eaves.
       const tin = photo("corrugated_iron_02", beach ? 0x2d99a2 : 0x655a3d);
-      const cubeRoof = new T.BoxGeometry();
+      const cubeRoof = joinery("lintel", 1, 1, 1, 1);
+      const stilt = joinery("cedar", 1, 1, 1, 1);
       for (const z of [-25, -12, 1, 14]) {
         const x = beach ? -11.87 : 11.87;
         const front = beach ? 1 : -1;
@@ -306,7 +309,7 @@ export function expedition(id: Site) {
         box(timber, x, 4.45, z, 0.19, 0.16, 5.6);
         for (const dx of [-1.6, 1.6])
           for (const dz of [-2, 2])
-            box(timber, x + dx, 2, z + dz, 0.17, 4, 0.17);
+            put(stilt, timber, [x + dx, 2, z + dz], [0.17, 4, 0.17]);
         box(timber, x, 1.04, z, 3.8, 0.2, 5.1);
         for (const side of [-1, 1]) {
           for (let i = 0; i < 10; i++)
@@ -397,7 +400,7 @@ export function expedition(id: Site) {
         trees.place("weeds", plants(125, 3), { hit: false });
         box(timber, 9.52, 2.7, 0.98, 0.18, 0.61, 3.23);
         for (const z of [-0.3, 2.26])
-          box(timber, 9.65, 1.52, z, 0.2, 3.04, 0.18);
+          put(stilt, timber, [9.65, 1.52, z], [0.2, 3.04, 0.18]);
         label(
           "TRẠM  •  21",
           "#ffe4a0",
@@ -414,6 +417,7 @@ export function expedition(id: Site) {
       ward(s, light);
     } else cathedral(s, light, loader);
     mounts(s, outside, beach);
+    if(beach) resort(s);
     s.flush();
     props.place("crateSmall", [
       { position: [-8.3, 0, -5.1] },
@@ -454,7 +458,7 @@ export function expedition(id: Site) {
         reflection,
         sunlitAt: () => (beach ? 1 : jungle ? 0.42 : 0.03),
         look: {
-          sky: jungle ? "/environment/goegap-2k.hdr" : null,
+          sky: jungle || beach ? "/environment/goegap-2k.hdr" : null,
           skyIntensity: 1.15,
           skyRotation: 2.6,
           skyClamp: 14,
@@ -480,4 +484,44 @@ export function expedition(id: Site) {
       footfall,
     };
   };
+}
+
+// Bent laminated timber chaise frames, woven slings and ribbed sunshades.
+function resort({put,mat,photo,box}:SetDress){
+  const teak=photo("lacquered_cherry_wood",0x9e704c),linen=mat(0xfff0ce),blue=mat(0x09737c),brass=mat(0xe4b060,.28,.7);
+  const rod=new T.CylinderGeometry(1,1,1,16),sphere=new T.SphereGeometry(1,16,10);
+  const beam=new T.BoxGeometry(.83,.075,.075),strip=new T.BoxGeometry(.84,.05,.077);
+  const panel=new T.PlaneGeometry(1,1,10,10),p=panel.attributes.position;
+  linen.side=blue.side=T.DoubleSide;
+  for(let i=0;i<p.count;i++){
+    const u=p.getX(i)+.5,r=.5-p.getY(i),a=u*Math.PI/6;
+    p.setXYZ(i,1.58*r*Math.sin(a),-.46*r*r-.065*r*Math.sin(u*Math.PI)-.095*Math.pow(r,14)*Math.sin(u*Math.PI),1.58*r*Math.cos(a));
+  }
+  panel.computeVertexNormals();
+  for(const z of [-3.6,-14.5,-23.5]){
+    const x=-7.55;
+    put(rod,teak,[x,1.28,z],[.042,2.56,.042]);
+    put(rod,brass,[x,.14,z],[.25,.28,.25]);
+    put(sphere,brass,[x,2.58,z],[.076,.12,.076]);
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/6;
+      put(panel,i%2?linen:blue,[x,2.55,z],[1,1,1],[0,a,0]);
+      const tilt=new T.Euler().setFromQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(Math.sin(a),-.2,Math.cos(a)).normalize()));
+      put(rod,teak,[x+.75*Math.sin(a),2.22,z+.75*Math.cos(a)],[.016,1.59,.016],[tilt.x,tilt.y,tilt.z]);
+    }
+    for(const side of [-1,1]){
+      const at=z+side*.82;
+      for(const d of [-1,1]){
+        for(const dx of [-.61,.64])box(teak,x+dx,.18,at+d*.36,.073,.36,.075);
+        box(teak,x,.34,at+d*.36,2.04,.074,.07);
+        put(beam,teak,[x-.64,.6,at+d*.36],[1,1,1],[0,0,-.7]);
+      }
+      for(let j=0;j<9;j++){
+        const m=j%2?blue:linen,k=at+(j-4)*.076;
+        box(m,x+.37,.376,k,1.29,.048,.077);
+        put(strip,m,[x-.594,.649,k],[1,1,1],[0,0,-.7]);
+      }
+      put(sphere,linen,[x-.79,.88,at],[.145,.089,.335],[0,0,-.7]);
+    }
+  }
 }

@@ -1,10 +1,11 @@
+import { joinery } from "../joinery";
 import { hazardBody } from "../hazards";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { paintedSteel, pbrMaterial, roofDeck } from "../pbr";
 import {
-  BRAND, archedWall, canvasTexture, createKit, hazardTexture, iBeam, projectUv, softBox, softDiscTexture, sunlitFromBoxes, worldBox,
+  BRAND, archedWall, canvasTexture, createKit, hazardTexture, projectUv, softBox, softDiscTexture, sunlitFromBoxes, worldBox,
   type RangeEnvironment, type RangeOptions,
 } from "../kit";
 import { createProps, type PropItem, type PropKind } from "../props";
@@ -1203,7 +1204,7 @@ export function buildHangar(options: RangeOptions, kit = createKit(options)): Ra
   const wallPiers = [band.z1 + 1.05, ...TRUSS_Z.slice(1, 5), band.z0 - 1.05].map((z, i, all) => [z, i === 0 || i === all.length - 1 ? 2.1 : 0.7]);
   for (const [x, side] of [[HALL.x0 - 0.3, 1], [HALL.x1 + 0.3, -1]] as Array<[number, number]>) {
     claddingB.box(0.6, band.y0, 42.2, x, band.y0 / 2, -10.5).box(0.6, wallHeight - band.y1, 42.2, x, (wallHeight + band.y1) / 2, -10.5);
-    wallPiers.forEach(([z, width]) => claddingB.box(0.6, band.y1 - band.y0, width, x, (band.y0 + band.y1) / 2, z));
+    wallPiers.forEach(([z, width]) => claddingB.add(joinery("panel", 0.6, band.y1 - band.y0, width), x, (band.y0 + band.y1) / 2, z));
     concreteB.add(softBox(0.16, 1.5, 41.4, 0.03, 2.4), x + side * 0.36, 0.75, -10.5);
     for (let i = 0; i < wallPiers.length - 1; i += 1) {
       const z1 = wallPiers[i][0] - wallPiers[i][1] / 2, z0 = wallPiers[i + 1][0] + wallPiers[i + 1][1] / 2, lights = Math.round((z1 - z0) / 1.3);
@@ -1296,7 +1297,7 @@ export function buildHangar(options: RangeOptions, kit = createKit(options)): Ra
     }
   });
   const columns = TRUSS_Z.flatMap((z) => [HALL.x0 + 0.3, HALL.x1 - 0.3].map((x) => [x, z]));
-  columns.forEach(([x, z]) => steelB.add(iBeam(0.5, 0.56, TIE + 0.1, 0.05, 0.04), x, 0, z));
+  columns.forEach(([x, z]) => steelB.add(joinery("steel", 0.5, TIE + 0.1, 0.56, 1.4).translate(0, (TIE + 0.1)/2, 0), x, 0, z));
   columns.forEach(([x, z]) => {
     steelwork.box(x, 0.02, z, 0.8, 0.04, 0.86).box(x, TIE - 0.3, z, 0.62, 0.03, 0.66);
     for (const ox of [-0.3, 0.3]) for (const oz of [-0.34, 0.34]) fineSteel.cyl(0.028, 0.028, 0.1, x + ox, 0.07, z + oz, undefined, 6);

@@ -264,7 +264,7 @@ export function referencePrice(
     valueE8,
     confidenceBps: Math.max(
       0,
-      10_000 - Object.values(components).reduce((s, v) => s + v, 0),
+      10_000 - Object.values(components).sort((a,b)=>a-b).reduce((s, v) => s + v, 0),
     ),
     components,
     observedAtMs: nowMs - age,

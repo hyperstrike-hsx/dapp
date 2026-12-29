@@ -1,3 +1,4 @@
+import {practicals} from "./range/practicals";
 import { dressSurfaces } from "./range/grain";
 import {vehicleSound} from './range/vehicleSound';
 import {instruments, type Device} from "./range/instruments";
@@ -44,7 +45,7 @@ import { leanShadowMaps, releasePictures } from "./range/memory";
 import { createRangeSound } from "./range/sound";
 import { createAmbience } from "./range/ambience";
 import { rangeFov } from "./range/fov";
-import { onRangeVolume, rangeVolume, toggleRangeMute } from "./range/volume";
+import { onRangeVolume, rangeVolume, setRangeVolume, toggleRangeMute } from "./range/volume";
 import { createSkyBackdrop, type SkyBackdrop } from "./range/skyBackdrop";
 import { MultisampledRenderPass } from "./range/msaaPass";
 import { surveySolids, type Solids } from "./range/solids";
@@ -645,6 +646,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     const stress = import.meta.env.DEV && new URLSearchParams(location.search).has("fireStress")
       ? fireStress(scene, range) : undefined;
     const motors=vehicleSound(scene,sound);
+    const extinguishLights=practicals(scene,range);
     const damage = destruction(scene,range,quality === "HIGH",ambience.cue,stress?.roll);
     const look = range.look;
     const exposure = look.exposure * .946;
@@ -679,14 +681,17 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     // The sharp sky dome (HIGH only) stands in for the background, so it stays out of the depth passes.
     let backdrop: SkyBackdrop | null = null;
     let smallDetails: ReadonlySet<THREE.Object3D> | undefined;
+    // The global normal override cannot skin the animal rigs. Reuse each
+    // animated vertex program and its live bone uniforms in the depth pass.
+    const animalNormals: {mesh:THREE.Mesh, color:THREE.ShaderMaterial, normal:THREE.ShaderMaterial}[]=[];
     aoPass.render = (...args: Parameters<typeof aoPass.render>) => {
       const dome = backdrop?.mesh, shown = dome?.visible ?? false;
       if (dome) dome.visible = false;
-      fauna.group.visible = false;
+      for(const entry of animalNormals) entry.mesh.material=entry.normal;
       try {
         withOpaqueOccluders(scene, () => renderAO(...args), smallDetails);
       } finally {
-        fauna.group.visible = true;
+        for(const entry of animalNormals) entry.mesh.material=entry.color;
         if (dome) dome.visible = shown;
       }
     };
@@ -787,7 +792,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       scene.backgroundRotation.y = look.skyRotation;
     });
     const flatBackground = new THREE.Color(look.background);
-    if (look.sky && quality === "HIGH") {
+    if (look.sky && quality === "HIGH" && map!=="atoll") {
       backdrop = createSkyBackdrop(renderer, loadingManager, look.sky, look.skyRotation, look.skyClamp);
       if (backdrop) { scene.add(backdrop.mesh); range.mirrorHidden.push(backdrop.mesh); }
     }
@@ -1772,7 +1777,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       const scored = hit?.object === plate && drill.hit();
       const claimed = scored || hit !== undefined && range.shootable.includes(hit.object) &&
         damage.strike(Object.assign(hit, { direction: raycaster.ray.direction.clone() }), power, ballistics.erase, traceRoom);
-      spawnShotEffects(now, endpoint, claimed ? undefined : hit, modes[current] !== "BOLT");
+      spawnShotEffects(now, endpoint, claimed && !hit?.object.userData.pulp ? undefined : hit, modes[current] !== "BOLT");
       // What the action does after the shot. A bolt is only worked if there is a round to chamber, and throws
       // its case out as it opens; a self-loader has already thrown its own.
       const manual = modes[current] === "BOLT";
@@ -1834,7 +1839,11 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       if (event.code === "KeyV") cycleMode();
       if (typed === "KeyL") torch.toggle();
       if (typed === "KeyK" && !event.metaKey && !event.ctrlKey && !event.altKey) changeFinish(event.shiftKey ? -1 : 1);
-      if (typed === "KeyM") toggleRangeMute();
+      if (!event.metaKey && !event.altKey && !event.ctrlKey) {
+        if (typed === "KeyM") toggleRangeMute();
+        if (event.code === "Equal" || event.code === "NumpadAdd") setRangeVolume(Math.round(rangeVolume()*10+1)/10);
+        if (event.code === "Minus" || event.code === "NumpadSubtract") setRangeVolume(Math.round(rangeVolume()*10-1)/10);
+      }
       if (event.code === "KeyQ") switchWeapon(previous);
       // 1 to 0 are the ten slots; the weapons fill the first of them.
       if (/^Digit[0-9]$/.test(event.code)) switchWeapon((Number(event.code.slice(5)) + 9) % 10);
@@ -1914,8 +1923,16 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       return null;
     });
     let rebuild = false, nextShade = 0, refreshShadows = false;
+    const safeFrame = (now:number) => {
+      if(disposed || renderer.getContext().isContextLost())return;
+      try{animate(now);}catch(error){
+        cancelAnimationFrame(frame);
+        console.error("Range render interrupted",error);
+        lostRef.current?.();
+      }
+    };
     const animate = (now: number) => {
-      frame = requestAnimationFrame(animate);
+      frame = requestAnimationFrame(safeFrame);
       // A second unfocused, idle range can saturate the GPU on its own.
       // Keep simulation and input live. Only park drawing between previews.
       const background = !wanted() && !horde.active && !document.hasFocus();
@@ -2331,6 +2348,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       if (!draw) { scene.updateMatrixWorld(); return; }
       lastDraw = now;
       // Reflections sample the HDR background; the view itself gets the 8K dome over a flat clear.
+      extinguishLights();
       const dome = backdrop?.ready() && skyMap ? backdrop : null;
       if (dome) { scene.background = skyMap; dome.mesh.visible = false; }
       // The mirror, occlusion and colour passes all see the same simulation tick.
@@ -2342,8 +2360,12 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       const shadowsPending = renderer.shadowMap.needsUpdate;
       renderer.shadowMap.needsUpdate = false;
       fauna.prepare(camera);
-      range.reflection.render(scene, camera, range.mirrorHidden, reflectedBatches, fauna.prepare);
-      renderer.shadowMap.needsUpdate = shadowsPending;
+      try {
+        range.reflection.render(scene, camera, range.mirrorHidden, reflectedBatches, fauna.prepare);
+      } finally {
+        renderer.shadowMap.needsUpdate = shadowsPending;
+        fauna.prepare(camera);
+      }
       range.beforeRender(camera);
       if (dome) { scene.background = flatBackground; dome.setIntensity(scene.backgroundIntensity); dome.mesh.visible = true; }
       // Never cull potential off-camera shadow casters on a shadow refresh.
@@ -2535,6 +2557,17 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
         // Warm both attachment layouts at the highest active detail tier.
         // submitAll below draws real vertices even outside the initial view.
         await warm(fauna.group);
+        fauna.group.traverse(mesh=>{
+          if(!(mesh instanceof THREE.Mesh) || mesh.name!=="base" || !(mesh.material instanceof THREE.ShaderMaterial))return;
+          const color=mesh.material;
+          if(!color.vertexShader.includes("vN ="))return;
+          const normal=new THREE.ShaderMaterial({
+            uniforms:color.uniforms, defines:color.defines, vertexShader:color.vertexShader,
+            fragmentShader:"varying vec3 vN;void main(){gl_FragColor=vec4(normalize(mat3(viewMatrix)*vN)*.5+.5,1.);}"
+          });
+          normal.allowOverride=false;
+          animalNormals.push({mesh,color,normal});
+        });
         scenePass.prepareWildlife(fauna.group);
       }
       if (animals) {
@@ -2630,7 +2663,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       }
       if (!solids && import.meta.env.DEV) console.warn("Range floor plan rejected: a station or the furnace would be cut off. Props are not solid on this map.");
       fpsSampleStarted = lastFrameTime = performance.now();
-      frame = requestAnimationFrame(animate);
+      frame = requestAnimationFrame(safeFrame);
       live = true;
       setLive(true);
       // A range picked in the moment a browser refuses the pointer (just after Escape) loaded
@@ -2655,6 +2688,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     loadingManager.itemEnd("hyperstrike-world-bootstrap");
 
     const onResize = () => {
+      if (!mount.clientWidth || !mount.clientHeight || disposed) return;
       camera.aspect = mount.clientWidth / mount.clientHeight;
       camera.updateProjectionMatrix();
       viewModelCamera.aspect = mount.clientWidth / mount.clientHeight;
@@ -2668,11 +2702,14 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
         1 / (mount.clientHeight * initialPixelRatio),
       );
     };
+    const resizeObserver = new ResizeObserver(onResize);
+    resizeObserver.observe(mount);
     window.addEventListener("resize", onResize);
 
     return () => {
       checkpoint.current = {map,x:camera.position.x,z:camera.position.z,yaw,pitch};
       disposed = true;
+      for(const entry of animalNormals) entry.normal.dispose();
       fauna.dispose();
       releaseGrain();
       surfaces.dispose();
@@ -2684,6 +2721,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       lcdRefreshRef.current = null;
       cancelAnimationFrame(frame);
       loadingManager.onLoad = () => {};
+      resizeObserver.disconnect();
       window.removeEventListener("resize", onResize);
       mount.removeEventListener("click", requestLock);
       mount.removeEventListener("mousedown", onMouseDown);

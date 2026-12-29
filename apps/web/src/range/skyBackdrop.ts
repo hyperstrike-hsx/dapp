@@ -43,6 +43,17 @@ const FRAGMENT = /* glsl */ `
   uniform sampler2D curve;
   uniform float intensity;
   uniform float cap;
+  uniform float cloudClock;
+  float hash(vec3 p){
+    p=fract(p*vec3(.1031,.103,.0973));p+=dot(p,p.yzx+33.33);
+    return fract((p.x+p.y)*p.z);
+  }
+  float vapour(vec3 p){
+    vec3 a=floor(p),u=fract(p);u*=u*(3.-2.*u);
+    vec3 e=vec3(1.,0.,0.);
+    return mix(mix(mix(hash(a),hash(a+e),u.x),mix(hash(a+e.yxy),hash(a+e.yxy+e),u.x),u.y),
+      mix(mix(hash(a+e.yyx),hash(a+e.yyx+e),u.x),mix(hash(a+e.yyx+e.yxy),hash(a+1.),u.x),u.y),u.z);
+  }
   varying vec3 vDirection;
   float radiance(float linear) {
     float encoded = linear <= 0.0031308 ? linear * 12.92 : 1.055 * pow(linear, 1.0 / 2.4) - 0.055;
@@ -58,6 +69,21 @@ const FRAGMENT = /* glsl */ `
     bool plain = abs(dxA.x) + abs(dyA.x) <= abs(dxB.x) + abs(dyB.x);
     vec3 shown = textureGrad(map, uv, plain ? dxA : dxB, plain ? dyA : dyB).rgb;
     vec3 sky = vec3(radiance(shown.r), radiance(shown.g), radiance(shown.b));
+    if(d.y>.08 && cloudClock>=0.){
+      float transmission=1.;
+      vec3 scatter=vec3(0.);
+      for(int i=0;i<7;i++){
+        float layer=float(i)/6.;
+        vec3 p=d*((2.6+layer*.69)/d.y)+vec3(cloudClock*.017,0.,cloudClock*.006);
+        float mass=vapour(p)*.67+vapour(p*2.7)*.23+vapour(p*8.2)*.1;
+        float rho=smoothstep(.53,.73,mass-.43*pow(abs(layer-.5),2.));
+        float a=1.-exp(-.38*rho);
+        vec3 sun=mix(vec3(.43,.58,.82),vec3(2.4,2.18,1.88),clamp(.19+layer*.78+1.6*(mass-vapour(p+vec3(.17,.24,0.))),0.,1.));
+        scatter+=transmission*a*sun;
+        transmission*=1.-a;
+      }
+      sky=mix(sky,sky*transmission+scatter,smoothstep(.08,.26,d.y)*.86);
+    }
     gl_FragColor = vec4(min(sky, vec3(cap)) * intensity, 1.0);
   }
 `;
@@ -101,6 +127,7 @@ export function createSkyBackdrop(
       map: { value: map },
       curve: { value: curve },
       intensity: { value: 1 },
+      cloudClock:{value:-1},
       cap: { value: clamp ?? 1e6 },
       // The renderer turns the lookup direction by the inverse of the background's rotation.
       turn: { value: new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationY(-rotation)) },
@@ -113,6 +140,9 @@ export function createSkyBackdrop(
     toneMapped: false,
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), material);
+  if(sky.includes("goegap")) mesh.onBeforeRender=()=>{
+    material.uniforms.cloudClock.value=performance.now()*.001;
+  };
   mesh.frustumCulled = false;
   // Last of the opaque pass, so the depth test rejects every pixel the map already drew.
   mesh.renderOrder = 10_000;

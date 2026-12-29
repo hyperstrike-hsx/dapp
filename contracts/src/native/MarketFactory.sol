@@ -51,6 +51,12 @@ contract MarketFactory is ReentrancyGuard {
     {
         require(!access.creationPaused(), "creation paused");
         config.validate(d, slot);
+        return _open(d, seedLiquidity);
+    }
+
+    function _register(address) internal virtual {}
+
+    function _open(T.Definition memory d, uint256 seedLiquidity) internal returns (address market) {
         bytes32 key = T.key(d);
         require(markets[key] == address(0), "duplicate");
         require(
@@ -61,6 +67,7 @@ contract MarketFactory is ReentrancyGuard {
         market = Clones.cloneDeterministic(marketImplementation, key);
         NativeBinaryMarket(market).initialize(d, access, config, fees, address(settlement), msg.sender);
         markets[key] = market;
+        _register(market);
         IERC20(address(config.collateral())).safeTransferFrom(msg.sender, market, seedLiquidity);
         NativeBinaryMarket(market).seed(seedLiquidity);
         emit MarketCreated(key, market, msg.sender, d.indexId, d.resolutionTime, seedLiquidity);

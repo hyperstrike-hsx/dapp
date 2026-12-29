@@ -21,8 +21,12 @@ describe("release data mode", () => {
     vi.stubEnv("VITE_NATIVE_FACTORY_ADDRESS", "0x" + "22".repeat(20));
     vi.stubEnv("VITE_HSX_BURN_GATE_ADDRESS", "0x" + "33".repeat(20));
     expect((await import("./range/qualification")).mintEnabled).toBe(true);
-    expect((await import("./nativeClient")).nativeConfig.factory).toBeUndefined();
-    expect((await import("./liveOrder")).configuredBurnGateAddress()).toBeNull();
+    expect(
+      (await import("./nativeClient")).nativeConfig.factory,
+    ).toBeUndefined();
+    expect(
+      (await import("./liveOrder")).configuredBurnGateAddress(),
+    ).toBeNull();
     expect((await import("./dataMode")).API_ENABLED).toBe(false);
     vi.stubEnv("VITE_RANGE_FINISH_READ_ONLY", "true");
     vi.resetModules();
@@ -30,10 +34,20 @@ describe("release data mode", () => {
     expect(recovery.mintEnabled).toBe(false);
     expect(recovery.finishAddress).toBe("0x" + "11".repeat(20));
   });
-  it("requires explicit opt-in to the runtime API", async () => {
+  it("only enables wallet trading in chain mode, without changing snapshot endpoints", async () => {
     vi.stubEnv("VITE_DATA_MODE", "api");
+    expect((await import("./dataMode")).CHAIN_ENABLED).toBe(false);
+    vi.resetModules();
+    vi.stubEnv("VITE_DATA_MODE", "chain");
+    const hub = "0x" + "33".repeat(20);
+    vi.stubEnv("VITE_NATIVE_FACTORY_ADDRESS", hub);
+    vi.stubEnv("VITE_STRIKE_MINTER_ADDRESS", "0x" + "11".repeat(20));
     const mode = await import("./dataMode");
-    expect(mode.API_ENABLED).toBe(true);
-    expect(mode.INDEX_FEED_URL).toBe("/v1/indicative/indexes");
+    expect(mode.CHAIN_ENABLED).toBe(true);
+    expect(mode.API_ENABLED).toBe(false);
+    expect(mode.INDEX_FEED_URL).toBe("/data/indicative-indexes.json");
+    const { nativeConfig } = await import("./nativeClient");
+    expect(nativeConfig.factory).toBe(hub);
+    expect(nativeConfig.minter).toBeUndefined();
   });
 });

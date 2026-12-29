@@ -1,3 +1,4 @@
+import { joinery } from "../joinery";
 import { staticCells } from "../staticCells";
 import { heightNormals } from "../heightNormals";
 import * as THREE from "three";
@@ -2035,7 +2036,7 @@ export function buildBazaar(options: RangeOptions, kit = createKit(options)): Ra
     place(new THREE.Mesh(new THREE.BoxGeometry(0.06, WALL_TOP - STOREY, 40.7), shade), side * (WALL_MID + 0.44), (WALL_TOP + STOREY) / 2, -9.85, true);
     // Bressummer between the storeys and a wall plate under the roof.
     place(new THREE.Mesh(softBox(0.2, 0.24, 40.7, 0.02, 1.3), darkOak), side * (WALL - 0.08), STOREY + 0.12, -9.85, false);
-    place(new THREE.Mesh(worldBox(0.16, 0.2, 40.7, 1.3), darkOak), side * (WALL - 0.06), 7.02, -9.85, false);
+    place(new THREE.Mesh(joinery("lintel", 0.16, 0.2, 40.7, 1.3), darkOak), side * (WALL - 0.06), 7.02, -9.85, false);
   }
   // The wall behind the firing line (the chart hangs on it) and its boarded gable.
   place(new THREE.Mesh(worldBox(20.7, STOREY, 0.8, 2.2), brickwork), 0, STOREY / 2, 10.12, true, true);
@@ -2329,7 +2330,7 @@ export function buildBazaar(options: RangeOptions, kit = createKit(options)): Ra
 
   // ---- Shuttered shopfronts with their boards -------------------------------
   const shopTimber = merge([
-    box(0.16, 3.06, 0.13, -1.72, 1.53, 0.065), box(0.16, 3.06, 0.13, 1.72, 1.53, 0.065), box(3.6, 0.2, 0.15, 0, 3.07, 0.075), box(3.5, 0.74, 0.06, 0, 3.6, 0.03),
+    joinery("cedar", 0.16, 3.06, 0.13, 1.3).translate(-1.72, 1.53, 0.065), joinery("cedar", 0.16, 3.06, 0.13, 1.3).translate(1.72, 1.53, 0.065), box(3.6, 0.2, 0.15, 0, 3.07, 0.075), box(3.5, 0.74, 0.06, 0, 3.6, 0.03),
     box(3.62, 0.07, 0.2, 0, 4.0, 0.1), box(3.62, 0.05, 0.12, 0, 3.2, 0.06),
   ]);
   const shopIron: THREE.BufferGeometry[] = [];

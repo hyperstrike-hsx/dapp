@@ -31,7 +31,7 @@ contract IndexOracle is CreReceiver {
     /// report = abi.encode(Observation[]). One report carries every index of a slot, and an
     /// observation that fails its checks is skipped so that it cannot block the others. A report
     /// shaped for another receiver (two static words) does not decode as an array and reverts.
-    function _receive(bytes32 workflowId, bytes calldata report) internal override {
+    function _receive(bytes32 workflowId, bytes calldata report) internal virtual override {
         T.Observation[] memory batch = abi.decode(report, (T.Observation[]));
         require(batch.length > 0 && batch.length <= 5, "batch");
         for (uint256 i; i < batch.length; i++) {

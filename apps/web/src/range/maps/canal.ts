@@ -1,3 +1,5 @@
+import { joinery } from "../joinery";
+import {canalBream} from "./reef";
 import { canalBirds } from "../wildlife";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -967,7 +969,7 @@ export function buildCanal(options: RangeOptions, kit = createKit(options)): Ran
       for (let i = 2; i < outline.length - 1; i += 1) {
         const [x0, y0] = outline[i], [x1, y1] = outline[i + 1], dx = x1 - x0, dy = y1 - y0, length = Math.hypot(dx, dy);
         if (Math.abs(dx) < 0.03 || length < 0.05) continue;
-        add(box(length + 0.08, 0.07, WALL_T + 0.1, 1.2), STONE_PALE, (x0 + x1) / 2, (y0 + y1) / 2 + 0.03, -WALL_T / 2, [0, 0, Math.atan2(dy, dx)]);
+        add(joinery("lintel", length + 0.08, 0.07, WALL_T + 0.1, 1.2), STONE_PALE, (x0 + x1) / 2, (y0 + y1) / 2 + 0.03, -WALL_T / 2, [0, 0, Math.atan2(dy, dx)]);
       }
       if (detail > 0 && s.gable !== "point") add(lathe([[0, 0], [0.11, 0], [0.13, 0.06], [0.06, 0.12], [0.1, 0.24], [0.13, 0.36], [0.08, 0.48], [0, 0.52]], 10), STONE_PALE, 0, eaves + rise + 0.03, -WALL_T / 2);
       if (detail > 0 && s.gable === "point") add(cyl(0.02, 0.7, "y", 6, 0.006), IRON, 0, eaves + rise + 0.3, -WALL_T / 2);
@@ -1137,7 +1139,7 @@ export function buildCanal(options: RangeOptions, kit = createKit(options)): Ran
       dress(rbox(slope + 0.04, 0.09, wall + 0.1, 0.02, 1.4), STONE_PALE, SPAN - run / 2, parapet + top / 2 + 0.04, z, [0, 0, -pitch], undefined, { shadow: true });
       dress(rbox(SPAN - run * 2 + 0.1, 0.09, wall + 0.1, 0.02, 1.4), STONE_PALE, SPAN / 2, top + parapet + 0.045, z, undefined, undefined, { shadow: true });
       for (const [x, from, to] of [[0.21, 0, parapet + 0.32], [SPAN - 0.21, 0, parapet + 0.32], [run, top - 0.4, top + parapet + 0.24], [SPAN - run, top - 0.4, top + parapet + 0.24]]) {
-        dress(box(0.42, to - from, 0.42, 1.4), STONE, x, (from + to) / 2, z, undefined, undefined, { shadow: true });
+        dress(joinery("pier", 0.42, to - from, 0.42, 1.4), STONE, x, (from + to) / 2, z, undefined, undefined, { shadow: true });
         dress(rbox(0.5, 0.1, 0.5, 0.03, 1.2), STONE_PALE, x, to + 0.05, z);
         dress(new THREE.SphereGeometry(0.13, 10, 8), STONE_PALE, x, to + 0.2, z);
       }
@@ -2113,7 +2115,8 @@ export function buildCanal(options: RangeOptions, kit = createKit(options)): Ran
   // ---- Light -------------------------------------------------------------------------------
   scene.add(new THREE.HemisphereLight(0xd4dbe4, 0x8f877a, 1.35));
   const sun = kit.sunLight({ color: 0xffcf9a, intensity: 4.8, toSun: TO_SUN, extent: 34, distance: 60, near: 4, far: 130, radius: 3 });
-  kit.updates.push((now) => { clock.value = now / 1000; wind.update(now); });
+  const bream=canalBream(kit,QUAY_X,WATER_Y);
+  kit.updates.push((now) => { bream(now); clock.value = now / 1000; wind.update(now); });
 
   const lampGlow = new THREE.Color(1, 0.62, 0.27).multiplyScalar(0.5);
   const glows: Glow[] = [...LAMPS.map(([x, y, z]) => ({ position: new THREE.Vector3(x, y, z), color: lampGlow })), { position: BRIDGE_LAMP, color: lampGlow }];

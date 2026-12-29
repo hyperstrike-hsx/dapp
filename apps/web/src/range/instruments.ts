@@ -1,3 +1,4 @@
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import * as T from "three";
 import { apparatus } from "./apparatus";
 import { fieldsOfView, onRangeFov, rangeFov, setRangeFov } from "./fov";
@@ -189,21 +190,95 @@ export function instruments(
     for (const y of [1.12, 1.89])
       shop.barrel(bronze, x, y + lift, -0.175, 0.021, 0.065);
   }
+  const stock = document.createElement("canvas");
+  stock.width = 768;
+  stock.height = 6 * 240;
+  const ink = stock.getContext("2d")!,
+    sleeves: T.BufferGeometry[] = [];
+  const paints = [0xe88543, 0x60b5bb, 0xb63b3e, 0xead6ac, 0x425999, 0x279676];
   for (let i = 0; i < 6; i++) {
     const x = -0.82 + i * 0.135,
       y = 1.181 + lift;
-    shop.barrel(
-      [0xe88543, 0x60b5bb, 0xb63b3e, 0xead6ac, 0x425999, 0x279676][i],
+    shop.barrel(paints[i], x, y, 0.18, 0.059, 0.245, true);
+    shop.ring(steel, x, y - 0.119, 0.18, 0.059, 0.004, true);
+    shop.ring(steel, x, y + 0.12, 0.18, 0.059, 0.004, true);
+    shop.part(
+      new T.LatheGeometry(
+        [
+          [0.058, 0.122],
+          [0.056, 0.129],
+          [0.045, 0.141],
+          [0.032, 0.145],
+          [0.027, 0.149],
+          [0.026, 0.155],
+          [0.009, 0.155],
+        ].map(([r, h]) => new T.Vector2(r, h)),
+        32,
+      ),
+      steel,
       x,
       y,
       0.18,
-      0.059,
-      0.245,
-      true,
     );
-    shop.barrel(steel, x, y + 0.107, 0.18, 0.061, 0.023, true);
-    shop.barrel(black, x, y + 0.14, 0.18, 0.028, 0.05, true);
+    shop.ring(bronze, x, y + 0.153, 0.18, 0.026, 0.003, true);
+    shop.barrel(black, x, y + 0.16, 0.18, 0.009, 0.012, true);
+    shop.barrel(0xf6eee0, x, y + 0.174, 0.18, 0.018, 0.024, true);
+    shop.barrel(black, x, y + 0.174, 0.198, 0.005, 0.004);
+    shop.ring(steel, x, y + 0.041, 0.18, 0.059, 0.0016, true);
+    ink.save();
+    ink.translate(0, i * 240);
+    ink.fillStyle = "#101c1f";
+    ink.fillRect(0, 0, 768, 240);
+    ink.fillStyle = "#" + paints[i].toString(16);
+    for (let k = 0; k < 8; k++) ink.fillRect(259 + k * 33, 18, 26, 10);
+    ink.textAlign = "center";
+    ink.font = "italic 900 40px sans-serif";
+    ink.fillStyle = "#fff6df";
+    ink.fillText("HYPER", 384, 78);
+    ink.font = "900 48px sans-serif";
+    ink.fillText("COAT", 384, 122);
+    ink.font = "bold 21px monospace";
+    ink.fillText(
+      "0" +
+        (i + 1) +
+        " / " +
+        ["EMBER", "TIDAL", "OXIDE", "BONE", "INDIGO", "JADE"][i],
+      384,
+      157,
+    );
+    ink.font = "bold 15px monospace";
+    ink.fillText("SATIN   •   400 ML", 384, 204);
+    for (let j = 0; j < 36; j++) ink.fillRect(90 + j * 3, 98, 1 + (j % 2), 52);
+    for (let j = 0; j < 11; j++)
+      ink.fillRect(552, 42 + j * 14, 154 - (j % 3) * 17, 4);
+    ink.restore();
+    const sleeve = new T.CylinderGeometry(
+      0.0597,
+      0.0597,
+      0.114,
+      48,
+      1,
+      true,
+      Math.PI,
+    );
+    const uv = sleeve.attributes.uv;
+    for (let j = 0; j < uv.count; j++)
+      uv.setY(j, (5 - i + 0.006 + 0.988 * uv.getY(j)) / 6);
+    sleeves.push(sleeve.translate(x, y - 0.023, 0.18));
   }
+  const print = new T.CanvasTexture(stock);
+  print.colorSpace = T.SRGBColorSpace;
+  print.anisotropy = 4;
+  const labels = new T.Mesh(
+    mergeGeometries(sleeves),
+    new T.MeshStandardMaterial({
+      map: print,
+      roughness: 0.36,
+      metalness: 0.16,
+    }),
+  );
+  shop.root.add(labels);
+  for (const g of sleeves) g.dispose();
   shop.box(caseGreen, 0.56, 1.124 + lift, 0.125, 0.73, 0.147, 0.45, 0.035);
   for (const x of [0.33, 0.77])
     shop.box(steel, x, 1.137 + lift, 0.346, 0.065, 0.09, 0.024);
@@ -381,7 +456,9 @@ export function instruments(
     dispose() {
       retired = true;
       off.forEach((fn) => fn());
-      [f, v, art].forEach((t) => t.dispose());
+      [f, v, art, print, labels.geometry, labels.material].forEach((t) =>
+        t.dispose(),
+      );
     },
   };
 }

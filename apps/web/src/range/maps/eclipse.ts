@@ -1,3 +1,4 @@
+import { joinery } from "../joinery";
 import * as T from "three";
 import { canvasTexture } from "../kit";
 import { type SetDress } from "./expedition";
@@ -204,6 +205,8 @@ export function orbital(s: SetDress, fill: HorizonLight, device: Hardware) {
   const blue = glow(0x6eeaff, 3.4),
     amber = glow(0xff7822, 4),
     white = glow(0xc9f9ff, 2);
+  const bulkhead = joinery("panel", 20.8, 4, 0.46, 4);
+  const rib = joinery("steel", 0.18, 3.7, 0.58);
   const strut = new T.BoxGeometry(),
     pipe = new T.CylinderGeometry(1, 1, 1, 12).rotateX(Math.PI / 2);
   // Pressurised observation gallery. Keep the centre of the vault clear for the planet.
@@ -280,11 +283,11 @@ export function orbital(s: SetDress, fill: HorizonLight, device: Hardware) {
     }
   }
   for (const z of [10.5, -30.8]) {
-    box(panel, 0, 2, z, 20.8, 4, 0.46);
+    put(bulkhead, panel, [0, 2, z]);
     box(edge, 0, 4, z, 21, 0.34, 0.7);
     box(blue, 0, 4.21, z, 20.11, 0.07, 0.29);
     for (let i = -5; i <= 5; i++)
-      box(alloy, i * 1.86, 1.85, z, 0.18, 3.7, 0.58);
+      put(rib, alloy, [i * 1.86, 1.85, z]);
   }
   for (const z of [10.55, 4.65, -1.25, -7.15, -13.05, -18.95, -24.85, -30.75]) {
     box(edge, 0, 9.42, z, 13.4, 0.11, 0.16);

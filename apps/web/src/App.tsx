@@ -1,3 +1,4 @@
+import "./arrival.css";
 import { MarketProgress } from "./MarketProgress";
 import { getCollection, subscribeFinishes } from "./range/families";
 import { DevicePanel } from "./DevicePanel";
@@ -66,7 +67,8 @@ import {
 import "./native.css";
 import "./terminal.css";
 import "./ui.css";
-import { API_ENABLED } from "./dataMode";
+import { CHAIN_ENABLED } from "./dataMode";
+import { listMarkets, latestPrices } from "./chainRead";
 import {
   useIndicativeIndexes,
   PreviewSummary, IndexBoard,
@@ -119,7 +121,7 @@ function loadLedger(): Ledger {
 }
 const zero: VoteCount = { YES: 0, NO: 0 };
 const routes: Record<View, string> = {
-  Markets: "/",
+  Markets: "/markets",
   Indexes: "/indexes",
   Create: "/create",
   Portfolio: "/portfolio",
@@ -127,6 +129,9 @@ const routes: Record<View, string> = {
   "Sports demo": "/sports",
   "HSX / STRIKE": "/tokens",
 };
+const landing = () => window.location.pathname === "/";
+const arrivalMap = (): RangeMapId => landing() && !location.search.includes("map=") ? "foundry" : storedRangeMap();
+const welcomeKey = "hyperstrike.intro.v1";
 const routeView = () =>
   (Object.entries(routes).find(
     ([, path]) => path !== "/" && window.location.pathname.startsWith(path),
@@ -199,10 +204,13 @@ export default function App() {
   useEffect(() => {
     try { localStorage.setItem("hyperstrike.range.quality", quality); } catch { /* Session only */ }
   }, [quality]);
-  const [rangeMap, setRangeMap] = useState<RangeMapId>(storedRangeMap);
+  const [rangeMap, setRangeMap] = useState<RangeMapId>(arrivalMap);
   const rangeMapInfo = RANGE_MAPS.find((entry) => entry.id === rangeMap) ?? RANGE_MAPS[0];
   const [view, setView] = useState<View>(routeView),
-    [range, setRange] = useState(false),
+    [range, setRange] = useState(landing),
+    [arrival,setArrival] = useState(landing),
+    [intro,setIntro] = useState(() => { try { return !localStorage.getItem(welcomeKey); } catch { return true; } }),
+    [recovery,setRecovery] = useState(0),
     [entered, setEntered] = useState(false),
     [locked, setLocked] = useState(false),
     // A closing ticket or panel has asked for the pointer and the browser has yet to answer.
@@ -232,7 +240,9 @@ export default function App() {
   useEffect(() => {
     const sync = () => {
       setView(routeView());
-      setRange(false);
+      setRange(landing());
+      setArrival(landing());
+      if (landing()) setRangeMap(arrivalMap());
       const ticker = decodeURIComponent(
         window.location.pathname.split("/")[2] ?? "",
       );
@@ -244,9 +254,8 @@ export default function App() {
   }, []);
   useEffect(() => {
     let alive = true;
-    if (!API_ENABLED) return;
-    const refreshMarkets = () => fetch("/v1/markets", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : []))
+    if (!CHAIN_ENABLED) return;
+    const refreshMarkets = () => listMarkets()
       .then((rows) => {
         if (alive && Array.isArray(rows))
           setNativeMarkets(rows.map(decodeNativeRecord));
@@ -269,32 +278,18 @@ export default function App() {
   }, [notice]);
   useEffect(() => {
     let live = true;
-    if (!API_ENABLED) {
+    if (!CHAIN_ENABLED) {
       setOracle({ status: "NOT ENABLED · STATIC DEMO" });
       return;
     }
     const refresh = async () => {
       try {
-        const [o, i] = await Promise.all([
-          fetch("/v1/oracle/status").then((r) => {
-            if (!r.ok) throw Error();
-            return r.json();
-          }),
-          fetch("/v1/indexes").then((r) => r.json()),
-        ]);
+        const [o, i] = await latestPrices();
         if (live) {
           setOracle(o);
           setCanonical(
             Object.fromEntries(
-              i
-                .filter((v: { latest: unknown }) => v.latest)
-                .map(
-                  (v: {
-                    indexId: string;
-                    latest: Canonical[string];
-                    status: string;
-                  }) => [v.indexId, { ...v.latest, status: v.status }],
-                ),
+              i.flatMap(v => v.latest ? [[v.indexId, {...v.latest, status: v.status}]] : []),
             ),
           );
         }
@@ -383,13 +378,22 @@ export default function App() {
       setAmmo({ magazine, reloading }),
     [],
   );
-  const onContextLost = useCallback(
-    () =>
-      setNotice(
-        "This device ran out of graphics memory for the range. Close other tabs or apps, then leave the range and enter it again.",
-      ),
-    [],
-  );
+  const lastLoss = useRef(-Infinity);
+  const [unavailable,setUnavailable] = useState(false);
+  const onContextLost = useCallback(() => {
+    setReady(false);
+    setLocked(false);
+    setArrival(true);
+    const now = performance.now();
+    if (now - lastLoss.current < 30000) setUnavailable(true);
+    else setRecovery(v => v + 1);
+    lastLoss.current = now;
+  }, []);
+  useEffect(() => { if (locked) setArrival(false); }, [locked]);
+  useEffect(() => {
+    if (range && ready && arrival && touch && !intro && !locked && !rangePanel)
+      void worldControl.current?.engage().catch(() => setArrival(false));
+  }, [range, ready, arrival, touch, intro, locked, rangePanel]);
   // What the loading screen says: how far along, and what went wrong if anything did. A phone has
   // no console to look in, so a range that cannot start says why on the screen.
   const [loading, setLoading] = useState<{ done: number; total: number } | null>(null),
@@ -441,6 +445,8 @@ export default function App() {
     setMenuOpen(false);
     setRangePanel(null);
     freePointer();
+    window.history.pushState({}, "", range ? routes[view] : "/?map="+rangeMap);
+    setArrival(!range);
     setRange((v) => !v);
     if (!range) setReady(false);
   };
@@ -699,7 +705,7 @@ export default function App() {
             fallback={<div className="range-loading">Preparing the range…</div>}
           >
             <RangeBoundary retry={`${rangeMap}/${quality}`} onFault={setCrash}>
-            <World
+            <World key={recovery}
               quality={quality}
               map={rangeMap}
               markets={worldMarkets}
@@ -730,11 +736,11 @@ export default function App() {
           </Suspense>
           {!ready && (
             <div className="range-loading" role="status">
-              {crash ? (
+              {unavailable || crash ? (
                 <>
                   <strong>THE RANGE COULD NOT START</strong>
-                  <span>{crash}</span>
-                  <small>Reload the page to try again.</small>
+                  <span>{crash || "Graphics interrupted twice. Reload to reconnect."}</span>
+                  <button onClick={()=>location.reload()}>Reload range</button><button onClick={()=>nav("Markets")}>View markets</button>
                 </>
               ) : (
                 <>
@@ -769,7 +775,22 @@ export default function App() {
               brief={() => setReward(null)}
             />
           )}
-          {ready && !reward && !locked && !selected && !rangePanel && !resuming ? (
+          {ready && !reward && !locked && !selected && !nativeSelected && !rangePanel && !resuming ? (
+            arrival ? <section className={"arrival"+(intro?" first":"")} aria-label="Enter range">
+              {intro && <>
+                <small>HYPERSTRIKE　 /　 {rangeMapInfo.name}</small>
+                <h1>Trade the CS2 skin market.</h1>
+                <p>Predict where skin prices are headed. Shoot YES or NO in practice. At a live market, interact to review the order before confirming.</p>
+                <p>Hit all eight challenge targets to unlock a weapon finish.</p>
+                <strong>{touch ? "Left stick to move · Swipe to aim · Tap to interact · Pause for ranges" : "WASD move · Mouse aim & fire · E interact · M sound · Esc change range"}</strong>
+              </>}
+              <div><button className="range-enter" onClick={()=>{
+                try { localStorage.setItem(welcomeKey,"1"); } catch { /* private browsing */ }
+                setIntro(false); capture();
+              }}>{intro ? "Enter "+rangeMapInfo.name : "Click to play"}</button>
+              <button onClick={()=>setArrival(false)}>Briefing</button>
+              <button onClick={()=>nav("Markets")}>Markets</button></div>
+            </section> :
             <RangeLobby
               account={finishWallet}
               connect={connect}
@@ -781,6 +802,7 @@ export default function App() {
                 // The click that picks a range is the one that takes the pointer, so the new range
                 // opens straight into play instead of coming back to this screen.
                 capture(true);
+                history.replaceState({}, "", "/?map="+id);
                 storeRangeMap(id);
                 setReady(false);
                 setRangeMap(id);
@@ -1116,7 +1138,7 @@ export default function App() {
                     {oracle?.status ?? "CONNECTING"}
                   </span>
                   <p>
-                    {oracle?.status === "HEALTHY" ? "The latest signed observations are available." : "Canonical pricing requires fresh observations published by Chainlink CRE."}
+                    {CHAIN_ENABLED ? "Chainlink samples expiring markets only. Charts are indicative." : "Chainlink settlement is disabled in this demo."}
                   </p>
                 </section>
               </div>
@@ -1272,7 +1294,7 @@ export default function App() {
                   [
                     "01",
                     "Find the opening",
-                    "Choose an index, direction, canonical threshold and expiry.",
+                    "Choose an index, direction, fixed index level and expiry.",
                   ],
                   [
                     "02",

@@ -77,7 +77,14 @@ for (const { id } of RANGE_MAPS) {
         if (obj.name === "Crown") {
           g.computeBoundingBox();
           const bounds = g.boundingBox!;
-          expect(bounds.min.y).toBeGreaterThan(1.02);
+          // Jambs may descend along either side. Each triangle must
+          // remain entirely above or outside the active display.
+          const p=g.attributes.position;
+          for(let i=0;i<idx.length;i+=3){
+            const tri=[idx[i],idx[i+1],idx[i+2]];
+            if(!tri.every(k=>p.getY(k)>1.02) && !tri.every(k=>p.getX(k)>1.63) && !tri.every(k=>p.getX(k)<-1.63))
+              throw Error("Trim overlaps the active market display");
+          }
           expect(bounds.max.y).toBeLessThan(1.7);
           expect(Math.max(-bounds.min.x, bounds.max.x)).toBeLessThan(1.81);
         }

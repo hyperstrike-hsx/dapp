@@ -1,59 +1,57 @@
-# HyperStrike on HyperEVM with Remix
+# HyperStrike · Three-step trading deployment
 
-**Status on December 28, 2026** · The five baskets are recorded locally. No funds have moved. The launch date does not impose a waiting period. The registry activates the initial versions when deployed. The seven-day notice applies to later changes.
+**Staging update.** The [four-source keyless candidate](KEYLESS_SETTLEMENT.md) has separate linked baskets and a separate Remix pack. Production still uses the original configuration described below.
 
-## 1. Prepare the release
+**Hold mainnet funding.** This is the autonomous deployment. The contracts have run on a HyperEVM fork with simulated Chainlink deliveries. The workflow compiles to WASM. The production DON has not run it. DMarket passed a live exact-title check. The other two venues require authenticated size, coverage and multi-node rate checks. Follow the [settlement checklist](CRE_QUOTA.md) before deployment.
 
-- Use the reviewed commit. From the project root run `pnpm install --frozen-lockfile`, `pnpm contracts:build`, then `node --import tsx scripts/remix-pack.mjs`. The two files under `output/remix` are the self-contained Solidity source and public inputs. Verify the [basket composition](../apps/web/public/data/launch-baskets.csv) against [genesis](../config/index-genesis.json). Keep the generated files with your release records. Do not regenerate the baskets.
-- Obtain the HyperEVM admin Safe, a deployed fee treasury contract, and the separate Chainlink CRE workflow owner. Confirm the Safe can execute transactions, the treasury can handle the intended assets, and the CRE organisation can actually write to HyperEVM. Test the workflow on staging first. See [CRE configuration](CRE_ORACLE.md). Use three independent HTTPS reporters. Confirm data permissions and local eligibility for real-money trading.
-- Confirm the cap. This guide assumes **50,000 USDC per market**, not a shared 50,000 limit. If the budget is aggregate, stop before deploying ProtocolConfig. The cap and collection cannot be changed in place.
-- Use [HyperEVM mainnet](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm) in your browser wallet. Chain 999, RPC `https://rpc.hyperliquid.xyz/evm`, native HYPE for gas. Confirm [Circle USDC](https://developers.circle.com/stablecoins/usdc-contract-addresses) at `0xb88339CB7199b77E23DB6E890353E22632Ba630f`, 6 decimals. Never paste a seed or private key into Remix.
-- If enabling skin discounts, use the [skin-only launch guide](../infra/runbooks/skin-launch.md) for a new collection or verify your existing collection first. For a new one use the separately rehearsed **RangeFinishes.sol** settings in that guide. Verify recipient, 24 families, 1 HYPE price and runtime hash. Do not deploy twice. The skin payment recipient is distinct from the protocol treasury setting.
-- Export the public inputs from [.env.native.example](../.env.native.example) in your local shell. Include the reviewed collection if applicable. Supply the external review evidence described in [the release checks](../scripts/native-preflight.mjs). Run `pnpm native:deploy --rehearse` and `pnpm production:check`. Check the report names the exact clean commit and covers this Remix build. Stop on mismatch. The manual route does not enforce the script's checks automatically. Do **not** also run the broadcast script.
+## 1. Verify the data path before spending HYPE
 
-## 2. Compile and prepare the existing pool
+Run from the repository root with the approved revision, Node, pnpm and Foundry installed.
 
-1. Open [Remix](https://remix.ethereum.org/). Create HyperStrike.sol and paste the complete generated file. Select Solidity 0.8.26, optimizer on, 10,000 runs, via IR on, Cancun. For a compiler configuration file use the settings below. Keep the compiler version selected separately.
-
-```json
-{"language":"Solidity","settings":{"optimizer":{"enabled":true,"runs":10000},"viaIR":true,"evmVersion":"cancun","outputSelection":{"*":{"*":["abi","metadata","evm.bytecode","evm.deployedBytecode"]}}}}
+```sh
+pnpm install --frozen-lockfile
+pnpm contracts:build
+pnpm typecheck
+pnpm test
+node --import tsx scripts/check-direct.mts
+node --import tsx scripts/remix-pack.mjs
 ```
 
-2. Compile. In [Deploy & Run](https://remix-ide.readthedocs.io/en/latest/run.html) connect the browser wallet, check chain 999 and your deployer account. Leave transaction value at **0 wei** for every step here. Check each wallet simulation, gas estimate and receipt. Do not retry pending transactions blindly.
-3. Select **PoolSetup**. Use **At Address** to attach to the existing pool specified in inputs.txt. Never deploy a replacement pool. Call slot0 and read the fifth return value (observationCardinalityNext). If below 1,800, call increaseObservationCardinalityNext with the smaller of current + 100 and 1,800. Recheck after each confirmation. This reserves historical capacity. Verify the actual 30-minute price read before minting STRIKE.
+Supply the two marketplace credentials privately for the direct check. A zero exit is necessary but does not establish DON feasibility. Test with separate staging credentials, a staging oracle and market hub. The two targets must not share a workflow registry entry. Replace the placeholder addresses. Confirm multiple settlement deliveries and independent review of the exact source, workflow and deployed token behaviour before accepting funds.
 
-## 3. Deploy in order
+## 2. Prepare the source and pinned workflow
 
-Select each contract from the dropdown and expand Deploy to enter the fields separately, left to right. A contract name in this table means the address you recorded for that deployment. Save address, transaction hash and block number after each receipt. Use the same wallet through setMinter. Verify each contract on the explorer using the exact compiled source and settings.
+- [Remix](https://remix.ethereum.org/) takes **output/remix/HyperStrike.sol**. Compile with Solidity 0.8.26, optimizer enabled for 10,000 runs, via IR enabled, Cancun. Use Deploy & Run with a browser wallet on [HyperEVM 999](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm). Keep the transaction value at zero. Use the same externally owned account for all three creations.
+- If enabling skin discounts, verify the existing 24-family collection or deploy it separately with the [skin guide](../infra/runbooks/skin-launch.md). Check its payment recipient and runtime. This is separate from the trading fee recipient.
+- Attach PoolSetup at the existing pool in inputs.txt. Confirm slot0's fifth return value is at least 1,800. If smaller, increaseObservationCardinalityNext in steps of at most 100 to 1,800. Wait for each receipt. Confirm an actual 30-minute TWAP read. Do this before recording the deployer nonce.
+- Enable [big blocks](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/dual-block-architecture) on the funded HyperCore deployer using the evmUserModify action with usingBigBlocks true. Re-estimate on the target network.
+- The workflow needs the oracle and market hub addresses, and the oracle constructor needs the final workflow ID. Resolve this by predicting all three CREATE addresses. Use the deployer’s **next transaction nonce in decimal**, with no pending transactions. Run `node scripts/chain-plan.mjs PUBLIC_DEPLOYER_ADDRESS NONCE`. Compare its output independently with your wallet. Copy the generated output/remix/config.production.json to cre/index-oracle/config.production.json in your private release workspace. Any intervening transaction from the deployer invalidates the plan.
+- From the cre folder, after installing the CRE CLI and the index-oracle dependencies, configure the production RPC, owner and registry. Confirm chain support and the production [forwarder](https://docs.chain.link/cre/guides/workflow/using-evm-client/forwarder-directory-ts). Use the same reviewed binary and configuration for hashing and deployment. The local SDK compilation was tested with Bun 1.3.5. Keep the workflow name hs-index-oracle.
 
-| # | Contract | Constructor arguments in order | Service variable |
-|---|---|---|---|
-| 1 | ProtocolAccess | Admin Safe | Record for grants |
-| 2 | ConfigTimelock | Admin Safe | HS_CONFIG_TIMELOCK |
-| 3 | IndexRegistry | ProtocolAccess, version array, root array, methodology hash from inputs.txt | HS_INDEX_REGISTRY_ADDRESS |
-| 4 | IndexOracle | IndexRegistry, forwarder, CRE owner, name bytes10 from inputs.txt | HS_INDEX_ORACLE_ADDRESS |
-| 5 | ProtocolConfig | USDC, IndexOracle, 50000000000, verified RangeFinishes address | Record for factory |
-| 6 | STRIKEToken | Connected deployer address | HS_STRIKE_ADDRESS |
-| 7 | HsxV3Twap | Pool, HSX, WHYPE, 159, 10000 from inputs.txt | HS_HSX_TWAP_ADDRESS |
-| 8 | HsxCreReference | ProtocolAccess, same forwarder, CRE owner, name bytes10 | HS_HSX_REFERENCE_ADDRESS |
-| 9 | HsxPriceOracle | ProtocolAccess, HsxV3Twap, HsxCreReference | HS_HSX_PRICE_ORACLE_ADDRESS |
-| 10 | StrikeMinter | STRIKEToken, HSX, ProtocolAccess, HsxPriceOracle, treasury contract | HS_MINTER_ADDRESS |
-| 11 | FeeVault | USDC, treasury contract | HS_FEE_VAULT_ADDRESS |
-| 12 | SettlementManager | IndexOracle, ProtocolAccess, treasury contract | HS_SETTLEMENT_ADDRESS |
-| 13 | NativeBinaryMarket | No arguments. Leave the implementation uninitialized. | Record for factory |
-| 14 | MarketFactory | ProtocolAccess, ProtocolConfig, STRIKEToken, SettlementManager, FeeVault, NativeBinaryMarket | HS_FACTORY_ADDRESS |
+```sh
+cre workflow supported-chains
+cre workflow simulate index-oracle --target staging-settings --limits
+cre workflow hash index-oracle --target production-settings --public_key PUBLIC_WORKFLOW_OWNER
+```
 
-**After step 10**, open STRIKEToken and call setMinter with the verified StrikeMinter address. This is a one-time transaction. Read minter() back before proceeding. Never use the deployer as minter. If consciously opting out of skin discounts at step 5, use the all-zero address for the collection only.
+Use the **workflow ID**, not a file checksum. Confirm CLI flags with the installed version and [workflow commands](https://docs.chain.link/cre/reference/cli/workflow). This deployment has no workflow replacement key. Updates that change the ID require a new protocol deployment. This also fixes the settlement basket version for the life of this deployment. The workflow owner can stop publication, and cannot sign a replacement price.
 
-## 4. Authorize and verify
+## 3. Deploy only the three named entries
 
-- In the Safe transaction builder import the ProtocolAccess ABI from Remix. Target ProtocolAccess. Execute six grantRole calls with the hashes from inputs.txt. Give CONFIG_ROLE, ORACLE_ADMIN_ROLE, RAIL_ADMIN_ROLE and TREASURY_ROLE to ConfigTimelock. Give PAUSER_ROLE and RESOLUTION_ROLE to the admin Safe. Confirm each with hasRole. The deployer cannot do this for the Safe.
-- Check the five VersionScheduled logs against the launch inputs. Confirm both receivers' forwarder, workflowOwner and workflowName, the two-day timelock, pilotCap, collateral, collection and factory wiring. Record the first deployment block as HS_DEPLOYMENT_BLOCK. Set HS_COLLATERAL_ADDRESS to USDC. Keep keeper secrets on the keeper host only.
+Read output/remix/inputs.txt. Paste each constructor field separately in Remix, in this order.
 
-## 5. Start services outside Remix
+1. **HyperStrikeOracle** takes production forwarder, public workflow owner, bytes32 workflow ID, five version IDs as one array, five composition roots as one array, methodology hash. Require the exact predicted oracle address, pinnedWorkflow, forwarder, workflowOwner and all five registered roots. Stop on any mismatch.
+2. **HyperStrikeToken** takes that oracle address and the fee recipient payable address. Verify the recipient can accept native HYPE and claim USDC. It receives no admin rights. The constructor creates the minter, 10- and 30-minute TWAP adapters on the same pool and a cross-check contract. Both use HyperCore HYPE pricing. This checks short-term divergence, with no independent HSX venue.
+3. **HyperStrikeMarkets** takes that token address and the verified finish collection address. Use the zero address only to disable discounts permanently. The constructor creates the pricing policy, fee vault and market implementation. Verify oracle(), strike(), fees(), config(), collateral, pilotCap() of 50000000000 raw USDC, minter() and the immutable collection. Save receipts and source verification. Restore small blocks afterwards.
 
-1. Populate service variables from the table. On each reporter run `pnpm oracle:daemon --dry-run` with the same genesis and no optional relay key. Then run `pnpm oracle:daemon` continuously with distinct HS_REPORTER_ID, HTTPS proxy and HS_REPORTER_HOST configured. Give one keeper a dedicated funded HS_KEEPER_KEY. Verify all three /observations/<slot> responses.
-2. Follow [CRE deployment](CRE_ORACLE.md) with the actual registry, oracle, reference receiver and reporter URLs. Keep the workflow name hs-index-oracle. Verify repeated confirmed onchain updates and a valid HSX quote. Without these, stop.
-3. Start `pnpm chain:index --watch` and `pnpm --filter @hyperstrike/api start` with the same persistent database and configuration. Verify /v1/oracle/status, /v1/indexes, /v1/markets and /v1/opportunities. Reverse proxy /v1 to that service.
-4. Set VITE_DATA_MODE=api, VITE_NATIVE_FACTORY_ADDRESS=MarketFactory, VITE_COLLATERAL_ADDRESS=USDC, VITE_STRIKE_MINTER_ADDRESS=StrikeMinter, VITE_STRIKE_ADDRESS=STRIKEToken, VITE_FEE_VAULT_ADDRESS=FeeVault and VITE_RANGE_FINISH_ADDRESS=RangeFinishes on Vercel. Substitute addresses, never contract names. Build and verify the preview before promoting. Do not put keys in web variables.
-5. Follow [Opening day](TRADING_DAY.md) for a single pilot, then the remaining four. Verify a fresh official price, approve and burn 1 STRIKE and provide 100–12,500 USDC per market. Traders approve USDC and confirm BUY separately, then SELL before the cutoff or redeem after resolution. Confirm the complete lifecycle in rehearsal before accepting deposits.
+These are three manual deployments. Helper contracts and future market clones have their own addresses. No role grants, separate minter wiring, price signing wallet or human resolution vote are required.
+
+## 4. Start publication and trading
+
+1. Deploy and activate the reviewed Chainlink workflow with the same target, binary, owner and configuration used for its hash. Verify the ID. Verify staging Published events for due baskets at confidence of at least 8,500 and a working onchain STRIKE quote. No prices are published on idle days.
+2. Build the static site with `VITE_DATA_MODE=chain` and `VITE_NATIVE_FACTORY_ADDRESS` set to the **verified** HyperStrikeMarkets address. Optional public settings are VITE_HYPEREVM_RPC and VITE_RANGE_FINISH_ADDRESS. No secrets go in this build. Run `pnpm --filter @hyperstrike/web build` then `pnpm static:check`. Check the wallet against chain 999 and compare the UI with direct contract reads.
+3. In Create, select an index, direction, daily, weekly or monthly expiry and a fixed positive level with up to two decimals. Review the exact question. There is no opening price report or percentage MOVE market. Each new market burns 1 STRIKE and takes 100 to 12,500 USDC in liquidity. Creators can mint STRIKE by burning HSX and paying the quoted HYPE. Verify the quote and approve each allowance separately. Identical questions cannot be created twice.
+4. Traders choose YES or NO, approve USDC to the registered market, then confirm BUY. SELL before 15:45 UTC on expiry day or wait for settlement around 16:00 UTC. All markets on this hub share a **50,000 USDC** locked collateral cap. Outstanding unredeemed collateral still counts.
+5. Anyone can call settle(market) or use the ticket’s settlement button. The caller pays gas and supplies no outcome. The contract computes the median using signed slots in ±5 minutes, then ±15 or ±60 if required. The first possible finalization is 16:09 UTC after the last sample’s publication window. If still unavailable after 24 hours, anyone may settle INVALID. Winning units redeem for 1 USDC, losing units for zero and INVALID for half per side with rounding. Claims, creator pool redemption and fee withdrawal are separate transactions. No discretionary challenge period exists on this route.
+
+**Trust boundaries.** The protocol depends on the selected marketplaces, Chainlink execution and availability, the chain, and USDC. Trading does not check feed liveness. A workflow outage can leave markets open until the scheduled close. No one can manually repair missing prices. Unavailability can lead to half-value INVALID payouts, which may differ from a trader’s entry price. Static charts are indicative only.

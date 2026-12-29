@@ -2877,6 +2877,8 @@ export function createProps(kit: Kit, options: { seed?: number } = {}): Props {
     });
     uniteParts(parts);
     parts[0].userData.looseCargo = true;
+    const pulp:Record<string,number>={orange:0xff9a26,lemon:0xffe786,apple:0xffedbb,pomegranate:0xb00725,melon:0xffbf79,watermelon:0xf22c42,bananas:0xffebaf,tomato:0xe32d19,pepper:0xb5ca46,onion:0xf9e4f6,garlic:0xfff1cc};
+    if(pulp[kind])for(const mesh of parts)mesh.userData.pulp=pulp[kind];
     if (kind === "drum") for (const mesh of parts) mesh.userData.barrel = true;
     const hazard = kind === "drum" ? "fuel" : /^(drumPlastic|keg|cask|amphora|jar$|bottle)/.test(kind) ? "liquid" : null;
     if (hazard) for (const mesh of parts) {

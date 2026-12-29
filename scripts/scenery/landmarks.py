@@ -1256,6 +1256,21 @@ def crest(name):
     }[name]
     box(base, (0, 0, 1.139), (3.48, 0.341, 0.074), group="Crown")
     for s in [-1, 1]:
+        # Return the cornice into a pair of fluted jambs with stepped
+        # capitals. Keep everything outside the display and pivot envelope.
+        x = s * 1.705
+        box(base, (x, -.054, .623), (.083, .238, .912), group="Crown")
+        for height, span in [(.19,.132),(.24,.114),(.98,.108),(1.028,.137)]:
+            box(finish,(x,-.065,height),(span,.298,.028),group="Crown")
+        for j in [-1,0,1]:
+            u=x+.027*j
+            if carving or green:
+                rod(tint if not j else finish,(u,-.18,.25),(u,-.18,.97),.013,8,"Crown")
+            else:
+                box(tint if not j else finish,(u,-.181,.612),(.013,.023,.704),group="Crown")
+        for height in [.297,.91]:
+            rod(finish,(x,-.18,height),(x,-.207,height),.027,6,"Crown",.019)
+            rod(DARK,(x,-.207,height),(x,-.21,height),.012,6,"Crown",0)
         box(finish, (s * 1.697, -0.033, 1.118), (0.118, 0.414, 0.153), group="Crown")
         box(tint, (s * 0.891, -0.182, 1.145), (1.513, 0.029, 0.039), group="Crown")
         for i in range(3):
@@ -1376,6 +1391,62 @@ def crest(name):
                 tilt=a,
             )
         rod(finish, c - Y * 0.084, c - Y * 0.123, 0.045, 12, "Crown")
+
+
+# Raised trade marks are part of the vessel, so they follow the same
+# fracture and removal as the wall beneath them. Dimensions in metres.
+def maker(name, kind):
+    marks = {
+        "foundry":"ARC", "reactor":"N2", "hangar":"AIR", "dam":"H2",
+        "yard":"RAIL", "outpost":"ICE", "eclipse":"O2",
+        "atoll":"REEF", "canal":"PORT", "jungle":"TEA", "hospital":"ER",
+        "cinema":"FILM", "office":"CAFE", "rooftop":"NEON", "metro":"LINE",
+        "docks":"PIER", "vault":"MINT",
+    }
+    if kind == "Pottery":
+        petals, glaze = {
+            "courtyard":(8,JADE), "bazaar":(6,GOLD), "piazza":(9,IVORY),
+            "glasshouse":(4,MOSS), "ruin":(7,TEAK), "matsuri":(5,IVORY),
+            "cathedral":(12,GOLD),
+        }[name]
+        for a in angles(3):
+            c=polar(a,.264,.363)
+            axis=polar(a,1,0)
+            rod(DARK,c-axis*.018,c+axis*.014,.068,20)
+            for b in angles(petals):
+                tip=Z*cos(b)+axis.cross(Z)*sin(b)
+                rod(glaze,c+axis*.015+tip*.016,c+axis*.015+tip*.057,.011,6,end=.003)
+            rod(GOLD,c+axis*.012,c+axis*.025,.014,10)
+        return
+    letters = {
+        "A":"25755","C":"34443","E":"74647","F":"74644","H":"55755",
+        "I":"72227","L":"44447","M":"57755","N":"57775","O":"25552",
+        "P":"65644","R":"65655","T":"72222","2":"61647",
+    }
+    crate=kind=="Case"
+    r,h = (.225,.248) if crate else (.183,.407) if kind=="Pressure" else (.202,.245)
+    step=.011
+    code=marks[name]
+    # Enamel escutcheon with a rolled metal rim and slotted screws.
+    box(GOLD,(0,-r,h),(.231,.017,.106))
+    box(DARK,(0,-r-.009,h),(.222,.006,.097))
+    for sign in (-1,1):
+        centre=V((sign*.098,-r-.012,h))
+        rod(STEEL,centre,centre+front*.004,.007,8)
+        box(IRON,centre+front*.005,(.009,.002,.0016))
+    for i,letter in enumerate(code):
+        for row,digit in enumerate(letters[letter]):
+            for x in range(3):
+                if int(digit)&(4>>x):
+                    box(IVORY,((4*i+x-2*len(code)+1)*step,-r-.013,h+(2-row)*step),(.0108,.003,.0108))
+    if kind=="Case":
+        # Close the bottom of the case, including a separate inner surface.
+        for i in range(4):
+            box(TEAK,(0,(i-1.5)*.09,.028),(.546,.089,.023))
+    if kind=="Pressure":
+        for i in range(11):
+            a=(i-5)*.39
+            box(IRON,(.046*sin(a),-.15,.804+.046*cos(a)),(.003,.005,.012),tilt=a)
 
 
 def stock(name):
@@ -1641,6 +1712,7 @@ def export(name, opts):
         crest(name)
         main = parts.pop("Body")
         kind = stock(name)
+        maker(name, kind)
         cargo = parts.pop("Body")
         cargo.name = kind
         parts[kind] = cargo

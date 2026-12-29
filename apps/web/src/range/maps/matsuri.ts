@@ -1,3 +1,6 @@
+import { joinery } from "../joinery";
+import { uniteParts } from "../fracture";
+import { beforeRemoval } from "../breakables";
 import { gilding } from "./sculpture";
 import * as T from "three";
 import { gateCraft, petalStorm } from "./sakura";
@@ -35,10 +38,10 @@ export function festival(
     coal = mat(0x171421, 0.55, 0.24);
   const timber = s.photo("lacquered_cherry_wood", 0x903626),
     stone = s.photo("sandstone_cracks", 0x817573);
-  const tile = s.photo("corrugated_iron_02", 0x25354b, 14);
+  const tile = s.photo("kawara", 0x607a93, 4);
   tile.side = T.DoubleSide;
   const bronze = mat(0x9a7046, 0.37, 0.65);
-  const newBeam = new T.BoxGeometry(),
+  const newBeam = joinery("lintel", 1, 1, 1, 1).rotateY(Math.PI / 2),
     roof = eaves(),
     shaft = new T.CylinderGeometry(0.96, 1, 1, 18);
   const cylinder = (
@@ -65,19 +68,9 @@ export function festival(
     }),
   );
   const bulb = new T.SphereGeometry(1, 14, 10);
-  const rib = new T.TorusGeometry(1, 0.023, 4, 16).rotateX(1.571);
-  function lantern(x: number, y: number, z: number, r: number, warm: boolean) {
-    put(bulb, warm ? paper : silk, [x, y, z], [r, r * 1.34, r]);
-    for (const d of [-1, 1]) {
-      cylinder(coal, x, y + d * r * 1.26, z, 0.47 * r, 0.23 * r);
-      cylinder(gold, x, y + d * r * 1.11, z, 0.58 * r, 0.079 * r);
-    }
-    for (let i = -3; i <= 3; i++) {
-      const rad = r * Math.sqrt(1 - (i * 0.22) ** 2);
-      put(rib, bronze, [x, y + i * 0.295 * r, z], [rad, r, rad]);
-    }
-    cylinder(red, x, y - r * 1.75, z, r * 0.075, r * 0.83);
-  }
+  // Every fitting shares one slot across shell, caps, ribs and tassel.
+  const lanterns: [number, number, number][][] = [[], []];
+  const lampLoss = [0, 0, 0];
   // Retaining walls, vermilion rails and spaced stone lantern plinths.
   for (const d of [-1, 1]) {
     box(stone, 10.36 * d, -1.27, -10, 0.7, 3.8, 42);
@@ -106,8 +99,8 @@ export function festival(
       for (const y of [1.64, 6.86, 8.17]) cylinder(gold, x, y, z, 0.49, 0.115);
       box(coal, x, 8.38, z, 1.34, 0.33, 1.35);
     }
-    box(red, 0, 6.67, z, 20.5, 0.44, 0.61);
-    box(red, 0, 8.51, z, 21, 0.58, 1.06);
+    put(newBeam, red, [0, 6.67, z], [20.5, 0.44, 0.61]);
+    put(newBeam, red, [0, 8.51, z], [21, 0.58, 1.06]);
     box(coal, 0, 8.92, z, 21.4, 0.33, 1.37);
     for (const d of [-1, 1]) {
       put(
@@ -131,9 +124,58 @@ export function festival(
       const x = i * 1.055,
         y = 5.03 + 0.013 * i * i;
       cylinder(coal, x, (6.48 + y) / 2, z, 0.018, 6.48 - y);
-      lantern(x, y, z, 0.29, i % 3 !== 0);
+      lanterns[i % 3 === 0 ? 0 : 1].push([x, y, z]);
     }
   }
+  const r = 0.29,
+    rib = kit.track(new T.TorusGeometry(1, 0.023, 4, 16).rotateX(Math.PI / 2));
+  lanterns.forEach((at, index) => {
+    const parts: T.InstancedMesh[] = [];
+    const mount = (
+      g: T.BufferGeometry,
+      m: T.Material,
+      height: number,
+      radius: number,
+      length: number,
+    ) => {
+      const mesh = kit.track(
+        kit.instances(
+          g,
+          m,
+          at.map(([x, y, z]) => ({
+            position: [x, y + height, z],
+            scale: [radius, length, radius],
+          })),
+          true,
+          false,
+        ),
+      );
+      mesh.userData.walkThrough = true;
+      mesh.userData.assembly = true;
+      parts.push(mesh);
+    };
+    mount(bulb, index ? paper : silk, 0, r, 1.34 * r);
+    for (const d of [-1, 1]) {
+      mount(shaft, coal, d * r * 1.26, 0.47 * r, 0.23 * r);
+      mount(shaft, gold, d * r * 1.11, 0.58 * r, 0.079 * r);
+    }
+    for (let i = -3; i <= 3; i++)
+      mount(rib, bronze, i * 0.295 * r, r * Math.sqrt(1 - (i * 0.22) ** 2), r);
+    mount(shaft, red, -1.75 * r, 0.075 * r, 0.83 * r);
+    Object.assign(parts[0].userData, {
+      strength: 1,
+      cardboard: true,
+      impact: "wood",
+    });
+    uniteParts(parts);
+    beforeRemoval.set(parts[0], (slot) => {
+      const [x, , z] = at[slot];
+      if (Math.abs(z + 3.78) < 0.1) lampLoss[x > 0 ? 0 : 1]++;
+      if (Math.abs(z + 15.8) < 0.1) lampLoss[2]++;
+      at[slot] = at[at.length - 1];
+      at.pop();
+    });
+  });
   for (const [x, z, k] of [
     [18, -52, 1.83],
     [-26, -34, 1.58],
@@ -377,6 +419,21 @@ export function festival(
       );
     }
   put(roof, tile, [-7.95, 3.51, 4.3], [1.53, 1.2, 0.95]);
+  // Glazed kawara discs along the flared front and back edges of the bell house.
+  const cap = new T.CylinderGeometry(0.062, 0.062, 0.105, 16).rotateX(
+    Math.PI / 2,
+  );
+  const lip = new T.TorusGeometry(0.051, 0.006, 5, 16);
+  const boss = new T.SphereGeometry(0.021, 8, 6);
+  for (const side of [-1, 1])
+    for (let i = -11; i <= 11; i++) {
+      const u = i / 12,
+        x = -7.95 + 1.53 * u,
+        y = 3.51 + 1.2 * 0.21 * u ** 4;
+      put(cap, coal, [x, y, 4.3 + side * 0.95]);
+      put(lip, bronze, [x, y, 4.3 + side * 1.004]);
+      put(boss, gold, [x, y, 4.3 + side * 1.004]);
+    }
   for (const x of [-8.84, -7.06]) {
     for (const y of [0.23, 0.76, 2.4, 3.05])
       box(gold, x, y, 4.3, 0.235, 0.086, 0.275);
@@ -417,7 +474,13 @@ export function festival(
       dt,
     );
     silk.emissiveIntensity = paper.emissiveIntensity * 0.75;
-    for (const l of lamps) l.intensity = paper.emissiveIntensity * 17;
+    lamps.forEach(
+      (l, i) =>
+        (l.intensity =
+          paper.emissiveIntensity *
+          17 *
+          Math.max(0, 1 - lampLoss[i] / [7, 8, 15][i])),
+    );
   });
   return {
     startle: life.startle,

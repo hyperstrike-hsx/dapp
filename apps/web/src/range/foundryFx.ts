@@ -110,7 +110,7 @@ export function foundryDebris(parent: THREE.Group, texture: THREE.Texture) {
       plume(now, start, axis, 1.35, 0.49, 0.33, 0xb7bdc3);
       plume(now, start, axis, 0.32, 0.27, 0.12 + 0.23 * heat, 0x939fa7);
     },
-    impact(now: number, at: THREE.Vector3, normal: THREE.Vector3, kind: Impact) {
+    impact(now: number, at: THREE.Vector3, normal: THREE.Vector3, kind: Impact,pulp?:number) {
       if (kind === "display") return;
       if (kind === "steel") {
         plume(now, at, normal, 0.68, 0.39, 0.39, 0x778389);
@@ -118,7 +118,7 @@ export function foundryDebris(parent: THREE.Group, texture: THREE.Texture) {
       }
       const grains = kind === "sand" || kind === "snow";
       const wood = kind === "wood";
-      const color = {sand:0xd9b583,snow:0xe3f4ff,carpet:0x918481,wood:0xcd995f,brick:0xb0674b,concrete:0xc0b9a7}[kind];
+      const color = pulp ?? {sand:0xd9b583,snow:0xe3f4ff,carpet:0x918481,wood:0xcd995f,brick:0xb0674b,concrete:0xc0b9a7}[kind];
       if (kind === "carpet") {
         plume(now, at, normal, .14, .24, .39, color);
         return;
@@ -141,8 +141,12 @@ export function foundryDebris(parent: THREE.Group, texture: THREE.Texture) {
           chip.v.set(Math.sin(angle)*speed, .45 + (1-spread)*2.5 + Math.random()*.55, Math.cos(angle)*speed);
           chip.scale.set(.004,.006,.003).multiplyScalar((.44 + Math.random()) * (kind === "snow" ? 1.65 : 1));
         }
+        if(pulp){
+          chip.v.addScaledVector(normal,Math.random()*1.4);
+          chip.scale.set(.011,.019,.013).multiplyScalar(i%5===0?.34:.32+Math.random());
+        }
         chip.born = now;
-        shards.setColorAt(index, tint.setHex(color).multiplyScalar(0.55 + Math.random()));
+        shards.setColorAt(index, tint.setHex(pulp&&i%5===0?0xf9e5ac:color).multiplyScalar(0.55 + Math.random()));
         shards.count = Math.max(shards.count, index + 1);
       }
       shards.instanceColor!.needsUpdate = true;

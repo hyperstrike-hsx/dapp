@@ -1,9 +1,10 @@
+import { joinery } from "./joinery";
 import { hazardBody } from "./hazards";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { brushedMetal, paintedSteel, pbrMaterial, steel, tile } from "./pbr";
-import { BRAND, FIRE_SHADER, STRIKE_ORANGE, canvasTexture, createKit, hazardTexture, iBeam, jerseyBarrier, projectUv, softBox, softDiscTexture, worldBox, type RangeEnvironment, type RangeOptions, type Transform } from "./kit";
+import { BRAND, FIRE_SHADER, STRIKE_ORANGE, canvasTexture, createKit, hazardTexture, jerseyBarrier, projectUv, softBox, softDiscTexture, worldBox, type RangeEnvironment, type RangeOptions, type Transform } from "./kit";
 import { createBreakables } from "./breakables";
 import { foundryWater } from "./puddles";
 import { FOUNDRY_FLOOR } from "./foundryLook";
@@ -205,7 +206,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
     return runs;
   };
   side2.forEach((side, row) => {
-    place(new THREE.Mesh(worldBox(0.7, 8, 48, 2.4), claddingMaterial), side * 10, 4, -9, true, true);
+    place(new THREE.Mesh(joinery("panel", 0.7, 8, 48, 2.4), claddingMaterial), side * 10, 4, -9, true, true);
     // Brickwork at true brick size, with a second UV set addressing its strip of the light map.
     const brickwork = worldBox(0.12, 4.2, 42, 1.3);
     const position = brickwork.attributes.position, lightUv = new Float32Array(position.count * 2);
@@ -219,15 +220,15 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   // Cast kerb at the foot of the brickwork, broken at every door, and a steel capping above it.
   place(new THREE.Mesh(mergeGeometries(side2.flatMap((side) => wallRuns(side, -30, 12).map(([a, b]) => softBox(0.3, 0.32, b - a, 0.03, 2.2).translate(side * 9.48, 0.16, (a + b) / 2)))), concrete), 0, 0, 0, false, true);
   instances(worldBox(0.2, 0.09, 42, 1.4), structural, side2.map((side) => T(side * 9.56, 4.44, -9)), false, false);
-  place(new THREE.Mesh(worldBox(20, 7, 0.6, 2.4), claddingMaterial), 0, 3.5, -29, true, true);
-  place(new THREE.Mesh(worldBox(20, 8, 0.6, 2.4), claddingMaterial), 0, 4, 10, true, true);
+  place(new THREE.Mesh(joinery("panel", 20, 7, 0.6, 2.4), claddingMaterial), 0, 3.5, -29, true, true);
+  place(new THREE.Mesh(joinery("panel", 20, 8, 0.6, 2.4), claddingMaterial), 0, 4, 10, true, true);
 
   // Small repeated fittings need one chamfer. Avoid hundreds of triangles per end cap in all three passes.
   const fitting = (w: number,h: number,d: number,r: number,metres: number) =>
     projectUv(new RoundedBoxGeometry(w,h,d,1,r), metres);
 
   // ---- Structure -----------------------------------------------------------
-  instances(iBeam(0.44, 0.46, 6.25, 0.045, 0.035), structural, bayZ.flatMap((z) => [-9.42, 9.42].map((x) => ({ position: [x, 0, z] as [number, number, number], rotation: [0, Math.PI / 2, 0] as [number, number, number] }))));
+  instances(joinery("steel", 0.44, 6.25, 0.46, 1.4).translate(0, 3.125, 0), structural, bayZ.flatMap((z) => [-9.42, 9.42].map((x) => ({ position: [x, 0, z] as [number, number, number], rotation: [0, Math.PI / 2, 0] as [number, number, number] }))));
   // Base plates with anchor bolts.
   instances(worldBox(0.62, 0.035, 0.6, 1.4), structural, bayZ.flatMap((z) => [-9.4, 9.4].map((x) => ({ position: [x, 0.018, z] as [number, number, number] }))), false, false);
   instances(new THREE.CylinderGeometry(0.022, 0.022, 0.05, 6), darkMetal, bayZ.flatMap((z) => [-9.4, 9.4].flatMap((x) => [[-0.25, -0.24], [0.25, -0.24], [-0.25, 0.24], [0.25, 0.24]].map(([ox, oz]) => ({ position: [x + ox, 0.05, z + oz] as [number, number, number] })))), false, false);
@@ -244,7 +245,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
 
   // Open-web roof trusses.
   const trussZ = [8, 1.8, -4.4, -10.6, -16.8, -23];
-  instances(worldBox(19.3, 0.11, 0.15, 1.4), structural, trussZ.flatMap((z) => [6.14, 5.72].map((y) => ({ position: [0, y, z] as [number, number, number] }))), false);
+  instances(joinery("lintel", 19.3, 0.11, 0.15, 1.4), structural, trussZ.flatMap((z) => [6.14, 5.72].map((y) => ({ position: [0, y, z] as [number, number, number] }))), false);
   const webRun = 1.2, webRise = 0.42, webAngle = Math.atan2(webRise, webRun);
   instances(worldBox(Math.hypot(webRun, webRise), 0.05, 0.05, 1.4), structural, trussZ.flatMap((z) => Array.from({ length: 16 }, (_, index) => ({
     position: [-9 + webRun / 2 + index * webRun, 5.93, z] as [number, number, number],

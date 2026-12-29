@@ -577,6 +577,7 @@ export function destruction(
     nearest = new T.Vector3(),
     probe = new T.Raycaster();
   function spread(fire: Heat) {
+    for(const obj of range.shootable) obj.userData.igniteFragments?.(fire.point,fx.spread);
     let target: T.Intersection | undefined;
     let distance = fire.source.userData.hazard === "vehicle" ? 2.4 : 1.55;
     for (const object of combustible) {
@@ -856,6 +857,10 @@ export function destruction(
       const mat = Array.isArray(mesh.material)
         ? mesh.material[hit.face?.materialIndex ?? 0]
         : mesh.material;
+      if(key.userData.pulp){
+        retire(mesh,slot,erase,hit.point);
+        return true;
+      }
       const kind = key.userData.impact ?? impactSurface(mat);
       const wood = kind === "wood",
         steel = kind === "steel";

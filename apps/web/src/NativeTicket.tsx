@@ -12,6 +12,8 @@ import {
 } from "./nativeClient";
 import type { IndicativeIndex } from "@hyperstrike/market-types";
 import { BasketBreakdown } from "./IndicativeIndex";
+import { CHAIN_ENABLED } from "./dataMode";
+import { settleMarket } from "./chainRead";
 export type NativeRecord = {
   address: string;
   creator: string;
@@ -147,11 +149,19 @@ export function NativeTicket({
         <span className="overline">HYPEREVM / NATIVE MARKET</span>
         <h2>{question(record.definition)}</h2>
         <p className="ticket-disclosure">
+          {CHAIN_ENABLED && record.definition.template==="LEVEL" && <>Exact level {formatUnits(record.definition.thresholdE8,8)} points<br /></>}
           Creator {record.creator}
           <br />
           Closes{" "}
           {new Date(record.definition.tradeCloseTime * 1000).toISOString()}
         </p>
+        {CHAIN_ENABLED && Date.now()/1000>=record.definition.resolutionTime && (!quote||quote.state<4) &&
+          <button className="secondary full" disabled={busy} onClick={async()=>{
+            setBusy(true);setError("");
+            try {await settleMarket(record.address,record.definition);await refresh();}
+            catch(e){setError(e instanceof Error?e.message:"Awaiting Chainlink observations");}
+            finally{setBusy(false);}
+          }}>Settle with Chainlink · Check claims</button>}
         <MarketProgress definition={record.definition} index={index}/>
         <BasketBreakdown index={index} compact />
         <div className="trade-tabs">

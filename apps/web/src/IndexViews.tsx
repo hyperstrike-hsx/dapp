@@ -11,8 +11,9 @@ import {
 } from "@hyperstrike/market-types";
 import { integratedCost, WAD } from "@hyperstrike/sdk";
 import { createNativeMarket, nativeConfig } from "./nativeClient";
+import { recentPrices } from "./chainRead";
 import { MintAction } from "./MintAction";
-import { API_ENABLED } from "./dataMode";
+import { CHAIN_ENABLED } from "./dataMode";
 import { PreviewDetail, SignedChart } from "./IndicativeIndex";
 import type { IndicativeIndex } from "@hyperstrike/market-types";
 const human = (v: number) =>
@@ -82,26 +83,12 @@ export function IndexDetail({
     let alive = true;
     setHistory([]);
     setComposition(null);
-    if (!API_ENABLED) return;
-    fetch(`/v1/indexes/${index.indexId}/history`)
-      .then((r) => (r.ok ? r.json() : []))
-      .then((rows) => {
-        if (alive && Array.isArray(rows))
-          setHistory(
-            rows.filter((p: HistoryPoint) => p.provenance === "CANONICAL"),
-          );
-      })
-      .catch(() => {});
-    fetch(`/v1/indexes/${index.indexId}/composition`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((row) => {
-        if (alive) setComposition(row);
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [index.indexId]);
+    if (!CHAIN_ENABLED) return;
+    void recentPrices(index.indexId).then(({rows,basket})=>{
+      if(alive){setHistory(rows);setComposition(basket);}
+    }).catch(()=>{});
+    return ()=>{alive=false};
+  }, [index.indexId,obs?.observedAt]);
   return (
     <div className="index-detail">
       <button className="text-link" onClick={onBack}>
@@ -112,8 +99,8 @@ export function IndexDetail({
       <section className="index-observation">
         <div>
           <span>
-            {API_ENABLED
-              ? "CURRENT CANONICAL OBSERVATION"
+            {CHAIN_ENABLED
+              ? "LAST SIGNED SETTLEMENT SAMPLE"
               : "CANONICAL ORACLE · NOT ENABLED IN STATIC DEMO"}
           </span>
           <strong>
@@ -147,7 +134,7 @@ export function IndexDetail({
           </p>
           <p>
             Reference prices use the weighted median of changes in lowest asks
-            across the venues listed above, with outlier rejection and
+            across DMarket, Waxpeer, Market.CSGO and optionally White.Market, with outlier rejection and
             liquidity weights capped at 40%. At least three venues read
             directly must agree.
           </p>
@@ -155,12 +142,11 @@ export function IndexDetail({
         <section>
           <h3>Confidence & continuity</h3>
           <p>
-            Healthy ≥90%. Degraded 75–89.99%. Unsafe values cannot create
-            markets or settle. Missing weight up to 10% redistributes
+            Settlement requires at least 85% confidence. Missing weight up to 10% redistributes
             proportionally.
           </p>
           <p>
-            The public basket is reviewed monthly. Onchain changes require at least seven days’ notice and use the registered version.
+            The public basket is reviewed monthly. Settlement follows the version registered onchain.
           </p>
         </section>
         <section>
@@ -168,7 +154,7 @@ export function IndexDetail({
           {composition ? (
             <>
               <p>
-                Committee configuration · {composition.versionId.slice(0, 12)}…
+                Registered version · {composition.versionId.slice(0, 12)}…
               </p>
               <div className="composition-list">
                 {composition.constituents.map((c) => (
@@ -199,7 +185,7 @@ export function CreatorForm({
   onNotice: (s: string) => void;
 }) {
   const [ticker, setTicker] = useState(INDEXES[0].ticker),
-    [template, setTemplate] = useState<"LEVEL" | "MOVE">("MOVE"),
+    [template, setTemplate] = useState<"LEVEL" | "MOVE">(CHAIN_ENABLED ? "LEVEL" : "MOVE"),
     [expiry, setExpiry] = useState<Expiry>("WEEKLY"),
     [direction, setDirection] = useState<"UP" | "DOWN">("UP"),
     [threshold, setThreshold] = useState(0),
@@ -208,11 +194,14 @@ export function CreatorForm({
   const index = INDEXES.find((i) => i.ticker === ticker)!,
     ref = canonical[index.indexId];
   const value = BigInt(ref?.valueE8 ?? "0");
-  const thresholds =
+  const [level,setLevel]=useState("");
+  const thresholds = CHAIN_ENABLED ? [] :
     template === "LEVEL"
       ? ref ? levelThresholds(value, expiry):[]
       : moveThresholds(expiry);
-  const t = thresholds[Math.min(threshold, thresholds.length - 1)]??0n;
+  const [whole,fraction=""] = level.split(".");
+  const t = CHAIN_ENABLED ? (/^\d{1,10}(?:\.\d{1,2})?$/.test(level)
+    ? BigInt(whole)*100000000n+BigInt(fraction.padEnd(2,"0"))*1000000n : 0n) : thresholds[Math.min(threshold, thresholds.length - 1)]??0n;
   const resolutionTime = expiryTime(expiry, Math.floor(Date.now() / 1000));
   const d: MarketDefinition = {
     template,
@@ -226,31 +215,16 @@ export function CreatorForm({
     settlementPolicyId: SETTLEMENT_POLICY_ID,
   };
   const healthy =
-    API_ENABLED &&
+    CHAIN_ENABLED &&
     nativeConfig.factory && nativeConfig.strike && nativeConfig.collateral &&
-    ref && ref.status === "HEALTHY" && ref.observedAt <= Date.now()/1000 &&
-    ref.confidenceBps >= 9000 &&
-    Date.now() / 1000 - ref.observedAt <= 300;
+    t>0n && template==="LEVEL";
   const launch = async () => {
-    if (!API_ENABLED) {
+    if (!CHAIN_ENABLED) {
       onNotice("Live market creation is not enabled in this static demo.");
       return;
     }
     setBusy(true);
     try {
-      const r = await fetch("/v1/markets/prepare", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
-          { definition: d, initialLiquidity: seed },
-          (_, v) => (typeof v === "bigint" ? v.toString() : v),
-        ),
-      });
-      const response = await r.json();
-      if (!r.ok) throw new Error(response.error);
-      if (response.chainId !== 999 || response.to?.toLowerCase() !== nativeConfig.factory?.toLowerCase()) {
-        throw Error("Factory mismatch. Check the deployment before approving funds.");
-      }
       onNotice(`Market created: ${await createNativeMarket(d, expiry, seed)}`);
     } catch (e) {
       onNotice(e instanceof Error ? e.message : "Creation failed");
@@ -268,29 +242,14 @@ export function CreatorForm({
           An open market.
         </h1>
         <p>
-          Every opportunity follows a canonical grid. Choose the market; the
-          index and settlement rules stay immutable.
+          Choose a fixed level in index points. Chainlink samples the basket around expiry. The level cannot change after creation.
         </p>
       </div>
-      {API_ENABLED && <section className="starter-board" aria-label="Weekly starter markets">
-        <h2>Weekly openings</h2>
-        <p>Choose an index to review its nearest weekly level. Each market needs one STRIKE and a separate liquidity deposit.</p>
-        <div>{INDEXES.map(i=>{
-          const mark=canonical[i.indexId], now=Date.now()/1000;
-          const ready=mark?.status==="HEALTHY" && mark.confidenceBps>=9000 && mark.observedAt<=now && now-mark.observedAt<=300;
-          const target=ready?levelThresholds(BigInt(mark.valueE8),"WEEKLY")[2]:undefined;
-          return <button type="button" key={i.indexId} disabled={!target}
-            onClick={()=>{setTicker(i.ticker);setTemplate("LEVEL");setExpiry("WEEKLY");setDirection("UP");setThreshold(2);}}>
-            <strong>{i.ticker}</strong>
-            <span>{target ? "≥ "+human(Number(target)/1e8) : "Awaiting oracle"}</span>
-          </button>
-        })}</div>
-      </section>}
       <div className="creator-form">
         <section>
           <label className="native-input">
             <span>01 / INDEX</span>
-            <select value={ticker} onChange={(e) => setTicker(e.target.value)}>
+            <select value={ticker} onChange={(e) => {setTicker(e.target.value); setLevel("")}}>
               {INDEXES.map((i) => (
                 <option key={i.ticker}>{i.ticker}</option>
               ))}
@@ -299,14 +258,14 @@ export function CreatorForm({
           <div className="form-pair">
             <label className="native-input">
               <span>02 / TEMPLATE</span>
-              <select
+              <select disabled={CHAIN_ENABLED}
                 value={template}
                 onChange={(e) =>
                   setTemplate(e.target.value as "LEVEL" | "MOVE")
                 }
               >
-                <option disabled={!ref}>LEVEL</option>
-                <option>MOVE</option>
+                <option disabled={!CHAIN_ENABLED && !ref}>LEVEL</option>
+                {!CHAIN_ENABLED && <option>MOVE</option>}
               </select>
             </label>
             <label className="native-input">
@@ -333,7 +292,9 @@ export function CreatorForm({
               </select>
             </label>
             <label className="native-input">
-              <span>05 / CANONICAL STRIKE</span>
+              <span>05 / FIXED LEVEL</span>
+              {CHAIN_ENABLED ? <input inputMode="decimal" placeholder="Index points" value={level}
+                onChange={e=>setLevel(e.target.value)} /> :
               <select
                 value={Math.min(threshold, thresholds.length - 1)}
                 onChange={(e) => setThreshold(Number(e.target.value))}
@@ -344,7 +305,7 @@ export function CreatorForm({
                     {template === "MOVE" ? "%" : ""}
                   </option>
                 ))}
-              </select>
+              </select>}
             </label>
           </div>
           <label className="native-input">
@@ -364,9 +325,10 @@ export function CreatorForm({
         </section>
         <aside>
           <span className="overline">IMMUTABLE MARKET REVIEW</span>
-          <h2>{question(d)}</h2>
+          <h2>{CHAIN_ENABLED && !t ? "Enter a level" : question(d)}</h2>
+          {CHAIN_ENABLED && <p>Creator-selected level {t ? (Number(t)/1e8).toFixed(2) : "—"} · no opening price feed. Missing settlement data can result in half-value payouts.</p>}
           <dl className="ticket-metrics">
-            <dt>Index reference</dt>
+            <dt>Last settlement sample</dt>
             <dd>{ref ? human(Number(value) / 1e8) : "Awaiting signed price"}</dd>
             <dt>Confidence</dt>
             <dd>{ref ? `${ref.confidenceBps / 100}%` : "UNAVAILABLE"}</dd>
@@ -379,7 +341,7 @@ export function CreatorForm({
               UTC
             </dd>
             <dt>Trading closes</dt>
-            <dd>15:55 UTC</dd>
+            <dd>15:45 UTC</dd>
             <dt>Settlement window</dt>
             <dd>15:55–16:05 UTC</dd>
             <dt>Creator fee share</dt>
@@ -391,15 +353,14 @@ export function CreatorForm({
           </dl>
           <button
             className="primary full"
-            disabled={!healthy || busy || !Number.isFinite(Number(seed)) || Number(seed) < 100}
+            disabled={!healthy || busy || !Number.isFinite(Number(seed)) || Number(seed) < 100 || Number(seed)>12500}
             onClick={() => void launch()}
           >
             {busy ? "AWAITING CONFIRMATION…" : "CLAIM & LAUNCH — 1 STRIKE"}
           </button>
           {!healthy && (
             <p className="ticket-disclosure">
-              Creation opens when this index has a fresh, healthy signed
-              observation and the native factory is deployed.
+              {CHAIN_ENABLED ? "Enter a positive level with up to two decimals and connect to a deployed factory." : "Live creation is disabled in this demo."}
             </p>
           )}
         </aside>
@@ -441,7 +402,7 @@ export function StrikePanel() {
           </p>
         </section>
         <section className="strike-quote">
-          <span className="overline">{API_ENABLED ? "STRIKE / LIVE QUOTE" : "CURVE EXPLORER / ILLUSTRATION"}</span>
+          <span className="overline">{CHAIN_ENABLED ? "STRIKE / LIVE QUOTE" : "CURVE EXPLORER / ILLUSTRATION"}</span>
           <label className="native-input">
             <span>STRIKE TO MINT</span>
             <input
@@ -452,7 +413,7 @@ export function StrikePanel() {
               onChange={(e) => setAmount(e.target.value)}
             />
           </label>
-          {!API_ENABLED && <dl className="ticket-metrics">
+          {!CHAIN_ENABLED && <dl className="ticket-metrics">
             <dt>Assumed outstanding</dt>
             <dd>0 STRIKE · demo input</dd>
             <dt>Integrated HSX USD cost</dt>

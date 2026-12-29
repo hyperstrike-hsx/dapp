@@ -1,3 +1,4 @@
+import { joinery } from "../joinery";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -570,7 +571,9 @@ export function buildOffice(options: RangeOptions, kit = createKit(options)): Ra
     put(geometry, material, mat4(x, y, z, rotation, scale), opt);
   /** An axis-aligned block between two corners, textured in world metres. */
   const slab = (material: THREE.Material, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, opt: Opt = {}, metres = 2.4) => {
-    const geometry = box(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0));
+    const geometry = Math.abs(y1-y0) > 1.6 && Math.max(Math.abs(x1-x0),Math.abs(z1-z0)) > 2
+      ? joinery("panel", Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0))
+      : box(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0));
     geometry.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
     put(metres > 0 ? projectUv(geometry, metres) : geometry, material, IDENTITY, opt);
   };

@@ -1,3 +1,4 @@
+import { joinery } from "../joinery";
 import { hazardBody } from "../hazards";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -917,10 +918,10 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
   // Left of the chart a third arch is the way out: the escalator shaft opens behind it (see Way out).
   const ESC_X = -7.85;
   place(new THREE.Mesh(archedWall(27.4, DADO - PIT, 0.4, [...portalHoles(0), { x: ESC_X, width: 2, spring: 2.05 - PIT }]), tileCream), 0, PIT, BACK_Z + 0.2, false, true);
-  place(new THREE.Mesh(worldBox(27.4, 5.2, 0.4, 3), wallPlaster), 0, DADO + 2.6, BACK_Z + 0.2, false, true);
+  place(new THREE.Mesh(joinery("dado", 27.4, 5.2, 0.4, 3), wallPlaster), 0, DADO + 2.6, BACK_Z + 0.2, false, true);
   for (const side of sides) {
     place(new THREE.Mesh(archedWall(HALF - EDGE, DADO - PIT, 0.4, [{ x: side * (portal.x - (HALF + EDGE) / 2), width: portal.width, spring: portal.spring }]), tileCream), side * (HALF + EDGE) / 2, PIT, HEAD_Z - 0.2, false, true);
-    place(new THREE.Mesh(worldBox(HALF - EDGE, 3.6, 0.4, 3), wallPlaster), side * (HALF + EDGE) / 2, DADO + 1.8, HEAD_Z - 0.2, false, true);
+    place(new THREE.Mesh(joinery("dado", HALF - EDGE, 3.6, 0.4, 3), wallPlaster), side * (HALF + EDGE) / 2, DADO + 1.8, HEAD_Z - 0.2, false, true);
   }
   // A cast ring stands proud around each mouth, with hazard plates on its legs at track level.
   const portalEnds = sides.flatMap((side) => [HEAD_Z, BACK_Z].map((z) => ({ x: side * portal.x, z })));
@@ -949,7 +950,7 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
   ];
   for (const [side, from, to, low, top] of dadoRuns) place(new THREE.Mesh(worldBox(0.1, top - low, to - from, 2.4), tileCream), side * (EDGE + 0.05), (top + low) / 2, (from + to) / 2, false, true);
   for (const side of sides) {
-    place(new THREE.Mesh(worldBox(0.1, 3.6, hallTo - END_Z, 3), wallPlaster), side * (EDGE + 0.05), DADO + 1.8, (hallTo + END_Z) / 2, false, true);
+    place(new THREE.Mesh(joinery("dado", 0.1, 3.6, hallTo - END_Z, 3), wallPlaster), side * (EDGE + 0.05), DADO + 1.8, (hallTo + END_Z) / 2, false, true);
     place(new THREE.Mesh(worldBox(0.024, 0.3, hallLength, 2.4), tileAmber), side * (EDGE - 0.01), DADO - 0.2, hallMid, false);
     place(new THREE.Mesh(softBox(0.09, 0.08, hallLength, 0.02, 2.4), tileDark), side * (EDGE - 0.02), DADO, hallMid, false);
     place(new THREE.Mesh(worldBox(0.034, 0.05, hallLength, 2.4), tileDark), side * (EDGE - 0.012), DADO - 0.375, hallMid, false);

@@ -1,3 +1,4 @@
+import { joinery } from "../joinery";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { archedWall, canvasTexture, createKit, projectUv, softBox, worldBox, type RangeEnvironment, type RangeOptions } from "../kit";
@@ -891,7 +892,7 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
     const holes = OPENINGS[side].map((z) => ({ x: z - NAVE_MID, width: OPENING.width, spring: OPENING.spring, sill: OPENING.sill }));
     if (side > 0) holes.push({ x: NICHE.z - NAVE_MID, width: NICHE.width, spring: NICHE.spring, sill: NICHE.sill });
     solid(brick, archedWall(NAVE_LEN, WALL_TOP, WALL_T, holes, 1.15), [side * COL_X, 0, NAVE_MID], [0, -HALF, 0]);
-    solid(stone, worldBox(0.06, 0.45, NAVE_LEN, 1.6), [side * (WALL - 0.02), 0.225, NAVE_MID]);
+    solid(stone, joinery("dado", 0.06, 0.45, NAVE_LEN, 1.6), [side * (WALL - 0.02), 0.225, NAVE_MID]);
     solid(stone, softBox(0.1, 0.16, NAVE_LEN, 0.02, 1.6), [side * (WALL - 0.02), 4.26, NAVE_MID]);
     solid(stone, worldBox(0.84, 0.2, NAVE_LEN, 1.6), [side * COL_X, 4.52, NAVE_MID]);
     for (const z of OPENINGS[side]) {
@@ -914,7 +915,7 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
   }
 
   // ---- Back wall: a brick gable with the chart on it, a glazed lunette above -----------
-  solid(brick, worldBox(COL_X * 2 + WALL_T, 8.6, 0.6, 1.15), [0, 4.3, Z_BACK]);
+  solid(brick, joinery("course", COL_X * 2 + WALL_T, 8.6, 0.6, 1.15), [0, 4.3, Z_BACK]);
   solid(stone, worldBox(COL_X * 2 + 0.9, 0.2, 0.84, 1.6), [0, 8.7, Z_BACK - 0.04]);
   solid(stone, worldBox(COL_X * 2 + WALL_T, 0.45, 0.06, 1.6), [0, 0.225, Z_BACK - 0.32]);
   for (const x of [-9.12, -6.95, 6.95, 9.12]) {

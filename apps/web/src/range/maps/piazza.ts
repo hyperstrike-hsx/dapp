@@ -1,3 +1,4 @@
+import { joinery } from "../joinery";
 import { heightNormals } from "../heightNormals";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -1269,9 +1270,9 @@ export function buildPiazza(options: RangeOptions, kit = createKit(options)): Ra
   blocks.forEach((block, index) => {
     const length = block.z1 - block.z0, cz = (block.z0 + block.z1) / 2, wall = plasterMaterial(block.wall);
     // Body: the last block is hollowed at ground level for the arcade.
-    if (index < 3) place(new THREE.Mesh(worldBox(bodyW, block.h, length, 3.2), wall), bodyX, block.h / 2, cz, true, true);
+    if (index < 3) place(new THREE.Mesh(joinery("course", bodyW, block.h, length, 3.2), wall), bodyX, block.h / 2, cz, true, true);
     else {
-      place(new THREE.Mesh(worldBox(bodyW, block.h - BAND, length, 3.2), wall), bodyX, (block.h + BAND) / 2, cz, true, true);
+      place(new THREE.Mesh(joinery("course", bodyW, block.h - BAND, length, 3.2), wall), bodyX, (block.h + BAND) / 2, cz, true, true);
       place(new THREE.Mesh(worldBox(bodyW, BAND, 2.6, 3.2), wall), bodyX, BAND / 2, -0.9, true, true);
       place(new THREE.Mesh(worldBox(5.3, BAND, 10.2, 3.2), plasterMaterial(0xd8c3a0)), -16.95, BAND / 2, 5.5, true, true);
       place(new THREE.Mesh(worldBox(3.7, BAND, 0.9, 3.2), wall), -11.45, BAND / 2, 10.15, true, true);

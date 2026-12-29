@@ -15,20 +15,31 @@ export function lagoon({ kit, rand, mat, put }: SetDress, sun: T.Vector3, tiles:
   // in the reflection probe. Fade to a bank of low maritime clouds.
   const sky = kit.track(
     new T.ShaderMaterial({
+      uniforms:{seconds:tiles.time},
       side: T.BackSide,
       depthWrite: false,
       vertexShader: `varying vec3 dir;
     void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `varying vec3 dir;
+      fragmentShader: `varying vec3 dir;uniform float seconds;
     float hash(vec2 p){return fract(sin(dot(mod(p, 421.),vec2(57.,113.)))*43758.54);}
     float noise(vec2 p){vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
       return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
     void main(){
       vec3 d=normalize(dir);float h=max(d.y,0.);
-      vec2 uv=d.xz/(h+.08)*1.6;
+      vec2 uv=d.xz/(h+.08)*1.6+seconds*vec2(.014,.006);
       float cloud=.55*noise(uv)+.26*noise(uv*2.15)+.13*noise(uv*4.5)+.06*noise(uv*9.);
       vec3 color=mix(vec3(1.48,2.1,2.27),vec3(.09,.53,1.24),pow(smoothstep(0.,.66,h),.41));
-      color=mix(color,vec3(2.4,2.49,2.46),smoothstep(.51,.73,cloud)*smoothstep(.01,.12,h));
+      float air=1.;
+      vec3 scatter=vec3(0.);
+      for(int i=0;i<5;i++){
+        float l=float(i)*.25;
+        vec2 q=uv*(1.+l*.19)+vec2(.04,l*.07);
+        float mass=.51*cloud+.31*noise(q)+.12*noise(q*4.)+.06*noise(q*18.);
+        float alpha=.47*smoothstep(.52,.685,mass-.32*(l-.5)*(l-.5));
+        scatter+=air*alpha*mix(vec3(.79,1.03,1.25),vec3(3.24,3.04,2.73),l);
+        air*=1.-alpha;
+      }
+      color=mix(color,color*air+scatter,smoothstep(.01,.12,h));
       color+=vec3(8.,6.5,4.)*pow(max(0.,dot(d,normalize(vec3(-.72,1.,.34)))),220.);
       gl_FragColor=vec4(color,1.);
       #include <tonemapping_fragment>

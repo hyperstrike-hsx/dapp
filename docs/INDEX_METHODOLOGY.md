@@ -1,16 +1,14 @@
 # Index methodology HS-MVA-2 (multi-venue ask reference)
 
-This is the methodology the five HyperStrike indexes run on, both in the
-published website feed and on chain. One code path computes both
-(`services/api/src/oracle-engine.ts`). On chain, every value is the median of
-independent reporter hosts, agreed and delivered by a Chainlink CRE workflow
-([CRE_ORACLE.md](CRE_ORACLE.md)).
+**Staging update.** The [four-source keyless candidate](KEYLESS_SETTLEMENT.md) has separate linked baskets and a separate Remix pack. Production still uses the original configuration described below.
+
+The [autonomous release](REMIX.md) uses the same integer price and index calculations in the direct Chainlink workflow and the public snapshot generator. The DON reads DMarket, Waxpeer and Market.CSGO directly, with optional White.Market quotes where the basket has a base, for [active settlement windows](CRE_QUOTA.md). Chart snapshots use a broader venue set and may differ. It has not yet been deployed. The public feed may rotate while the settlement version remains fixed.
 
 It supersedes HS-MVA-1 (five venues, signer quorum) and, before that, the
 single-venue `skinport-ask-preview-v1` feed, whose last published state is kept
 at `apps/web/public/data/indicative-indexes.skinport-preview-v1.json`.
 
-## Venues
+## Indicative snapshot venues
 
 Seven venues are read **directly**, one bulk request each:
 
@@ -51,14 +49,11 @@ coin-denominated, geo-blocked); BitSkins, Swap.gg, CS.Deals, GamerPay and SkinBi
 SkinSwap (bot-protected); the csgotrader.app price files (rebuilt about once a
 day, too old for a five-minute index).
 
-Operational limits: Skinport allows 8 requests per 5 minutes per IP and is never
-retried; DMarket and CSPriceAPI rate-limit bursts and are retried with backoff.
-Each host makes one Skinport request per cycle. Run the website snapshot job and
-every reporter host from different IPs.
+Each DON node requests each direct resource once per execution. Verify venue rate limits and geographic access on the actual network.
 
 ## Constituent reference price
 
-For each constituent, every five minutes:
+For each constituent at observation time:
 
 1. Take each venue's lowest ask, at most 15 minutes old.
 2. Rescale it by `constituent base price / that venue's own ask at basket
@@ -107,8 +102,7 @@ A missing constituent, unsafe mark or failed continuity check defers the
 entire rotation. The publisher records each effective time, version and
 multiplier, archives full outgoing baskets under `config/index-history/`
 and writes subsequent rotations to `config/index-current.json`.
-The original registry configuration remains frozen. Signed reporters
-follow the separately scheduled on-chain registry.
+The autonomous registry and the workflow retain the original basket. A different settlement composition requires a new deployment.
 
 The feed targets five-minute observations. Keep 90 days at full resolution,
 then one close per UTC hour, plus UTC daily open, high, low and close.
@@ -126,23 +120,14 @@ The displayed remaining move is measured from the latest indicative level.
 
 ## Publication and settlement
 
-Every reporter host computes the five indexes on each five-minute boundary from
-its own venue reads and serves them. A minute later the Chainlink CRE workflow
-runs: each DON node reads every reporter, keeps those that priced the
-composition `IndexRegistry` has scheduled, requires at least three of them
-within 50 bps of their common median, and takes the median of those. The DON
-takes the median across its nodes and writes one report with all five
-observations to `IndexOracle`, which accepts reports only from the Keystone
-forwarder and only from the HyperStrike workflow. Observations must land within
-240 seconds of their slot.
+Each Chainlink node prices only due baskets at the primary and recovery slots. Each node withholds an unsafe index. The workflow aggregates availability, value and confidence by median and publishes observations from the pinned workflow through the production forwarder. The source field commits to the input policy, slot and agreed results, without archiving raw venue responses. The maximum publication delay is 240 seconds. STRIKE minting reads the pool and HyperCore directly.
 
 A market stops trading 15 minutes before it resolves, so no trade can be made
 once the ±5-minute settlement window can be observed. **Settlement is the median
 of the observations over ±5 minutes**, falling back to ±15 minutes and then
 ±1 hour when observations are missing; both ends of the window must be present
 and an even count takes the mean of the two middle values. One bad five-minute
-print therefore cannot decide a market. Slots voided by the resolution committee
-are skipped. The settlement policy id is `HS-CRE-MEDIAN-5M-15M-60M-V1`.
+print therefore cannot decide a market. The settlement policy id is `HS-CRE-MEDIAN-5M-15M-60M-V1`.
 
 ## Genesis baskets
 
@@ -189,8 +174,7 @@ days' notice.
   and only within the 12.5% band the other venues set.
 - **Uptime and history gates are bootstrap proxies.** `uptimeBps` is the number
   of directly read venues quoting at approval against the required five and `historyDays` is Skinport listing age; there
-  is no 30-day multi-venue archive yet. The daemon's append-only store builds
-  one from the first cycle and the first rebalance should use it.
+  is no 30-day multi-venue archive yet. The autonomous workflow does not archive raw responses.
 - **Base prices come from a single snapshot.** A venue whose ask was anomalous
   at approval reads slightly off until the next rebalance; the median bounds the
   effect.
@@ -199,9 +183,7 @@ days' notice.
 - **Relayed venues.** CSPriceAPI converts CNY and EUR prices at hourly ECB rates
   and rounds to cents; its venues refresh about every five minutes. They need a
   paid key, and they only take effect once baskets are built with the key set.
-- **Reporters, not venues, are what the DON reads.** A CRE HTTP response is
-  limited to 250 KB and venue lists are megabytes, so DON nodes cannot read the
-  venues themselves. The reporter hosts must be run independently of each other.
+- **Chainlink limits.** The current direct feeds exceed the default response limit. Production is blocked until the full workflow passes under approved limits.
 - **Terms of use.** These are public endpoints, but none of the venues has
   granted a commercial data licence. Review each venue's terms before relying
   on them for a product that charges fees.

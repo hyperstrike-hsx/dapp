@@ -2,11 +2,11 @@
 
 Five canonical CS2 economy indexes. Native, fully collateralized binary markets on HyperEVM. A browser-first trading terminal with an optional first-person range.
 
-**Current status: launch candidate, not yet deployed and not externally audited.** The indexes run on real prices from seven marketplaces read directly, plus seven more relayed when an aggregator key is configured. The contracts, deployment script, oracle daemon and settlement keeper are complete and pass a full lifecycle on a fork of HyperEVM with real USDC and HSX. Nothing has been deployed to mainnet. See the [launch runbook](docs/LAUNCH.md) for the exact remaining steps and [implementation status](docs/IMPLEMENTATION_STATUS.md) for what is and is not verified.
+**Autonomous release · prelaunch.** See the [three-step Remix guide](docs/REMIX.md). The static client reads HyperEVM directly. Chainlink queries three venues with optional White.Market coverage only for expiring markets. [Authenticated venue and DON checks](docs/CRE_QUOTA.md) remain outstanding. The fork uses simulated deliveries and the code has not been audited or deployed.
 
-**Indexes:** every constituent is priced from the lowest executable USD ask on Skinport, Market.CSGO, DMarket, Waxpeer, LIS-SKINS, CSFloat and White.Market, optionally joined by BUFF163, YouPin898, C5Game, EcoSteam, SkinBaron, ShadowPay and CS.MONEY through CSPriceAPI (liquidity-weighted median, at least three directly read venues, outliers rejected). On chain, each index value is the median of independent reporter hosts delivered by a Chainlink CRE workflow, and markets settle on the median of those observations around expiry. Tickers show 24-hour returns. Monthly rotations preserve continuity by pricing both baskets together. [Methodology and limits](docs/INDEX_METHODOLOGY.md).
+See the [keyless staging rehearsal](docs/KEYLESS_SETTLEMENT.md) and [24-range art inventory](docs/RANGE_INVENTORY.md).
 
-**Static site:** the app reads published `/data/*.json` files with **no runtime backend**. A scheduled job recomputes the indexes with the same code the oracle uses and commits the result; your static host must deploy those updates. That feed is unsigned: markets settle only on the on-chain series the Chainlink DON signs. USDC is market collateral.
+**Prices.** Charts use indicative public snapshots. Only the pinned Chainlink workflow can supply settlement observations. The launch baskets are immutable for this deployment. Monthly public rebalances may diverge from these baskets. [Methodology](docs/INDEX_METHODOLOGY.md).
 
 ## Run locally
 
@@ -54,33 +54,28 @@ preview, not a real-time price service.
 
 Run `pnpm snapshots:publish` manually to refresh the public files (network needed).
 Normal builds never fetch providers. Do not delete the published index snapshot:
-it contains the persistent preview baseline. For API development only, run
-`pnpm dev:full`; production API mode requires explicit `VITE_DATA_MODE=api`, a Node
-API deployment with persistent SQLite storage, and `/v1` reverse-proxy routing.
+it contains the persistent preview baseline. For a wallet build set VITE_DATA_MODE=chain and VITE_NATIVE_FACTORY_ADDRESS to the verified hub. The browser discovers all other trading addresses from that hub. Legacy deployment scripts are not part of this release.
 
 ```sh
 pnpm typecheck
-pnpm test                   # TypeScript and Solidity tests
+pnpm test
 pnpm build
-pnpm production:check       # deliberately fails without reviewed live configuration
-pnpm native:deploy          # plan only; never broadcasts by default
-pnpm native:deploy --rehearse   # full deployment on a local fork, no real funds
-pnpm oracle:daemon --dry-run    # live venue data through the oracle path, no chain, no keys
+pnpm static:check
+node --import tsx scripts/remix-pack.mjs
+node --import tsx scripts/check-direct.mts
 ```
-
-Default SQLite storage is `<repo>/var/hyperstrike.sqlite`, regardless of the service working directory. Set `HS_DATABASE_PATH` to an absolute path to override it. Use the variables in `.env.native.example`; services consume process environment, and Vite reads public variables from `apps/web/.env.local`. Do not put private keys in any `VITE_` variable. No credentials are required for local paper trading.
 
 ## Product model
 
 `venue asks → constituent reference prices → canonical indexes → index markets`
 
 - **HS-CS50**, **HS-KNIFE20**, **HS-GLOVE10**, **HS-BLUE20**, **HS-CASE20** are the only market underlyings. Individual skins are data constituents, never market IDs.
-- **LEVEL** asks whether the index reaches a canonical level. **MOVE** asks whether it moves a canonical percentage from its creation reference.
+- **LEVEL** settles against an explicit creator-selected level. Percentage MOVE requires an opening reference and is disabled in this release.
 - **HSX → STRIKE:** minting capacity burns actual HSX supply and pays an integrated HYPE mint cost. The existing HSX address is `0xab5dbc5a6070d066697d8e55471877ea4343ece3`; its reviewed deployment behavior must still pass launch preflight.
 - **Create:** burning exactly one STRIKE, seeding stablecoin liquidity, and registering a unique market happen atomically.
 - **Trade:** native complete-set AMM with a 20 bps base fee. [Minted skin families](docs/INDEX_NATIVE_SPEC.md#skin-ownership-and-trading-fees) reduce it to as little as 10 bps on eligible markets. Creators receive 30% of the fee collected. No participation burn.
-- **Resolve:** signed index observations, deterministic settlement windows, one bonded challenge with a three-day adjudication timeout, then claim redemption. Fees are segregated from outcome backing.
-- **Range:** one target hit stages one contract. It does not send an order. Review and explicit confirmation are required; current range targets use paper markets only.
+- **Resolve:** signed index observations, deterministic settlement windows, permissionless finalization, then claim redemption. Fees are segregated from outcome backing.
+- **Range:** one target hit stages one contract. It does not send an order. Review and explicit confirmation are required; live range tickets appear after a verified deployment is configured.
 
 HIP-4 is a future optional adapter, **not the V1 execution dependency**. World Cup is retired from primary navigation. Historical paper, demo, and legacy World Cup records are preserved and available through Portfolio → Historical archive. Legacy HIP-4 code/contracts remain for reference but are not imported into the new execution path.
 
@@ -99,17 +94,9 @@ infra/                      Monitoring and operational runbooks
 docs/                       Improved specification, coverage and release status
 ```
 
-## Operator tools
+## Settlement checks
 
-```sh
-pnpm genesis:build          # select baskets from live data (refuses to overwrite)
-pnpm oracle:daemon          # reporter: compute and serve the indexes for the Chainlink CRE workflow
-HS_KEEPER_KEY=… pnpm oracle:daemon   # reporter that also runs the settlement keeper
-pnpm replay-index --index HS-KNIFE20 --timestamp 2026-09-25T16:00:00Z
-pnpm chain:index
-```
-
-`oracle:daemon` is the long-running service: it reads the venues 45 seconds before each five-minute boundary, commits the inputs, computes the five indexes and serves them at `GET /observations/<slot>`. The Chainlink CRE workflow in `cre/index-oracle` reads every reporter, takes the median and writes it to `IndexOracle` inside the contract's 240-second window; see [docs/CRE_ORACLE.md](docs/CRE_ORACLE.md). Nothing is running until you start it.
+Follow the [direct data checks](docs/CRE_QUOTA.md) and [deployment guide](docs/REMIX.md). The historical reporter daemon is outside the autonomous release.
 
 ## Design and assets
 

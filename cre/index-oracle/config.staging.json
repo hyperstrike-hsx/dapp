@@ -1,8 +1,7 @@
 {
-  "schedule": "0 1-59/5 * * * *",
+  "keyless": true,
+  "whiteMarket": false,
   "gasLimit": "2500000",
-  "minReporters": 1,
-  "maxSpreadBps": 50,
   "indexes": [
     {
       "ticker": "HS-CS50",
@@ -28,18 +27,5 @@
   "chainSelectorName": "hyperliquid-testnet",
   "isTestnet": true,
   "oracle": "0x0000000000000000000000000000000000000000",
-  "registry": "0x0000000000000000000000000000000000000000",
-  "reporters": [
-    {
-      "id": "local",
-      "url": "https://reporter.example.invalid"
-    }
-  ],
-  "hsx": {
-    "schedule": "30 3-59/5 * * * *",
-    "reference": "0x0000000000000000000000000000000000000000",
-    "pool": "0x0000000000000000000000000000000000000000",
-    "infoUrl": "https://api.hyperliquid-testnet.xyz/info",
-    "gasLimit": "500000"
-  }
+  "markets": "0x0000000000000000000000000000000000000000"
 }

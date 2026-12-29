@@ -84,11 +84,13 @@ export function createBallistics(scene: THREE.Scene, cue?: Cue): Ballistics {
       if (hit.face) normal.applyNormalMatrix(normalMatrix.getNormalMatrix(matrix));
       if (normal.dot(axis) > 0) normal.negate();
 
+      if(hit.object.userData.pulp){debris.impact(now,end,normal,"sand",hit.object.userData.pulp);return;}
       const materials = (hit.object as THREE.Mesh).material;
       const screen = (Array.isArray(materials) ? materials[hit.face?.materialIndex ?? 0] : materials) as THREE.MeshStandardMaterial | undefined;
       if (screen?.userData.waterStrike || hit.object.userData.penetrable) return;
       const surface = hit.object.userData.impact ?? impactSurface(screen);
       if (surface === "display") return;
+      hit.object.userData.dent?.(end);
       debris.impact(now, end, normal, surface);
       if (surface === "sand" || surface === "snow" || surface === "carpet") {
         cue?.(surface === "snow" ? "snowSlide" : "clothSnap", end, { gain: .23, pitch: 1.53 });

@@ -3,6 +3,36 @@ import type { SetDress } from "./expedition";
 import { beforeRemoval } from "../breakables";
 import type { Transform } from "../kit";
 
+// Dark lead and transmissive coloured glass share one illustration. Derive
+// the mask before lighting so the cames reflect without glowing like glass.
+export function leaded(m: T.MeshStandardMaterial) {
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <roughnessmap_fragment>",
+        `
+        #include <roughnessmap_fragment>
+        float glassLight=smoothstep(.008,.088,max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)));
+        roughnessFactor=mix(.58,roughnessFactor,glassLight);
+      `,
+      )
+      .replace(
+        "#include <metalnessmap_fragment>",
+        `
+        #include <metalnessmap_fragment>
+        metalnessFactor=mix(.72,metalnessFactor,glassLight);
+      `,
+      )
+      .replace(
+        "#include <emissivemap_fragment>",
+        `
+        #include <emissivemap_fragment>
+        totalEmissiveRadiance*=glassLight;
+      `,
+      );
+  };
+}
+
 // Rectified 1:4 illustrations. The same layout drives the glass, suspended
 // dust and the light falling on the opposite side of the nave.
 export function nave(
@@ -21,6 +51,8 @@ export function nave(
     new T.MeshStandardMaterial({
       map: atlas,
       emissiveMap: atlas,
+      bumpMap: atlas,
+      bumpScale: -0.009,
       emissive: 0xffffff,
       roughness: 0.14,
       metalness: 0.095,
@@ -29,6 +61,7 @@ export function nave(
       emissiveIntensity: 1.95,
     }),
   );
+  leaded(colors);
   const rows: { pose: Transform; index: number }[][] = Array.from(
     { length: 6 },
     () => [],

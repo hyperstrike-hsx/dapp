@@ -1,3 +1,5 @@
+import { joinery } from "../joinery";
+import {airframeDetail} from "./airframeDetail";
 import {nightDistrict,STREET,TO_MOON,SCREEN_VERTEX,SCREEN_FRAGMENT,rng,nightLook} from "./city";
 import * as THREE from "three";
 import { followSupports } from "../supportedDetails";
@@ -737,7 +739,7 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
   place(new THREE.Mesh(worldBox(0.16, SCREEN_TOP, sideRun, 2.2), cladding), 9.62, SCREEN_TOP / 2, sideZ, true, true);
   place(new THREE.Mesh(softBox(0.3, 0.12, sideRun + 0.1, 0.03, 2), metals.darkMetal), 9.66, SCREEN_TOP + 0.06, sideZ, true);
   place(new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.04, sideRun - 0.2), mintTube), 9.52, SCREEN_TOP - 0.04, sideZ, false);
-  instances(iBeam(0.24, 0.24, 5.9, 0.03, 0.02), metals.structural, Array.from({ length: 8 }, (_, i) => ({ position: [9.86, 0, sideFrom + 0.3 + i * 4.02] as V3 })), false);
+  instances(joinery("steel", 0.24, 5.9, 0.24, 1.4).translate(0, 2.95, 0), metals.structural, Array.from({ length: 8 }, (_, i) => ({ position: [9.86, 0, sideFrom + 0.3 + i * 4.02] as V3 })), false);
   for (const [from, to] of [[sideFrom, -13.7], [-9.5, sideTo]]) {
     place(new THREE.Mesh(softBox(0.12, 0.4, to - from, 0.02, 2.2), concrete), 9.5, 0.2, (from + to) / 2, false, true);
     place(new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, to - from - 0.1), amberTube), 9.46, 0.42, (from + to) / 2, false);
@@ -837,7 +839,7 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
 
   // Water tank on a steel tower behind the screen.
   const tankX = 13.2, tankZ = -5.6, tankFloor = 7.4;
-  instances(iBeam(0.22, 0.22, tankFloor, 0.03, 0.02), metals.structural, [-1, 1].flatMap((a) => [-1, 1].map((b) => ({ position: [tankX + a * 1.55, 0, tankZ + b * 1.55] as V3 }))), false);
+  instances(joinery("steel", 0.22, tankFloor, 0.22, 1.4).translate(0, tankFloor/2, 0), metals.structural, [-1, 1].flatMap((a) => [-1, 1].map((b) => ({ position: [tankX + a * 1.55, 0, tankZ + b * 1.55] as V3 }))), false);
   const tankBraces: Transform[] = [];
   const braceLean = Math.atan(3.1 / 3.4);
   for (let tier = 0; tier < 2; tier += 1) for (const side of [-1, 1]) {
@@ -1823,6 +1825,7 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
     const pick = rng(4242);
     const heli = new THREE.Group();
     heli.name = "nightline-helicopter";
+    airframeDetail(kit,heli,false);
     heli.visible = false;
     // The machine, nose to +z: pod, cowl, boom, fin, stabiliser, mast, skids, and the lamp under the chin.
     const hull: THREE.BufferGeometry[] = [];

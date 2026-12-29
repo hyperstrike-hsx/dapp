@@ -10,14 +10,14 @@ import {
   type Expiry,
 } from "@hyperstrike/market-types";
 import { marketQuoteAbi } from "@hyperstrike/sdk";
-import { API_ENABLED } from "./dataMode";
-const env: Partial<ImportMetaEnv> = API_ENABLED ? import.meta.env : {};
+import { CHAIN_ENABLED } from "./dataMode";
+const env: Partial<ImportMetaEnv> = CHAIN_ENABLED ? import.meta.env : {};
 export const nativeConfig = {
   factory: env.VITE_NATIVE_FACTORY_ADDRESS as string | undefined,
-  minter: env.VITE_STRIKE_MINTER_ADDRESS as string | undefined,
-  strike: env.VITE_STRIKE_ADDRESS as string | undefined,
-  collateral: env.VITE_COLLATERAL_ADDRESS as string | undefined,
-  feeVault: env.VITE_FEE_VAULT_ADDRESS as string | undefined,
+  minter: undefined as string | undefined,
+  strike: undefined as string | undefined,
+  collateral: undefined as string | undefined,
+  feeVault: undefined as string | undefined,
 };
 export async function signer() {
   const ethereum = (window as unknown as { ethereum?: Eip1193Provider })
@@ -136,8 +136,10 @@ export async function createNativeMarket(
   await reviewedSigner(account);
   await approve(collateral, nativeConfig.factory, amount, s);
   await reviewedSigner(account);
-  await factory.create.staticCall(definition, slot, amount);
-  const tx = await factory.create(definition, slot, amount);
+  const method = factory.create;
+  const args = [definition, slot, amount];
+  await method.staticCall(...args);
+  const tx = await method(...args);
   await tx.wait();
   return tx.hash as string;
 }
@@ -202,6 +204,19 @@ export async function mintNativeStrike(
     s,
   );
   const account = await s.getAddress();
+  if (!nativeConfig.factory) throw Error("Market registry unavailable");
+  const token = await new Contract(
+    nativeConfig.factory,
+    ["function strike() view returns(address)"],
+    s,
+  ).strike();
+  const expected = await new Contract(
+    token,
+    ["function minter() view returns(address)"],
+    s,
+  ).minter();
+  if (expected.toLowerCase() !== nativeConfig.minter.toLowerCase())
+    throw Error("Wallet minter mismatch");
   const q = await c.quote(amount);
   if (q[0] > hsxMax || q[1] > hypeMax)
     throw Error("Mint quote exceeded your reviewed maximum");

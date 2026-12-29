@@ -38,9 +38,10 @@ const CONTROLS: Array<[string, string]> = [
   ["K", "swap skin"],
   ["L", "flashlight"],
   ["Q", "last weapon"],
-  ["1–0", "weapons"],
+  ["1–6", "weapons"],
   ["V", "fire mode"],
   ["M", "mute"],
+  ["− / +", "volume"],
 ];
 const TOUCH_CONTROLS: Array<[string, string]> = [
   ["LEFT THUMB", "move"],

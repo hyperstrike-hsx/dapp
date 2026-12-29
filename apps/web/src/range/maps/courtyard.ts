@@ -1,3 +1,4 @@
+import { joinery } from "../joinery";
 import { staticCells } from "../staticCells";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -959,6 +960,7 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
   // ---- Ground --------------------------------------------------------------
   const ground = standard({ ...sand, color: 0xb4b2ab, normalScale: new THREE.Vector2(1.2, 1.2), envMapIntensity: 0.35 });
   // Dry ground: chalked range lines, no standing water, no mirror pass.
+  ground.userData.impact="sand";
   const reflection = kit.floor(ground, { width: 96, depth: 104, z: -12 }, {
     lane: new THREE.Color(0.86, 0.8, 0.68),
     edge: new THREE.Color(0.86, 0.8, 0.68),
@@ -1157,7 +1159,7 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
   for (const [z, y, radius] of arcadeScars) { backing(west(z), 0, y, radius, 300); backing(east(z), 0, y, radius, 301); }
   // A pilaster on a brick plinth closes the joint where each arcade meets its wall.
   for (const side of [-1, 1]) {
-    court(wallPlaster, softBox(0.32, WALL_TOP, 0.56, 0.035, 3), [side * 9.56, WALL_TOP / 2, 0.3]);
+    court(wallPlaster, joinery("pier", 0.32, WALL_TOP, 0.56, 3), [side * 9.56, WALL_TOP / 2, 0.3]);
     courtFine(brick, grain(new THREE.BoxGeometry(0.42, 0.5, 0.66), 1.2, false, 0.4), [side * 9.56, 0.25, 0.3]);
     courtFine(capPlaster, softBox(0.4, 0.12, 0.64, 0.03, 3), [side * 9.56, 3.95, 0.3]);
   }
@@ -1192,7 +1194,7 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
   }
 
   const buttressZ = [-1.5, -7.5, -14.05, -19.95, -26.2];
-  const buttress = softBox(0.5, 4.3, 0.6, 0.05, 3);
+  const buttress = joinery("pier", 0.5, 4.3, 0.6, 3);
   instances(buttress, wallPlaster, buttressZ.flatMap((z) => [-1, 1].map((side) => ({ position: [side * 9.36, 2.15, z] as V3, rotation: [0, 0, side * 0.045] as V3 }))));
   instances(softBox(0.62, 0.16, 0.72, 0.04, 3), capPlaster, buttressZ.flatMap((z) => [-1, 1].map((side) => ({ position: [side * 9.28, 4.36, z] as V3 }))), false);
   instances(grain(new THREE.BoxGeometry(0.6, 0.6, 0.7), 1.2), brick, buttressZ.flatMap((z) => [-1, 1].map((side) => ({ position: [side * 9.3, 0.3, z] as V3 }))), false, false);

@@ -1,3 +1,4 @@
+import { joinery } from "../joinery";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -756,7 +757,7 @@ export function buildVault(options: RangeOptions, kit = createKit(options)): Ran
   const plainRuns: Record<number, Array<[number, number]>> = { [-1]: [[END_Z, -3.0], [0.9, BACK_Z]], 1: [[END_Z, TELLER.z0 - 0.02], [TELLER.z1 + 0.02, BACK_Z]] };
   for (const side of sides) for (const [from, to] of plainRuns[side]) {
     const length = to - from, mid = (from + to) / 2;
-    world(wbox(0.05, DADO - 0.2, length), green, side * (WALL_X - 0.025), (DADO + 0.2) / 2, mid, undefined, undefined, { hit: true });
+    world(joinery("dado", 0.05, DADO - 0.2, length), green, side * (WALL_X - 0.025), (DADO + 0.2) / 2, mid, undefined, undefined, { hit: true });
     world(wbox(0.08, 0.2, length), green, side * (WALL_X - 0.04), 0.1, mid);
     world(wbox(0.09, 0.1, length), cream, side * (WALL_X - 0.045), DADO + 0.05, mid);
     world(wbox(0.05, 0.03, length), brass, side * (WALL_X - 0.025), DADO + 0.115, mid, undefined, undefined, { fine: true });
@@ -1302,7 +1303,7 @@ export function buildVault(options: RangeOptions, kit = createKit(options)): Ran
     frame(mat4(0, 0, GALLERY.z + 0.115))(sign("gallery", 6.4), signMaterial, 0, GALLERY.y - 0.3, 0);
     // Piers under the front edge.
     for (const x of [-7.4, -3.1, 3.1, 7.4]) {
-      world(wbox(0.5, GALLERY.y - 0.6, 0.5), cream, x, (GALLERY.y - 0.6) / 2, GALLERY.z - 0.2, undefined, undefined, { hit: true });
+      world(joinery("pier", 0.5, GALLERY.y - 0.6, 0.5), cream, x, (GALLERY.y - 0.6) / 2, GALLERY.z - 0.2, undefined, undefined, { hit: true });
       world(wbox(0.58, 0.3, 0.58), green, x, 0.15, GALLERY.z - 0.2);
     }
     // Balustrade: turned balusters between pedestals; a globe on a brass standard on four of them.
@@ -1310,7 +1311,7 @@ export function buildVault(options: RangeOptions, kit = createKit(options)): Ran
     world(wbox(WALL_X * 2, 0.1, 0.24), cream, 0, GALLERY.y + 0.05, GALLERY.z - 0.1);
     world(wbox(WALL_X * 2, 0.12, 0.26), cream, 0, GALLERY.y + 0.94, GALLERY.z - 0.1, undefined, undefined, { hit: true });
     pedestals.forEach((x, i) => {
-      world(wbox(0.34, 1.06, 0.34), cream, x, GALLERY.y + 0.53, GALLERY.z - 0.1);
+      world(joinery("pier", 0.34, 1.06, 0.34), cream, x, GALLERY.y + 0.53, GALLERY.z - 0.1);
       if (i < pedestals.length - 1) for (let k = 1; k <= 10; k += 1) world(baluster, cream, x + 0.17 + (k * (3.1 - 0.34)) / 11, GALLERY.y + 0.1, GALLERY.z - 0.1);
       if (Math.abs(x) === 3.1 || Math.abs(x) === 6.2) {
         world(lathe([[0, 0], [0.1, 0], [0.1, 0.03], [0.03, 0.08], [0.02, 0.5], [0.04, 0.56], [0.02, 0.62], [0.02, 0.9], [0.1, 0.98], [0.12, 1.04], [0, 1.04]], 12), brass, x, GALLERY.y + 1.06, GALLERY.z - 0.1);

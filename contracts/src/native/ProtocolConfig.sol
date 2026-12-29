@@ -101,17 +101,21 @@ contract ProtocolConfig {
 
     function validate(T.Definition calldata d, T.Expiry slot) external view {
         require(oracle.registry().canonical(d.indexId) && !oracle.registry().incident(d.indexId), "canonical index");
-        T.Observation memory ref = oracle.latest(d.indexId);
-        require(
-            ref.observedAt <= block.timestamp && block.timestamp - ref.observedAt <= 300 + oracle.PUBLICATION_WINDOW() && ref.confidenceBps >= 9000,
-            "unsafe index"
-        );
         require(
             d.settlementPolicyId == SETTLEMENT_POLICY && d.resolutionTime == expiry(slot, block.timestamp)
                 && d.tradeCloseTime == d.resolutionTime - TRADE_CLOSE_LEAD,
             "expiry/policy"
         );
         require(d.thresholdE8 > 0, "threshold");
+        _validatePrice(d, slot);
+    }
+
+    function _validatePrice(T.Definition calldata d, T.Expiry slot) internal view virtual {
+        T.Observation memory ref = oracle.latest(d.indexId);
+        require(
+            ref.observedAt <= block.timestamp && block.timestamp - ref.observedAt <= 300 + oracle.PUBLICATION_WINDOW() && ref.confidenceBps >= 9000,
+            "unsafe index"
+        );
         if (d.template == T.Template.LEVEL) {
             require(d.creationReferenceTime == 0 && d.creationReferenceValueE8 == 0, "level reference");
             uint256 magnitude = 1e8;

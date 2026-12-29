@@ -1,3 +1,5 @@
+import { joinery } from "../joinery";
+import {airframeDetail} from "./airframeDetail";
 import { staticCells } from "../staticCells";
 import { hazardBody } from "../hazards";
 import * as THREE from "three";
@@ -1172,6 +1174,7 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
   const ground = new THREE.MeshStandardMaterial({ ...snowRelief, normalScale: new THREE.Vector2(1.5, 1.5), color: SNOW_TINT, roughness: 1, metalness: 0, envMapIntensity: 0.85 });
   // Course dye sprayed on the snow, the blue that still shows when the light goes flat; a few wind-polished patches
   // of ice take the place of puddles.
+  ground.userData.impact="snow";
   const reflection = kit.floor(ground, { width: 40, depth: 50, z: -9 }, {
     lane: new THREE.Color(0.3, 0.5, 0.74),
     edge: new THREE.Color(0.08, 0.24, 0.5),
@@ -2021,8 +2024,8 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
   };
   fence(-9.74, 0.5, 2.9); fence(-9.74, 7.3, 9.5);
   fence(9.74, 0.5, 3.1); fence(9.74, 3.9, 9.5);
-  instances(rb(0.1, 1.6, 0.1, 0.015, 0.9), planks, fencePosts, true, true);
-  instances(projectUv(new THREE.BoxGeometry(0.03, 0.16, 1), 0.9), planks, fenceRails, true, true);
+  instances(joinery("cedar", 0.1, 1.6, 0.1, 0.9), planks, fencePosts, true, true);
+  instances(projectUv(joinery("lintel", 0.03, 0.16, 1), 0.9), planks, fenceRails, true, true);
   inst(pad(0.15, 0.08, 0.15), snow, fenceCaps);
   inst(pad(0.05, 0.035, 1), snow, railCaps);
   // The gate leaf, swung back against the outside of the fence.
@@ -2611,7 +2614,7 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
       for (let slat = 0; slat < 6; slat += 1) slats.push({ position: [x, y + 0.45 + slat * 0.26, z], rotation: [0.12, turn, 0] });
       drift(8, 3.4, 0.9, x + dz * 2.2, z - dx * 2.2, turn, 0.3);
     }
-    instances(bx(0.1, 2.0, 0.1, 0.9), planks, posts, false, false);
+    instances(joinery("cedar", 0.1, 2.0, 0.1, 0.9), planks, posts, false, false);
     instances(bx(7.6, 0.16, 0.03, 0.9), planks, slats, false, false);
   }
 
@@ -3563,6 +3566,7 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
     }
     const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.1, envMapIntensity: 0.8 });
     paint.name = "helicopter";
+    airframeDetail(kit,heli,true);
     heli.add(new THREE.Mesh(mergeGeometries(body), paint));
     // Three blades smeared into a disc: mostly air, darker where a blade is.
     const blades = new Float32Array(62 * 4);

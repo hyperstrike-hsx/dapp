@@ -15,6 +15,10 @@ const patterns = [
   ["Copperband butterflyfish", 0.11, 0.031, white, 0.84],
   ["Emperor angelfish", 0.101, 0.039, 0x2269e3, 1.08],
   ["Parrotfish", 0.071, 0.053, 0x00b895, 1.26],
+  ["Bannerfish", 0.114, 0.026, 0xfff6ea, 1.16],
+  ["Sixline wrasse", 0.044, 0.032, 0x5d28a3, 0.81],
+  ["Yellow boxfish", 0.071, 0.066, 0xffbd18, 0.73],
+  ["Silver bream", 0.072, 0.039, 0x90adab, 1.32],
 ] as const;
 
 function reefFish(kit: Kit, time: { value: number }, species: number) {
@@ -36,6 +40,21 @@ function reefFish(kit: Kit, time: { value: number }, species: number) {
   }
   skin(g, (_, y, z) => {
     const band = abs(z + 0.018 * sin(y * 34) + 0.019);
+    if (species === 5)
+      return z > 0.074 ? yellow : cos(49 * (z - y * 0.52)) > 0 ? base : black;
+    if (species === 6)
+      return z > 0.084
+        ? 0x19ba7c
+        : sin(408 * y + z * 13) > 0.05
+          ? 0xff763f
+          : base;
+    if (species === 7) return cos(180 * z) * cos(152 * y) > 0.53 ? black : base;
+    if (species === 8)
+      return y < -0.01
+        ? 0xede4cf
+        : sin(z * 111 - y * 21) > 0.46
+          ? 0x485860
+          : base;
     if (species === 0) {
       const edge = Math.min(
         abs(z + 0.082 - y * 0.21) - 0.013,
@@ -130,9 +149,22 @@ function reefFish(kit: Kit, time: { value: number }, species: number) {
     [0, species === 2 ? -0.022 : 0, species === 2 ? -0.192 : -0.147],
     [0.011, 0.004, 0.006],
   );
+  if (species === 5) {
+    const streamer = new T.TubeGeometry(
+      new T.CatmullRomCurve3([
+        new T.Vector3(0, 0.085, -0.04),
+        new T.Vector3(0, 0.165, -0.024),
+        new T.Vector3(0, 0.182, 0.123),
+      ]),
+      18,
+      0.006,
+      6,
+    );
+    skin(streamer, white, 0.6);
+  }
   return batch(
     name,
-    kit.high ? 14 : 10,
+    species === 8 ? 14 : kit.high ? 9 : 6,
     `
     float wave=sin(beat-position.z*12.);
     float tail=smoothstep(-.06,.228,position.z);
@@ -153,7 +185,7 @@ function reefFish(kit: Kit, time: { value: number }, species: number) {
 export function reef(kit: Kit, cue?: Cue) {
   const time = { value: 0 },
     wildlife = marineLife(kit, time, cue);
-  const schools = patterns.map((_, i) => reefFish(kit, time, i));
+  const schools = patterns.slice(0, 8).map((_, i) => reefFish(kit, time, i));
   const pose = new T.Object3D(),
     origin = new T.Vector3(3.9, 1.38, 5.12);
   const feed = kit.track(
@@ -200,7 +232,8 @@ export function reef(kit: Kit, cue?: Cue) {
     Array.from({ length: school.count }, (_, i) => ({
       pos: new T.Vector3(),
       yaw: 0,
-      home: [4.21, 1.6, -4.24, -12, -20][k] - Math.floor(i / 7) * 2.34,
+      home:
+        [4.21, 1.6, -4.24, -12, -20, -8, -15, -1][k] - Math.floor(i / 7) * 2.34,
       bite: bits[(i + 7 * k) % bits.length],
     })),
   );
@@ -210,6 +243,7 @@ export function reef(kit: Kit, cue?: Cue) {
     splashed = false,
     initialized = false;
   const spook = new T.Vector3();
+  const ray = reefRay(kit, time);
   return {
     feed(on: boolean) {
       feeding = on;
@@ -221,12 +255,13 @@ export function reef(kit: Kit, cue?: Cue) {
     alarm(p: T.Vector3, energy: number) {
       spook.copy(p);
       scatter = Math.max(scatter, energy);
-      wildlife.scare(p,energy);
+      wildlife.scare(p, energy);
     },
     update(t: number) {
       const dt = Math.max(0.001, Math.min(0.075, t - time.value));
       time.value = t;
       wildlife.update(dt);
+      ray(t);
       scatter *= Math.exp(-dt * 1.15);
       cast += dt;
       if (feeding && cast > 5.2) {
@@ -333,5 +368,99 @@ export function reef(kit: Kit, cue?: Cue) {
       });
       initialized = true;
     },
+  };
+}
+
+export function canalBream(kit: Kit, x: number, y: number) {
+  const clock = { value: 0 },
+    fish = reefFish(kit, clock, 8),
+    pose = new T.Object3D();
+  return (dt: number) => {
+    clock.value = dt * 0.001;
+    for (let i = 0; i < fish.count; i++) {
+      const a = clock.value * 0.22 + i * 0.68;
+      pose.position.set(
+        x - 5.04 + 1.25 * cos(a) + 0.32 * sin(i * 7),
+        y - 0.072 + 0.054 * sin(3 * a + i),
+        -5 + 6 * sin(a) - Math.floor(i / 7) * 12,
+      );
+      pose.rotation.y = Math.atan2(1.25 * sin(a), -6 * cos(a));
+      pose.scale.setScalar(1.5 + 0.2 * sin(i * 17));
+      pose.updateMatrix();
+      fish.setMatrixAt(i, pose.matrix);
+    }
+    fish.instanceMatrix.needsUpdate = true;
+  };
+}
+
+// A continuous disc tapers to both wingtips. Wave phase travels from
+// the cephalic lobes along the trailing edge instead of rotating rigid fins.
+function reefRay(kit: Kit, time: { value: number }) {
+  const { skin, oval, batch } = anatomy(kit, time);
+  const g = new T.SphereGeometry(1, 72, 44),
+    p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const u = p.getX(i),
+      v = p.getY(i),
+      w = p.getZ(i),
+      r = abs(u);
+    p.setXYZ(
+      i,
+      u * 0.88,
+      v * (0.01 + 0.094 * (1 - r) ** 4),
+      w * (0.47 - 0.43 * r) + 0.17 * r * r,
+    );
+  }
+  g.computeVertexNormals();
+  skin(g, (x, y, z) =>
+    y < -0.008
+      ? 0xece7df
+      : abs(x) < 0.32 && abs(abs(x) - 0.27 - 0.32 * z) < 0.046 && z < -0.06
+        ? 0xc2d7d4
+        : 0x102934,
+  );
+  for (const s of [-1, 1]) {
+    oval(
+      0x173442,
+      [s * 0.167, 0.005, -0.438],
+      [0.044, 0.043, 0.115],
+      -0.21,
+      -s * 0.2,
+    );
+    oval(0x020811, [s * 0.198, 0.036, -0.311], [0.026, 0.018, 0.024]);
+    oval(0xa6d6c9, [s * 0.205, 0.047, -0.32], [0.008, 0.007, 0.008]);
+  }
+  skin(
+    new T.ConeGeometry(0.019, 0.81, 12, 16)
+      .rotateX(PI / 2)
+      .translate(0, 0, 0.81),
+    0x0a2737,
+  );
+  const mesh = batch(
+    "Reef manta",
+    1,
+    `
+    float r=abs(position.x);
+    transformed.y+=.21*r*r*sin(seconds*2.35-3.4*r-position.z*4.);
+    transformed.x+=.065*smoothstep(.43,1.22,position.z)*sin(seconds*2.35-5.*position.z);
+  `,
+    `diffuseColor.rgb+=vec3(.02,.07,.07)*pow(max(0.,cos(skinAt.z*78.)*cos(skinAt.x*95.)),9.);`,
+  );
+  const pose = new T.Object3D();
+  return (t: number) => {
+    const a = t * 0.29;
+    pose.position.set(
+      6.96 + 1.23 * sin(a),
+      0.365 + 0.043 * sin(2 * a),
+      0.63 + 2.52 * cos(a),
+    );
+    pose.rotation.set(
+      0,
+      Math.atan2(-1.23 * cos(a), 2.52 * sin(a)),
+      0.067 * cos(a),
+    );
+    pose.updateMatrix();
+    mesh.setMatrixAt(0, pose.matrix);
+    mesh.instanceMatrix.needsUpdate = true;
   };
 }

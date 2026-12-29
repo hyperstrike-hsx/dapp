@@ -62,14 +62,14 @@ export function valley(s: SetDress) {
       f = a * 19 + Math.sin(h * 6 + a * 4) * 0.36;
     const folds =
       Math.sin(f) * 0.048 +
-      Math.sin(2.14 * f + 4) * 0.035 +
+      Math.sin(2 * f + 3 * a + 4) * 0.035 +
       Math.cos(5 * f) * 0.016;
     const radius =
-      11 + 123 * (1 - h) * (1 - 0.32 * h) + folds * (6 + 81 * (1 - h));
+      11 + 94 * (1 - h) * (1 - 0.32 * h) + folds * (6 + 81 * (1 - h));
     p.setXYZ(
       i,
       radius * Math.sin(a),
-      h * 91 - 45.5 + Math.cos(9 * a) * 0.84 + Math.sin(f * 3) * 0.51,
+      h * 104 - 58.5 + Math.cos(9 * a) * 0.84 + Math.sin(f * 3) * 0.51,
       radius * Math.cos(a),
     );
   }
@@ -83,7 +83,7 @@ export function valley(s: SetDress) {
  ${noise}
  void main(){
    float y=v.y+45.5;
-   vec2 uv=vec2(atan(v.x,v.z)*39.,y*.22);
+   vec2 uv=vec2(v.x*.87+v.z*.24,y*.22);
    float g=ridge(uv+ridge(uv*.57)*2.);
    float crag=ridge(uv*vec2(3.7,1.3)+g);
    float facing=clamp(.54-v.x*.014+(g-.5)*1.48+crag*.33,0.,1.);

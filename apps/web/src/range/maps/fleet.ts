@@ -74,10 +74,38 @@ function vessel(kit: Kit, name: string, voice: string) {
     );
   }
   function hull(rows: Section[], c: number, piping: number) {
-    a.part(loft(rows, true), c, 0, 0, 0);
+    const curve = new T.CatmullRomCurve3(
+      rows.map(([z, w, y]) => new T.Vector3(w, y, z)),
+    );
+    const top = new T.CatmullRomCurve3(
+      rows.map(([z, , y, h]) => new T.Vector3(h, y, z)),
+    );
+    const sections: Section[] = Array.from({ length: 41 }, (_, i) => {
+      const p = curve.getPoint(i / 40);
+      return [p.z, p.x, p.y, top.getPoint(i / 40).x];
+    });
+    a.part(loft(sections, true), c, 0, 0, 0);
     for (const d of [-1, 1]) {
-      const sheer = rows.map(([z, w, , h]): Point => [d * w, h, z]);
+      const sheer = sections.map(([z, w, , h]): Point => [d * w, h, z]);
       rail(piping, 0.048, ...sheer);
+      for (const depth of [0.19, 0.27, 0.39]) {
+        rail(
+          depth === 0.27 ? chrome : piping,
+          0.013,
+          ...sections.map(
+            ([z, w, y, h]): Point => [
+              d * w * (1 - depth * 0.19),
+              h - depth * (h - y),
+              z,
+            ],
+          ),
+        );
+      }
+      for (const i of [13, 26, 36]) {
+        const [x, y, z] = sheer[i];
+        rail(chrome, 0.019, [x * 0.86, y + 0.037, z], [x * 0.86, y + 0.12, z]);
+        a.barrel(chrome, x * 0.86, y + 0.115, z, 0.021, 0.23);
+      }
       rail(
         cream,
         0.026,
@@ -90,6 +118,26 @@ function vessel(kit: Kit, name: string, voice: string) {
     kit.track(body.geometry);
     kit.track(body.material);
     body.material.metalness = 0.22;
+    body.material.userData.grain = "enamel";
+    if (voice !== "floatplane")
+      body.material.onBeforeCompile = (shader) => {
+        shader.vertexShader =
+          "varying vec3 paintPos;\n" +
+          shader.vertexShader.replace(
+            "#include <begin_vertex>",
+            "#include <begin_vertex>\n paintPos=position;",
+          );
+        shader.fragmentShader =
+          "varying vec3 paintPos;\n" +
+          shader.fragmentShader.replace(
+            "#include <color_fragment>",
+            `
+        #include <color_fragment>
+        float tide=1.-smoothstep(-.05,.23,paintPos.y+.016*sin(paintPos.z*41.));
+        diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.29,.48,.42),tide*.79);
+      `,
+          );
+      };
   }
   return { ...a, rail, hull, end };
 }
@@ -170,6 +218,31 @@ function launch(kit: Kit) {
     );
     for (let i = 0; i < 5; i++)
       box(black, d * 0.814, 1.03, 0.96 - i * 0.095, 0.104, 0.077, 0.037);
+  }
+  for (const d of [-1, 1]) {
+    for (const z of [1.01, 1.81, 2.58]) {
+      rail(chrome, 0.018, [d * 0.93, 0.65, z], [d * 1.02, 0.92, z]);
+      part(
+        new T.SphereGeometry(1, 14, 12).scale(0.114, 0.27, 0.114),
+        cream,
+        d * 1.074,
+        0.44,
+        z,
+      );
+      rail(black, 0.012, [d * 1.074, 0.68, z], [d * 1.02, 0.93, z]);
+    }
+    rail(chrome, 0.022, [d * 1.02, 0.92, 1.01], [d * 1.02, 0.92, 2.58]);
+    for (let i = 0; i < 9; i++)
+      box(
+        timber,
+        d * (0.05 + 0.102 * i),
+        0.71,
+        1.77,
+        0.096,
+        0.039,
+        1.36,
+        0.009,
+      );
   }
   rail(cream, 0.04, [0, 0.86, -1.18], [0, 1.93, -0.987]);
   barrel(chrome, 0, 2.39, 0.29, 0.034, 0.93, true);

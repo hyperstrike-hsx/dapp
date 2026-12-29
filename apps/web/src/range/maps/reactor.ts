@@ -1,3 +1,4 @@
+import { joinery } from "../joinery";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -884,7 +885,7 @@ export function buildReactor(options: RangeOptions, kit = createKit(options)): R
   for (const side of sides) {
     place(new THREE.Mesh(worldBox(0.6, CEILING, hallLength + 1.2, 4.8), concrete), side * (CONCRETE_X + 0.3), CEILING / 2, hallMid, false, true);
     // Painted steel wainscot: the flat face the range signs hang on.
-    place(new THREE.Mesh(worldBox(0.08, WAINSCOT, hallLength, 2.4), wainscot), side * (WALL_X + 0.04), WAINSCOT / 2, hallMid, false, true);
+    place(new THREE.Mesh(joinery("panel", 0.08, WAINSCOT, hallLength, 2.4), wainscot), side * (WALL_X + 0.04), WAINSCOT / 2, hallMid, false, true);
     place(new THREE.Mesh(softBox(0.16, 0.1, hallLength, 0.02, 1.4), metals.structural), side * (WALL_X + 0.02), WAINSCOT + 0.03, hallMid, false);
     place(new THREE.Mesh(softBox(0.3, 0.32, hallLength, 0.03, 2.2), shieldConcrete), side * 9.48, 0.16, hallMid, false, true);
     place(new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.13, 37), hazardMaterial(37 / 0.52, 1)), side * (WALL_X - 0.003), 4.42, -9.5, false);
@@ -892,7 +893,7 @@ export function buildReactor(options: RangeOptions, kit = createKit(options)): R
     place(new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.035, hallLength), side < 0 ? ledAmber : ledMint), side * 9.47, 0.44, hallMid, false);
   }
   // Cover strips over the wainscot sheet joints.
-  instances(worldBox(0.01, 4.0, 0.05, 1.4), metals.structural, sides.flatMap((side) => Array.from({ length: 24 }, (_, i) => at(side * (WALL_X - 0.004), 2.34, 8.5 - i * 2.4))), false, false);
+  instances(joinery("steel", 0.01, 4.0, 0.05, 1.4), metals.structural, sides.flatMap((side) => Array.from({ length: 24 }, (_, i) => at(side * (WALL_X - 0.004), 2.34, 8.5 - i * 2.4))), false, false);
   place(new THREE.Mesh(worldBox(20.4, CEILING, 0.6, 4.8), concrete), 0, CEILING / 2, BACK_Z + 0.3, false, true);
   place(new THREE.Mesh(worldBox(20.4, CEILING, 0.6, 4.8), concrete), 0, CEILING / 2, END_Z - 0.3, false, true);
   place(new THREE.Mesh(worldBox(19.1, WAINSCOT, 0.08, 2.4), wainscot), 0, WAINSCOT / 2, END_Z + 0.04, false, true);

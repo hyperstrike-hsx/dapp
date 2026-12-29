@@ -47,13 +47,17 @@ contract HsxV3Twap is IHsxTwap {
         return raw * pxScaleE8;
     }
 
+    function lookback() public pure virtual returns (uint32) {
+        return WINDOW;
+    }
+
     function meanTick() public view returns (int24 tick) {
         uint32[] memory ago = new uint32[](2);
-        ago[0] = WINDOW;
+        ago[0] = lookback();
         (int56[] memory cumulative,) = pool.observe(ago);
         int56 delta = cumulative[1] - cumulative[0];
-        tick = int24(delta / int56(uint56(WINDOW)));
-        if (delta < 0 && delta % int56(uint56(WINDOW)) != 0) tick--; // round toward negative infinity
+        tick = int24(delta / int56(uint56(ago[0])));
+        if (delta < 0 && delta % int56(uint56(ago[0])) != 0) tick--; // round toward negative infinity
     }
 
     /// Quote-asset wei paid for 1e18 HSX at the mean tick.

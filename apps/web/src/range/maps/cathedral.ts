@@ -1,6 +1,7 @@
+import { joinery } from "../joinery";
 import { cathedralBell } from "./bell";
 import { winch } from "./switches";
-import { nave } from "./nave";
+import { nave, leaded } from "./nave";
 import * as T from "three";
 import type { SetDress } from "./expedition";
 import type { Light } from "./underground";
@@ -9,7 +10,7 @@ import { beforeRemoval } from "../breakables";
 export function cathedral(s: SetDress, light: Light, loader: T.TextureLoader) {
   const { kit, mat, photo, box, put, control } = s;
   const stone = photo("sandstone_cracks", 0x9c9284),
-    shadow = photo("brick_wall_001", 0x494353),
+    shadow = photo("choir_ashlar", 0x655b67),
     ivory = photo("sandstone_cracks", 0xe7d2ab),
     gold = mat(0xe4ae4f, 0.22, 0.67);
   const rose = kit.track(loader.load("/environment/rose.webp"));
@@ -19,6 +20,8 @@ export function cathedral(s: SetDress, light: Light, loader: T.TextureLoader) {
     new T.MeshStandardMaterial({
       map: rose,
       emissiveMap: rose,
+      bumpMap: rose,
+      bumpScale: -0.012,
       emissive: 0xffffff,
       emissiveIntensity: 3.2,
       roughness: 0.115,
@@ -27,7 +30,9 @@ export function cathedral(s: SetDress, light: Light, loader: T.TextureLoader) {
       side: T.DoubleSide,
     }),
   );
+  leaded(glass);
   const tau = 2 * Math.PI;
+  const bundled = joinery("cluster", 1.12, 13, 1.12, 3);
   const column = new T.CylinderGeometry(1, 1, 1, 20);
   const torus = new T.TorusGeometry(1, 0.052, 9, 80);
   const base = new T.CylinderGeometry(0.87, 1, 1, 12);
@@ -75,7 +80,86 @@ export function cathedral(s: SetDress, light: Light, loader: T.TextureLoader) {
   let roseIntact = true;
   for (const z of [-31, 10.48]) {
     const d = z < 0 ? 1 : -1;
-    box(shadow, 0, 11.4, z, 23, 23, 0.44);
+    const facade = new T.Shape();
+    facade.moveTo(-11.5, -0.1);
+    facade.lineTo(11.5, -0.1);
+    facade.lineTo(11.5, 22.9);
+    facade.lineTo(-11.5, 22.9);
+    facade.closePath();
+    const aperture = new T.Path();
+    aperture.absarc(0, 13, 5.77, 0, tau, true);
+    facade.holes.push(aperture);
+    put(
+      new T.ExtrudeGeometry(facade, {
+        depth: 0.44,
+        bevelEnabled: false,
+        curveSegments: 48,
+      }),
+      shadow,
+      [0, 0, z - 0.22],
+    );
+    // Deep skyline with slate mansards and cypress silhouettes beyond each oculus.
+    const slate = mat(0x385065),
+      leaves = mat(0x345943),
+      roof = new T.ConeGeometry(1, 1, 4).rotateY(Math.PI / 4),
+      tree = new T.SphereGeometry(1, 10, 8);
+    const sky = kit.track(
+      new T.ShaderMaterial({
+        vertexShader:
+          "varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}",
+        fragmentShader: `varying vec2 v;
+        float mist(vec2 p){vec2 i=floor(p),u=fract(p);u*=u*(3.-2.*u);
+          vec4 n=fract(sin(dot(i,vec2(71.,37.))+vec4(0.,71.,37.,108.))*1835.);
+          return mix(mix(n.x,n.y,u.x),mix(n.z,n.w,u.x),u.y);}
+        void main(){
+          float glow=length((v-vec2(.49,.69))*vec2(1.67,1.));
+          vec2 uv=v*vec2(12.,24.);
+          float cloud=.61*mist(uv)+.24*mist(uv*2.7)+.15*mist(uv*6.4);
+          vec3 sky=mix(vec3(3.9,2.38,1.1),vec3(.18,.48,1.22),smoothstep(.32,.79,v.y));
+          sky=mix(sky,vec3(3.4,2.86,2.59),smoothstep(.48,.75,cloud)*.76);
+          gl_FragColor=vec4(sky+vec3(5.,2.8,1.2)*exp(-25.*glow),1.);
+        }`,
+        side: T.DoubleSide,
+      }),
+    );
+    put(new T.PlaneGeometry(150, 90), sky, [0, 26, z - d * 49]);
+    const drum = new T.CylinderGeometry(1, 1, 1, 16),
+      spire = new T.ConeGeometry(1, 1, 12);
+    const patina = mat(0x397477, 0.5, 0.21);
+    for (const side of [-1, 1]) {
+      const x = side * 5.7,
+        top = side === d ? 23 : 18,
+        at = z - d * 16;
+      box(stone, x, top * 0.5, at, 4.2, top, 4.2);
+      for (const lift of [-5, -4.65, -0.2, 0])
+        box(ivory, x, top + lift, at, 4.58, 0.22, 4.58);
+      for (const u of [-1, 0, 1])
+        box(slate, x + u, top - 2.36, at + 2.12 * d, 0.59, 3.54, 0.12);
+      put(drum, ivory, [x, top + 0.62, at], [1.97, 1.21, 1.97]);
+      put(spire, patina, [x, top + 4.4, at], [2.43, 6.6, 2.43]);
+      put(drum, gold, [x, top + 7.86, at], [0.07, 1.62, 0.07]);
+      box(gold, x, top + 8.23, at, 0.94, 0.096, 0.096);
+    }
+    for (let i = 0; i < 36; i++) {
+      const x = ((i % 18) - 8.5) * 3.95,
+        h = (i < 18 ? 11 : 15) + 6 * s.rand(),
+        at = z - d * (i < 18 ? 19 : 31);
+      box(ivory, x, h / 2, at, 3.8, h, 4);
+      put(roof, slate, [x, h + 1.6, at], [3, 3.3, 3]);
+      box(stone, x + 1, h + 1.1, at, 0.52, 3, 0.6);
+      for (const dx of [-1, 0, 1])
+        box(slate, x + dx, h - 1.42, at + d * 2.02, 0.52, 1.54, 0.12);
+      if (i < 18) {
+        const tz = z - d * (7 + s.rand() * 6);
+        for (let j = 0; j < 5; j++)
+          put(
+            tree,
+            leaves,
+            [x + 1.3 * Math.sin(j), 9 + s.rand() * 4, tz + Math.cos(j)],
+            [1.54, 2.2 + s.rand() * 1.8, 1.4],
+          );
+      }
+    }
     const disk = kit.instances(
       kit.track(new T.CircleGeometry(5.83, 96)),
       glass,
@@ -175,7 +259,7 @@ export function cathedral(s: SetDress, light: Light, loader: T.TextureLoader) {
             [0.055, 0.084, 0.055],
           );
       }
-      put(column, stone, [x, 6.5, z], [0.56, 13, 0.56]);
+      put(bundled, stone, [x, 6.5, z]);
       for (let k = 0; k < 8; k++) {
         const a = (k * tau) / 8;
         put(
@@ -343,6 +427,16 @@ export function cathedral(s: SetDress, light: Light, loader: T.TextureLoader) {
   );
   // Attach the flames to the same live slots as their supports.
   flames.userData.infrastructure = true;
+  // Aim at the burning wick or at the votive. Both refer to the
+  // same live instance and use the same swap-on-removal callback.
+  const testFlame = flames.raycast.bind(flames);
+  flames.raycast = (caster, hits) => {
+    if (!flames.visible) return;
+    const start = hits.length;
+    testFlame(caster, hits);
+    for (let i = start; i < hits.length; i++) hits[i].object = row;
+  };
+  kit.shootable.push(flames);
   beforeRemoval.set(row, (index) => {
     const matrix = new T.Matrix4();
     flames.getMatrixAt(flames.count - 1, matrix);

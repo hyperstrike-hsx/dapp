@@ -35,6 +35,7 @@ export async function buildGenesis(
   request: typeof fetch = fetch,
   clock: () => number = Date.now,
   previous?: GenesisConfig,
+  requiredDirect: readonly string[] = [],
 ) {
   const [{ snapshots, failures }, tape] = await Promise.all([
     readVenues(null, request, undefined, clock),
@@ -55,6 +56,9 @@ export async function buildGenesis(
     );
   const now = clock();
   const { candidates, excluded } = buildCandidates(snapshots, tape, now);
+  const eligible = candidates.filter(c=>requiredDirect.every(id=>c.venues.includes(id)));
+  for(const candidate of candidates)if(!requiredDirect.every(id=>candidate.venues.includes(id)))
+    excluded.push({name:candidate.name,reasons:["SETTLEMENT_COVERAGE"]});
   const approvedAt = Math.ceil(now / 1000);
   const config: GenesisConfig = {
     methodology: METHODOLOGY,
@@ -62,10 +66,10 @@ export async function buildGenesis(
     generatedAt: approvedAt,
     venues: activeSources().map((v) => v.id),
     rules: RULES,
-    baskets: selectGenesis(candidates, approvedAt),
+    baskets: selectGenesis(eligible, approvedAt),
   };
   if (previous) linkBaskets(previous, config, snapshots);
-  return { config, excluded, eligible: candidates.length, previous };
+  return { config, excluded, eligible: eligible.length, previous };
 }
 
 export function linkBaskets(

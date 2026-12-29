@@ -1,6 +1,6 @@
 import * as T from "three";
 import { glazeSurface } from "./glazing";
-import { paneFracture, glassDepth,paneFace,isSheet } from "./paneFracture";
+import { paneFracture, glassDepth, paneFace, isSheet } from "./paneFracture";
 import { Body, Box, Plane, Vec3, World, SAPBroadphase } from "cannon-es";
 
 // The solver writes complete CPU-side arrays. Bridge short gaps between
@@ -13,11 +13,15 @@ export function mergeShardUpdates(attribute: T.BufferAttribute) {
   ranges.sort((a, b) => a.start - b.start);
   let index = 0;
   for (let i = 1; i < ranges.length; i++) {
-    const current = ranges[index], next = ranges[i];
+    const current = ranges[index],
+      next = ranges[i];
     if (next.start > current.start + current.count + gap) {
       ranges[++index] = next;
     } else {
-      current.count = Math.max(current.count, next.start + next.count - current.start);
+      current.count = Math.max(
+        current.count,
+        next.start + next.count - current.start,
+      );
     }
   }
   ranges.length = index + 1;
@@ -113,10 +117,17 @@ export function fracturePatches(geometry: T.BufferGeometry, finish: Finish) {
         .add(c)
         .multiplyScalar(1 / 3)
         .sub(box.min);
+      // Warped, grain-following fracture boundaries. Adjacent triangles
+      // share the same cut field even across duplicated UV vertices.
+      const x = a.x / (size.x || 1),
+        y = a.y / (size.y || 1),
+        z = a.z / (size.z || 1);
+      const warp = (u: number, v: number) =>
+        0.072 * Math.sin(10 * u + 6 * v) + 0.031 * Math.sin(26 * v - 13 * u);
       const key =
-        cell(a.x / (size.x || 1)) +
-        4 * cell(a.y / (size.y || 1)) +
-        16 * cell(a.z / (size.z || 1));
+        cell(Math.max(0, x + warp(y, z))) +
+        4 * cell(Math.max(0, y + warp(z, x))) +
+        16 * cell(Math.max(0, z + warp(x, y)));
       add(groups, key, i);
     }
     result = [...groups.values()];
@@ -239,7 +250,7 @@ export function geometryDebris(
   function prepare(source: T.Mesh) {
     const cached = surfaces.get(source);
     if (cached) return cached;
-    const sourceGeo = paneFace.get(source.geometry)??source.geometry;
+    const sourceGeo = paneFace.get(source.geometry) ?? source.geometry;
     const materials = source.material;
     const groups = Array.isArray(materials) ? sourceGeo.groups : [null];
     const result = groups.flatMap((group) => {
@@ -269,11 +280,11 @@ export function geometryDebris(
       let index = variants.get(key);
       if (index === undefined) {
         const m = material.clone();
-        if(glass && source.userData.breakKind==="pane"){
-          m.side=T.FrontSide;
-          m.opacity=.56;
-          m.metalness=.24;
-          m.roughness=.064;
+        if (glass && source.userData.breakKind === "pane") {
+          m.side = T.FrontSide;
+          m.opacity = 0.56;
+          m.metalness = 0.24;
+          m.roughness = 0.064;
           glazeSurface(m);
         }
         if (mat instanceof T.MeshStandardMaterial) {
@@ -286,9 +297,12 @@ export function geometryDebris(
           m.aoMapIntensity = mat.aoMapIntensity;
           m.emissiveMap = mat.emissiveMap;
           m.emissive.copy(mat.emissive);
-          m.emissiveIntensity = glass && mat.emissiveMap ? .31 : mat.emissiveIntensity;
+          m.emissiveIntensity =
+            glass && mat.emissiveMap ? 0.31 : mat.emissiveIntensity;
           m.envMap = mat.envMap;
-          m.envMapIntensity = glass ? Math.max(2.65, mat.envMapIntensity) : mat.envMapIntensity;
+          m.envMapIntensity = glass
+            ? Math.max(2.65, mat.envMapIntensity)
+            : mat.envMapIntensity;
           m.bumpMap = mat.bumpMap;
           m.bumpScale = mat.bumpScale;
           if (!glass) {
@@ -315,6 +329,10 @@ export function geometryDebris(
           }
         } else if ("map" in mat && mat.map instanceof T.Texture)
           m.map = mat.map;
+        if (source.userData.assembly || source.userData.breakKind === "bulb") {
+          m.emissive.set(0);
+          m.emissiveIntensity = 0;
+        }
         if ("alphaMap" in mat && mat.alphaMap instanceof T.Texture)
           m.alphaMap = mat.alphaMap;
         m.alphaTest = mat.alphaTest;
@@ -366,6 +384,46 @@ export function geometryDebris(
   // Settled fragments need just a range and a box for subsequent shots.
   type Target = Pick<Piece, "start" | "end" | "bounds" | "depth">;
   const targets = new Set<Target>();
+  const fuel = new Map<T.Box3, number>();
+  const embers = new Map<
+    Target,
+    { at: T.Vector3; left: number; duration: number; stop: () => void }
+  >();
+  function forget(target: Target) {
+    embers.get(target)?.stop();
+    embers.delete(target);
+    fuel.delete(target.bounds);
+    targets.delete(target);
+  }
+  mesh.userData.igniteFragments = (
+    from: T.Vector3,
+    spread: (
+      from: T.Vector3,
+      at: T.Vector3,
+      travel: number,
+      duration: number,
+      scale: number,
+    ) => () => void,
+  ) => {
+    for (const t of targets) {
+      if (embers.size >= 5) break;
+      const duration = fuel.get(t.bounds);
+      if (
+        !duration ||
+        embers.has(t) ||
+        t.bounds.isEmpty() ||
+        t.bounds.distanceToPoint(from) > 1.38
+      )
+        continue;
+      const at = t.bounds.getCenter(new T.Vector3());
+      embers.set(t, {
+        at,
+        duration,
+        left: duration,
+        stop: spread(from, at, 0.23, duration, 0.27),
+      });
+    }
+  };
   const active = new Set<Piece>();
   const latest: Piece[] = [];
   const stored: { start: number; end: number; index: number }[] = [];
@@ -467,6 +525,7 @@ export function geometryDebris(
     leaves = false,
     direction?: T.Vector3,
     blast = 0,
+    burnTime = 0,
   ) {
     // Keep fragments from the same blast out of each other's broadphase:
     // their colliders overlap while separating from the intact surface.
@@ -516,8 +575,8 @@ export function geometryDebris(
     world.addBody(body);
     const bounds = new T.Box3();
     const piece = { start, end, body, local, quiet: 0, age: 0, bounds, depth };
-    if (end - start >= 6 && depth < 3)
-      targets.add({ start, end, bounds, depth });
+    if (burnTime) fuel.set(bounds, burnTime);
+    targets.add({ start, end, bounds, depth });
     active.add(piece);
   }
   // Test exact faces only on a second shot through a large enough fragment.
@@ -530,7 +589,7 @@ export function geometryDebris(
       if (
         t.bounds.isEmpty() ||
         !caster.ray.intersectsBox(t.bounds) ||
-        t.bounds.getSize(extent).lengthSq() < 0.0049
+        t.bounds.getSize(extent).lengthSq() < 0.000064
       )
         continue;
       for (let i = t.start; i < t.end; i += 3) {
@@ -554,15 +613,81 @@ export function geometryDebris(
     if (faceIndex >= 0)
       hits.push({ object: mesh, faceIndex, distance: nearest, point: at });
   };
+  const consumed = new WeakSet<T.Intersection>();
   mesh.userData.splitFragment = (hit: T.Intersection) => {
+    if (consumed.has(hit)) return false;
     const vertex = (hit.faceIndex ?? -1) * 3;
     for (const t of targets) {
       if (vertex < t.start || vertex >= t.end) continue;
-      targets.delete(t);
+      consumed.add(hit);
+      const burnTime = fuel.get(t.bounds) ?? 0;
+      forget(t);
       for (const piece of active) if (piece.bounds === t.bounds) stop(piece);
       // Split on original triangle boundaries. Both children still reference
       // the same atlas corners, normals and material group as their parent.
-      const mid = t.start + 3 * Math.floor((t.end - t.start) / 6);
+      // When one face remains, bisect its longest edge, interpolating
+      // every atlas channel. Allocate only from the fixed debris buffer.
+      if (t.end - t.start === 3) {
+        const src = t.start,
+          record = stored.find((r) => src >= r.start && src < r.end);
+        if (
+          !record ||
+          cursor + 6 > capacity ||
+          stored.some((r) => r.start < cursor + 6 && r.end > cursor)
+        ) {
+          positions.array.fill(0, src * 3, t.end * 3);
+          positions.addUpdateRange(src * 3, 9);
+          positions.needsUpdate = true;
+          return true;
+        }
+        let edge = 0,
+          longest = 0;
+        for (let i = 0; i < 3; i++) {
+          const length = v0
+            .fromBufferAttribute(positions, src + i)
+            .distanceToSquared(
+              v1.fromBufferAttribute(positions, src + ((i + 1) % 3)),
+            );
+          if (length > longest) {
+            edge = i;
+            longest = length;
+          }
+        }
+        const a = src + edge,
+          b = src + ((edge + 1) % 3),
+          c = src + ((edge + 2) % 3),
+          f = 0.32 + 0.36 * Math.random();
+        for (const attr of [
+          positions,
+          normals,
+          colours,
+          uv,
+          ...extra.values(),
+        ]) {
+          const size = attr.itemSize;
+          [a, -1, c, -1, b, c].forEach((index, i) => {
+            for (let k = 0; k < size; k++)
+              attr.array[(cursor + i) * size + k] =
+                index < 0
+                  ? attr.array[a * size + k] * (1 - f) +
+                    attr.array[b * size + k] * f
+                  : attr.array[index * size + k];
+          });
+          attr.addUpdateRange(cursor * size, 6 * size);
+          attr.needsUpdate = true;
+        }
+        positions.array.fill(0, src * 3, t.end * 3);
+        positions.addUpdateRange(src * 3, 9);
+        t.start = cursor;
+        cursor += 6;
+        t.end = cursor;
+        stored.push({ start: t.start, end: t.end, index: record.index });
+        rebuildGroups();
+      }
+      const faces = (t.end - t.start) / 3;
+      const mid =
+        t.start +
+        3 * Math.max(1, Math.floor(faces * (0.36 + 0.28 * Math.random())));
       for (const [start, end] of [
         [t.start, mid],
         [mid, t.end],
@@ -579,7 +704,17 @@ export function geometryDebris(
             .sub(center)
             .toArray(local, (i - start) * 3);
         turn.identity();
-        launch(start, end, local, hit.point, t.depth + 1);
+        launch(
+          start,
+          end,
+          local,
+          hit.point,
+          t.depth + 1,
+          false,
+          undefined,
+          0,
+          burnTime,
+        );
       }
       return true;
     }
@@ -588,6 +723,7 @@ export function geometryDebris(
   // Snapshot instance attributes before removal swaps slots. A large tree
   // sheds its branches over several frames, keeping the per-frame copy small.
   type Section = ReturnType<typeof prepare>[number] & {
+    burnTime?: number;
     world: T.Matrix4;
     color: T.Color;
     slot: number;
@@ -604,6 +740,18 @@ export function geometryDebris(
   ) {
     const parts: Section[] = [];
     const at = impact.clone();
+    const burnTime = sources.some((m) => m.userData.cardboard)
+      ? 2
+      : finish === "wood" ||
+          sources.some(
+            (m) =>
+              m.userData.flammable ||
+              m.userData.impact === "wood" ||
+              (!Array.isArray(m.material) &&
+                m.material.userData.impact === "wood"),
+          )
+        ? 7
+        : 0;
     for (const source of sources) {
       const world = source.matrixWorld.clone(),
         color = new T.Color();
@@ -614,7 +762,12 @@ export function geometryDebris(
       }
       for (const part of prepare(source)) {
         let g = part.g;
-        if (glass && (source.userData.breakKind==='pane'?isSheet(g):(g.index?.count??g.attributes.position.count)===6)) {
+        if (
+          glass &&
+          (source.userData.breakKind === "pane"
+            ? isSheet(g)
+            : (g.index?.count ?? g.attributes.position.count) === 6)
+        ) {
           const cut = paneFracture(
             g,
             impact.clone().applyMatrix4(frame.copy(world).invert()),
@@ -664,7 +817,16 @@ export function geometryDebris(
               count = 0;
             }
           }
-        } else parts.push({ ...part, world, color, slot, impact: at, patches });
+        } else
+          parts.push({
+            ...part,
+            world,
+            color,
+            slot,
+            impact: at,
+            patches,
+            burnTime,
+          });
       }
     }
     // Bound the deferred work under continuous, overlapping canopy hits.
@@ -685,6 +847,7 @@ export function geometryDebris(
       color,
       slot,
       impact,
+      burnTime,
       patches: cuts,
     } of parts) {
       const {
@@ -733,7 +896,7 @@ export function geometryDebris(
           if (piece.start >= old.start && piece.end <= old.end) stop(piece);
         for (const target of targets)
           if (target.start >= old.start && target.end <= old.end)
-            targets.delete(target);
+            forget(target);
         positions.array.fill(0, old.start * 3, old.end * 3);
         positions.addUpdateRange(old.start * 3, (old.end - old.start) * 3);
         stored.splice(i, 1);
@@ -816,6 +979,7 @@ export function geometryDebris(
           g.userData.treePart === "foliage",
           direction,
           blast,
+          burnTime,
         );
       }
       for (const attr of [colours, uv, ...extra.values()]) {
@@ -823,6 +987,9 @@ export function geometryDebris(
         attr.needsUpdate = true;
       }
     }
+    rebuildGroups();
+  }
+  function rebuildGroups() {
     geometry.clearGroups();
     let end = 0;
     for (const record of stored) {
@@ -846,6 +1013,29 @@ export function geometryDebris(
     reserve,
     update(dt: number) {
       if (pending.length) emit([pending.shift()!]);
+      for (const [t, b] of embers) {
+        t.bounds.getCenter(b.at);
+        b.left -= dt;
+        for (let i = t.start; i < t.end; i++) {
+          const fade = Math.exp((-dt * 5) / b.duration);
+          colours.setXYZ(
+            i,
+            colours.getX(i) * fade,
+            colours.getY(i) * fade,
+            colours.getZ(i) * fade,
+          );
+        }
+        colours.addUpdateRange(t.start * 4, (t.end - t.start) * 4);
+        colours.needsUpdate = true;
+        if (b.left <= 0) {
+          for (const piece of active)
+            if (piece.bounds === t.bounds) stop(piece);
+          positions.array.fill(0, t.start * 3, t.end * 3);
+          positions.addUpdateRange(t.start * 3, (t.end - t.start) * 3);
+          positions.needsUpdate = true;
+          forget(t);
+        }
+      }
       if (!active.size) return;
       // Bound the solver and CPU skinning during chain reactions. Older
       // fragments settle into the persistent buffer instead of disappearing.
@@ -890,7 +1080,7 @@ export function geometryDebris(
       for (const m of palette) m.dispose();
       material.dispose();
       pending.length = 0;
-      targets.clear();
+      for (const t of targets) forget(t);
       active.clear();
       stored.length = 0;
     },

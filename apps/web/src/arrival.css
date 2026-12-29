@@ -1,0 +1,108 @@
+.arrival {
+  position: absolute;
+  z-index: 45;
+  bottom: max(9%, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 94vw;
+  background: #091412e8;
+  border: 1px solid #acfbe539;
+  color: #f5fff9;
+  padding: 8px;
+  box-shadow: 0 12px 64px #0006;
+}
+.arrival.first {
+  bottom: 50%;
+  transform: translate(-50%, 50%);
+  width: min(490px, 90vw);
+  max-height: 85dvh;
+  overflow: auto;
+  padding: clamp(16px, 4vw, 36px);
+  border-top: 3px solid #87f4d0;
+  backdrop-filter: blur(14px);
+}
+.arrival small,
+.arrival strong {
+  display: block;
+  color: #9be9d2;
+  font: 600 12px/1.6 monospace;
+  letter-spacing: 0.04em;
+}
+.arrival h1 {
+  font-size: clamp(29px, 5vw, 47px);
+  letter-spacing: -0.04em;
+  line-height: 1;
+  margin: 18px 0;
+}
+.arrival p {
+  color: #d2dfdb;
+  line-height: 1.45;
+  font-size: 15px;
+}
+.arrival strong {
+  margin: 18px 0;
+}
+.arrival div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.arrival button {
+  cursor: pointer;
+  flex: auto;
+  background: #ffffff0d;
+  color: white;
+  border: 1px solid #ffffff26;
+  padding: 12px;
+  min-height: 44px;
+  font: bold 12px monospace;
+  text-transform: uppercase;
+}
+.arrival button.range-enter {
+  background: #96f4d5;
+  color: #071211;
+  width: auto;
+  position: static;
+  margin: 0;
+}
+.arrival button:hover,
+.arrival button:focus-visible {
+  background: white;
+  color: black;
+}
+.native-app .arrival button.range-enter {
+  transform: none;
+  inset: auto;
+  text-align: center;
+  display: block;
+  box-shadow: none;
+  padding: 12px;
+  line-height: 1.2;
+  font-size: 12px;
+  min-width: 0;
+}
+.native-app .arrival.first h1 {
+  font-size: clamp(28px, 4vw, 44px);
+  line-height: 1.06;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+@media (max-height: 550px) {
+  .native-app .arrival.first {
+    width: min(610px, 94vw);
+    max-height: calc(100dvh - 65px);
+    padding: 14px 20px;
+    bottom: calc(50% - 24px);
+  }
+  .native-app .arrival.first h1 {
+    font-size: 26px;
+    margin: 6px 0;
+  }
+  .arrival.first p,
+  .arrival.first strong {
+    font-size: 13px;
+    margin: 7px 0;
+    line-height: 1.25;
+  }
+}

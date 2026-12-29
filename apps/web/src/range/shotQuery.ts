@@ -25,6 +25,10 @@ function cluster(geometry: T.BufferGeometry) {
       );
       box.expandByPoint(point);
     }
+    if(geometry.userData.dentDepth){
+      box.min.z-=geometry.userData.dentDepth;
+      box.max.z+=geometry.userData.dentDepth;
+    }
     boxes.push(box);
   }
   return boxes;

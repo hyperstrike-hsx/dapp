@@ -1,6 +1,6 @@
 import finishes from "./finishes.json";
 import { directions } from "./venue";
-import { relief, surface } from "./surfaces";
+import { relief, surface, streamFinish } from "./surfaces";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { RangeEnvironment, RangeOptions } from "../kit";
@@ -194,6 +194,7 @@ export function addLandmarks(
   const geometry = new Set<T.BufferGeometry>();
   const extras: T.Material[] = [];
   const tanks: T.InstancedMesh[] = [];
+  const wallSources: T.Texture[] = [];
   function wall(copper: boolean) {
     const map = copper
       ? surface(options, "copper", 24 / 0.472, 4 / 0.472)
@@ -210,9 +211,11 @@ export function addLandmarks(
       copper ? 0.006 : 0.026,
     );
     extras.push(m);
+    wallSources.push(map);
     return m;
   }
   let disposed = false;
+  streamFinish(options, atlas, url + sheet(id), 0.0012, true)?.add(body);
   let rotor: T.Mesh | undefined;
   new GLTFLoader(loadingManager).load(
     url + id + ".glb",
@@ -228,7 +231,7 @@ export function addLandmarks(
         geometry.add(part.geometry);
         const name = part.name;
         const liquid = name === "Water" || name === "Wine";
-        const lamp = name === "Glow" && layout.indoor;
+        const lamp = name === "Glow";
         if (lamp || liquid || ["Pottery", "Case", "Pressure"].includes(name)) {
           const sites: [number, number, number][] =
             id === "foundry"
@@ -374,8 +377,8 @@ export function addLandmarks(
     group.removeFromParent();
     for (const g of geometry) g.dispose();
     for (const tank of tanks) tank.dispose();
+    for (const source of wallSources) source.dispose();
     for (const mat of extras) {
-      if (mat instanceof T.MeshStandardMaterial) mat.map?.dispose();
       mat.dispose();
     }
     atlas.dispose();

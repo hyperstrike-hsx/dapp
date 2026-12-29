@@ -75,6 +75,9 @@ contract NativeBinaryMarket is ReentrancyGuard {
         return T.State.OPEN;
     }
 
+    // Optional shared exposure accounting in the autonomous deployment.
+    function _syncExposure() internal virtual {}
+
     function seed(uint256 amount) external nonReentrant {
         require(msg.sender == factory && !initialized && amount > 0 && amount <= config.pilotCap(), "seed");
         // >=, never ==: the market address is predictable, so a 1-wei pre-funding donation must not
@@ -84,6 +87,7 @@ contract NativeBinaryMarket is ReentrancyGuard {
         reserve = [amount, amount];
         totalClaims = [amount, amount];
         lockedCollateral = amount;
+        _syncExposure();
         emit Seeded(creator, amount);
     }
 
@@ -134,6 +138,7 @@ contract NativeBinaryMarket is ReentrancyGuard {
         collateral.safeTransferFrom(msg.sender, address(this), gross);
         require(collateral.balanceOf(address(this)) - prior == gross, "unsupported collateral");
         lockedCollateral += net;
+        _syncExposure();
         totalClaims[0] += net;
         totalClaims[1] += net;
         reserve[0] += net;
@@ -166,6 +171,7 @@ contract NativeBinaryMarket is ReentrancyGuard {
         totalClaims[0] -= merged;
         totalClaims[1] -= merged;
         lockedCollateral -= merged;
+        _syncExposure();
         fees.deposit(creator, fee);
         collateral.safeTransfer(msg.sender, output);
         emit Traded(msg.sender, side, false, output, tokens, fee);
@@ -208,6 +214,7 @@ contract NativeBinaryMarket is ReentrancyGuard {
         totalClaims[0] -= y;
         totalClaims[1] -= n;
         lockedCollateral -= payout;
+        _syncExposure();
         assertSolvent();
     }
 
@@ -218,6 +225,7 @@ contract NativeBinaryMarket is ReentrancyGuard {
         );
         uint256 dust = collateral.balanceOf(address(this));
         lockedCollateral = 0;
+        _syncExposure();
         collateral.safeTransfer(fees.treasury(), dust);
     }
 

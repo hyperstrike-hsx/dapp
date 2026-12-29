@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { formatUnits, parseUnits } from "ethers";
 import { mintNativeStrike } from "./nativeClient";
-import { API_ENABLED } from "./dataMode";
+import { CHAIN_ENABLED } from "./dataMode";
+import { strikeSupply, strikeQuote } from "./chainRead";
 export function MintAction({ amount }: { amount: string }) {
   const [supply, setSupply] = useState<string | null>(null),
     [quote, setQuote] = useState<{
@@ -14,11 +15,10 @@ export function MintAction({ amount }: { amount: string }) {
     [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (!API_ENABLED) return;
+    if (!CHAIN_ENABLED) return;
     let active = true;
     setQuote(null);
-    fetch("/v1/strike/stats")
-      .then((r) => (r.ok ? r.json() : null))
+    strikeSupply()
       .then((s) => {
         if (active) setSupply(s?.totalSupply ?? null);
       })
@@ -28,15 +28,10 @@ export function MintAction({ amount }: { amount: string }) {
     };
   }, [amount]);
   const refresh = async () => {
-    if (!API_ENABLED) return;
+    if (!CHAIN_ENABLED) return;
     setBusy(true);
     try {
-      const r = await fetch(
-          `/v1/strike/quote?amount=${parseUnits(amount, 18)}`,
-        ),
-        q = await r.json();
-      if (!r.ok) throw Error(q.error);
-      setQuote({...q, amount});
+      setQuote({ ...(await strikeQuote(parseUnits(amount, 18))), amount });
       setMessage("");
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Quote unavailable");
@@ -66,13 +61,13 @@ export function MintAction({ amount }: { amount: string }) {
     return (
       <>
         <button className="primary full" disabled>
-          {API_ENABLED
+          {CHAIN_ENABLED
             ? "MINT UNAVAILABLE · ORACLE REQUIRED"
             : "MINT NOT ENABLED · STATIC DEMO"}
         </button>
         <small>
-          Live minting requires a reviewed HSX/USD TWAP, CRE reference,
-          max-cost limits and a transaction deadline.
+          Live minting requires a reviewed HSX/USD TWAP, CRE reference, max-cost
+          limits and a transaction deadline.
         </small>
       </>
     );

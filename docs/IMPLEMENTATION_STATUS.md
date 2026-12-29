@@ -1,3 +1,5 @@
+> **Historical architecture.** This document describes the earlier release. For the autonomous contracts, direct Chainlink workflow, static client and settlement rules, use [the current deployment guide](REMIX.md). Do not combine these procedures.
+
 # Implementation and release status
 
 **Launch candidate. Not deployed to mainnet, not externally audited.** The

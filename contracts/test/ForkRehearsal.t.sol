@@ -78,7 +78,7 @@ contract ForkRehearsalTest {
     }
 
     /// Token-agnostic balance write: find the storage slot balanceOf reads and overwrite it.
-    function give(IERC20Metadata token, address to, uint256 amount) private {
+    function give(IERC20Metadata token, address to, uint256 amount) internal {
         vm.record();
         token.balanceOf(to);
         (bytes32[] memory reads,) = vm.accesses(address(token));
@@ -122,7 +122,7 @@ contract ForkRehearsalTest {
         ref.onReport(CreReport.metadata(), CreReport.hsx(poolUsdE8 * 101 / 100, clock));
     }
 
-    function mintCapacity() private {
+    function mintCapacity() internal {
         (uint256 hsxIn, uint256 hypeIn,) = minter.quote(2e18);
         emit Evidence("HSX burned for 2 STRIKE (wei)", hsxIn);
         emit Evidence("HYPE paid for 2 STRIKE (wei)", hypeIn);

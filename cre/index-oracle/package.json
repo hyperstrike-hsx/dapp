@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@chainlink/cre-sdk": "1.25.0",
+    "fflate": "0.8.3",
     "viem": "2.54.2",
     "zod": "3.25.76"
   },

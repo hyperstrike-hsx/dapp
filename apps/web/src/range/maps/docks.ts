@@ -1,3 +1,4 @@
+import { joinery } from "../joinery";
 import { hazardBody } from "../hazards";
 import { heightNormals } from "../heightNormals";
 import * as THREE from "three";
@@ -2460,7 +2461,7 @@ export function buildDocks(options: RangeOptions, kit = createKit(options)): Ran
   hazardMap.repeat.set(160, 1);
   hazardMap.anisotropy = anisotropy;
   far(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.24, 250), new THREE.MeshStandardMaterial({ map: hazardMap, roughness: 0.8, metalness: 0 })), [QUAY_EDGE - 0.21, 0.12, -30]);
-  const quayFace = far(new THREE.Mesh(worldBox(0.5, 3.4, 250, 3), quayWall), [QUAY_EDGE - 0.25, -1.75, -30]);
+  const quayFace = far(new THREE.Mesh(joinery("course", 0.5, 3.4, 250, 3), quayWall), [QUAY_EDGE - 0.25, -1.75, -30]);
   kit.mirrorHidden.push(quayFace);
   const bollardSpots: V3[] = [];
   for (let z = 30; z > -124; z -= 11.5) bollardSpots.push([QUAY_EDGE - 1.15, 0, z]);
@@ -2846,7 +2847,7 @@ export function buildDocks(options: RangeOptions, kit = createKit(options)): Ran
   // ---- Quay shed wall: gutter, cable tray, lamps, fire point, boards, cabinet ----------------
   {
     const wall = 9.7;
-    put(B.iron, box(26.3, 0.16, 0.2, 0, shedTop - 0.02, wall - 0.11));
+    put(B.iron, joinery("lintel", 26.3, 0.16, 0.2).translate(0, shedTop - 0.02, wall - 0.11));
     put(B.iron, box(25.2, 0.05, 0.22, 0, 7.2, wall - 0.12));
     for (let x = -12; x <= 12; x += 2) put(B.iron, box(0.04, 0.14, 0.24, x, 7.14, wall - 0.12));
     for (const [dz, r] of [[-0.06, 0.03], [0.01, 0.022], [0.07, 0.016]]) put(B.rubber, cyl(r, 24.8, 0, 7.235 + r, wall - 0.12 + dz, "x", 6));

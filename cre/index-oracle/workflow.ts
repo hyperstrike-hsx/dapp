@@ -2,6 +2,7 @@ import {
   bytesToHex,
   ConsensusAggregationByFields,
   CronCapability,
+  ConfidentialHTTPClient,
   encodeCallMsg,
   EVMClient,
   getNetwork,
@@ -27,66 +28,92 @@ import {
   type Hex,
 } from "viem";
 import { z } from "zod";
-import { aggregate, parseReport, type Expected, type Policy } from "./aggregate";
-import { hsxUsdE8, hypeMidE8 } from "./hsx";
+import {
+  DirectBook,
+  plan,
+  titles,
+  whiteTitles,
+  whiteAuth,
+  accessToken,
+  type Credentials,
+} from "./direct";
+import original from "../../config/index-genesis.json";
+import candidate from "../../config/index-keyless.json";
+import {
+  publicPlan,
+  PublicBook,
+  headers,
+  parseFloatList,
+  floatRequest,
+  titles as publicTitles,
+  type Quote,
+} from "./public";
+function responseOf(r: {
+  statusCode: number;
+  body: Uint8Array;
+  multiHeaders: Record<string, { values: string[] }>;
+}) {
+  const headers: Record<string, string> = {};
+  for (const [key, value] of Object.entries(r.multiHeaders).sort(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  ))
+    headers[key.toLowerCase()] = value.values[0];
+  return { status: r.statusCode, body: r.body, headers };
+}
+function publicPrices(
+  send: HTTPSendRequester,
+  slot: number,
+  mask: number,
+  float: Quote[],
+) {
+  const book = new PublicBook(mask, slot * 1000);
+  const jobs = publicPlan(mask).map((q) => {
+    const multiHeaders: Record<string, { values: string[] }> = {};
+    for (const [k, v] of Object.entries(headers(q)).sort(([a], [b]) =>
+      a < b ? -1 : a > b ? 1 : 0,
+    ))
+      multiHeaders[k] = { values: [v] };
+    const req = send.sendRequest({
+      url: q.url,
+      method: q.body ? "POST" : "GET",
+      multiHeaders,
+      ...(q.body ? { body: hexToBase64(toHex(q.body)) } : {}),
+      timeout: "8s",
+    });
+    return () => {
+      try {
+        book.receive(q, responseOf(req.result()));
+      } catch {
+        /* No vote from a failed response. */
+      }
+    };
+  });
+  for (const job of jobs) job();
+  book.finish(float);
+  return book;
+}
 
-/**
- * HyperStrike oracle: every value the protocol depends on reaches the chain
- * here, signed by the DON. No operator host holds a key that can write one.
- *
- * Indexes. A minute after every five-minute boundary, each DON node asks every
- * reporter host for the five index values it computed for that boundary, keeps
- * the reporters that priced the composition the on-chain registry expects, and
- * takes their median. The DON then takes the median across its nodes and
- * writes one signed report with all five observations to IndexOracle. The
- * venue catalogues themselves (megabytes each) are read by the reporters: a
- * CRE HTTP response is limited to 250 KB.
- *
- * HSX reference. Every five minutes, between index reports, the DON reads the
- * HSX/WHYPE pool's spot price at the last finalized block, each node reads
- * Hyperliquid's HYPE mid, and the DON writes HSX/USD from the median mid to
- * HsxCreReference. StrikeMinter accepts it only within 10% of the pool's
- * on-chain 30-minute TWAP, and burns HSX at the lower of the two.
- */
 const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
 export const configSchema = z.object({
-  /** Six-field cron (seconds first). Must fire inside the oracle's 240 s publication window. */
-  schedule: z.string(),
+  markets: address,
+  keyless: z.boolean().default(false),
+  whiteMarket: z.boolean().default(false),
   chainSelectorName: z.string(),
   isTestnet: z.boolean(),
   oracle: address,
-  registry: address,
+
   gasLimit: z.string().regex(/^\d+$/),
-  minReporters: z.number().int().min(1),
-  maxSpreadBps: z.number().int().min(1).max(1000),
-  /** At most 15 HTTP requests are allowed per execution. */
-  reporters: z
-    .array(z.object({ id: z.string().min(1), url: z.string().url() }))
-    .min(1)
-    .max(15),
   indexes: z
     .array(
-      z.object({ ticker: z.string(), indexId: z.string().regex(/^0x[0-9a-fA-F]{64}$/) }),
+      z.object({
+        ticker: z.string(),
+        indexId: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
+      }),
     )
     .length(5),
-  hsx: z.object({
-    /** Six-field cron. HsxPriceOracle refuses a reference older than 15 minutes. */
-    schedule: z.string(),
-    /** HsxCreReference: HS_HSX_REFERENCE_ADDRESS in the deployment manifest. */
-    reference: address,
-    /** The HSX/WHYPE pool (token0 WHYPE, token1 HSX). */
-    pool: address,
-    /** Hyperliquid info endpoint the HYPE mid is read from. */
-    infoUrl: z.string().url(),
-    gasLimit: z.string().regex(/^\d+$/),
-  }),
 });
 export type Config = z.infer<typeof configSchema>;
 
-const REGISTRY = parseAbi([
-  "function versionAt(bytes32 indexId, uint64 timestamp) view returns (bytes32)",
-  "function compositionAt(bytes32 indexId, uint64 timestamp) view returns (bytes32)",
-]);
 const OBSERVATIONS = [
   {
     type: "tuple[]",
@@ -105,46 +132,116 @@ const OBSERVATIONS = [
 
 /** Per index: availability (1 or 0), value and confidence, each agreed by median across nodes. */
 type NodeResult = {
-  a0: bigint; v0: bigint; c0: bigint;
-  a1: bigint; v1: bigint; c1: bigint;
-  a2: bigint; v2: bigint; c2: bigint;
-  a3: bigint; v3: bigint; c3: bigint;
-  a4: bigint; v4: bigint; c4: bigint;
+  a0: bigint;
+  v0: bigint;
+  c0: bigint;
+  a1: bigint;
+  v1: bigint;
+  c1: bigint;
+  a2: bigint;
+  v2: bigint;
+  c2: bigint;
+  a3: bigint;
+  v3: bigint;
+  c3: bigint;
+  a4: bigint;
+  v4: bigint;
+  c4: bigint;
 };
-type NodeArgs = {
-  slot: number;
-  expected: Expected[];
-  reporters: Config["reporters"];
-  policy: Policy;
-};
-
-/** Runs on every node: read the reporters, take the median per index. */
-const observe = (sendRequester: HTTPSendRequester, args: NodeArgs): NodeResult => {
-  // Start every request before waiting on any, and collect in a fixed order.
-  const pending = args.reporters.map((reporter) =>
-    sendRequester.sendRequest({
-      url: `${reporter.url.replace(/\/$/, "")}/observations/${args.slot}`,
-      method: "GET",
-      timeout: "8s",
-    }),
+function keyedPrices(
+  sendRequester: HTTPSendRequester,
+  slot: number,
+  mask: number,
+  keys: Credentials,
+) {
+  const book = new DirectBook(slot * 1000);
+  const batches = plan(mask, keys);
+  const pending = batches.map(({ id, url, body }) =>
+    id === "whitemarket"
+      ? sendRequester.sendRequest({
+          url: whiteAuth.url,
+          method: "POST",
+          body: hexToBase64(toHex(whiteAuth.body)),
+          multiHeaders: {
+            "Content-Type": { values: ["application/json"] },
+            "X-partner-token": { values: [keys.whitePartner!] },
+          },
+          timeout: "8s",
+        })
+      : sendRequester.sendRequest(
+          body
+            ? {
+                url,
+                method: "POST",
+                multiHeaders: {
+                  "Content-Type": { values: ["application/json"] },
+                },
+                body: hexToBase64(toHex(body)),
+                timeout: "8s",
+              }
+            : { url, method: "GET", timeout: "8s" },
+        ),
   );
-  const reports = pending.map((request) => {
+  pending.forEach((request, i) => {
     try {
-      const response = request.result();
-      if (response.statusCode !== 200) return null;
-      return parseReport(new TextDecoder().decode(response.body), args.slot);
+      let response = request.result();
+      const batch = batches[i];
+      if (batch.id === "whitemarket") {
+        if (response.statusCode !== 200) return;
+        const token = accessToken(response.body);
+        if (!token) return;
+        response = sendRequester
+          .sendRequest({
+            url: batch.url,
+            method: "POST",
+            body: hexToBase64(toHex(batch.body!)),
+            multiHeaders: {
+              "Content-Type": { values: ["application/json"] },
+              Authorization: { values: ["Bearer " + token] },
+            },
+            timeout: "8s",
+          })
+          .result();
+      }
+      if (response.statusCode === 200) book.accept(batches[i], response.body);
     } catch {
-      return null; // an unreachable or malformed reporter simply does not count
+      /* Missing votes cannot lower quorum. Never log URLs with credentials. */
     }
   });
+  return book;
+}
+const observe = (
+  sendRequester: HTTPSendRequester,
+  {
+    slot,
+    mask,
+    keys,
+    keyless,
+    float,
+  }: {
+    slot: number;
+    mask: number;
+    keys: Credentials;
+    keyless: boolean;
+    float: Quote[];
+  },
+): NodeResult => {
+  const genesis = keyless ? candidate : original;
+  const book = keyless
+    ? publicPrices(sendRequester, slot, mask, float)
+    : keyedPrices(sendRequester, slot, mask, keys);
   const out: Record<string, bigint> = {};
-  args.expected.forEach((expected, i) => {
-    const r = aggregate(expected, reports, args.policy);
-    // A node that cannot price an index says so. If such nodes are the
-    // median, the index is skipped rather than reported from a minority.
-    out[`a${i}`] = r.available ? 1n : 0n;
-    out[`v${i}`] = r.available ? r.valueE8 : 0n;
-    out[`c${i}`] = r.available ? BigInt(r.confidenceBps) : 0n;
+  genesis.baskets.forEach((b, i) => {
+    const r = !(mask & (1 << i))
+      ? null
+      : book.calculate({
+          indexId: b.indexId,
+          versionId: b.versionId,
+          constituentRoot: b.compositionRoot,
+        });
+    out["a" + i] = r ? 1n : 0n;
+    out["v" + i] = r?.valueE8 ?? 0n;
+    out["c" + i] = BigInt(r?.confidenceBps ?? 0);
   });
   return out as NodeResult;
 };
@@ -164,61 +261,120 @@ const onSlot = (runtime: Runtime<Config>): string => {
   const slot = Math.floor(runtime.now().getTime() / 300_000) * 300;
   const evm = evmClient(config);
 
-  // The composition each index must be priced on, as the chain has it scheduled.
-  const read = (functionName: "versionAt" | "compositionAt", indexId: Hex) => {
-    const reply = evm
-      .callContract(runtime, {
-        call: encodeCallMsg({
-          from: zeroAddress,
-          to: config.registry as Hex,
-          data: encodeFunctionData({
-            abi: REGISTRY,
-            functionName,
-            args: [indexId, BigInt(slot)],
-          }),
+  const abi = parseAbi(["function dueMask(uint64 slot) view returns (uint8)"]);
+  const reply = evm
+    .callContract(runtime, {
+      call: encodeCallMsg({
+        from: zeroAddress,
+        to: config.markets as Hex,
+        data: encodeFunctionData({
+          abi,
+          functionName: "dueMask",
+          args: [BigInt(slot)],
         }),
-      })
-      .result();
-    return decodeFunctionResult({
-      abi: REGISTRY,
-      functionName,
-      data: bytesToHex(reply.data),
-    }) as Hex;
-  };
-  const expected: Expected[] = config.indexes.map(({ indexId }) => ({
-    indexId,
-    versionId: read("versionAt", indexId as Hex),
-    constituentRoot: read("compositionAt", indexId as Hex),
+      }),
+      blockNumber: LAST_FINALIZED_BLOCK_NUMBER,
+    })
+    .result();
+  const mask = decodeFunctionResult({
+    abi,
+    functionName: "dueMask",
+    data: bytesToHex(reply.data),
+  });
+  if (!mask) return "No markets due";
+  const genesis = config.keyless ? candidate : original;
+  let float: Quote[] = [];
+  if (config.keyless) {
+    try {
+      const response = new ConfidentialHTTPClient()
+        .sendRequest(runtime, {
+          request: {
+            url: floatRequest.url,
+            method: "GET",
+            multiHeaders: { "Accept-Encoding": { values: ["gzip"] } },
+            timeout: "8s",
+          },
+        })
+        .result();
+      float = parseFloatList(mask, responseOf(response), slot * 1000);
+    } catch {
+      runtime.log("CSFloat unavailable");
+    }
+  }
+  const keys: Credentials = config.keyless
+    ? { waxpeer: "", marketcsgo: "" }
+    : {
+        waxpeer: runtime.getSecret({ id: "WAXPEER_API_KEY" }).result().value,
+        marketcsgo: runtime.getSecret({ id: "MARKETCSGO_API_KEY" }).result()
+          .value,
+      };
+  if (!config.keyless && config.whiteMarket && whiteTitles(mask).length) {
+    try {
+      keys.whitePartner = runtime
+        .getSecret({ id: "WHITE_PARTNER_TOKEN" })
+        .result().value;
+    } catch {
+      runtime.log("White.Market unavailable");
+    }
+  }
+  if (!config.keyless && (!keys.waxpeer || !keys.marketcsgo))
+    throw Error("Missing marketplace credentials");
+  const expected = genesis.baskets.map((b) => ({
+    indexId: b.indexId,
+    versionId: b.versionId,
+    constituentRoot: b.compositionRoot,
   }));
-
+  if (config.indexes.some((q, i) => q.indexId !== expected[i].indexId))
+    throw Error("basket order mismatch");
   const agreed = new HTTPClient()
     .sendRequest(
       runtime,
       observe,
       ConsensusAggregationByFields<NodeResult>({
-        a0: median, v0: median, c0: median,
-        a1: median, v1: median, c1: median,
-        a2: median, v2: median, c2: median,
-        a3: median, v3: median, c3: median,
-        a4: median, v4: median, c4: median,
+        a0: median,
+        v0: median,
+        c0: median,
+        a1: median,
+        v1: median,
+        c1: median,
+        a2: median,
+        v2: median,
+        c2: median,
+        a3: median,
+        v3: median,
+        c3: median,
+        a4: median,
+        v4: median,
+        c4: median,
       }),
-    )({
-      slot,
-      expected,
-      reporters: config.reporters,
-      policy: { minReporters: config.minReporters, maxSpreadBps: config.maxSpreadBps },
-    })
+    )({ slot, mask, keys, keyless: config.keyless, float })
     .result() as Record<string, bigint>;
-
-  // Commits which reporter set the median was taken over. Each reporter keeps
-  // the replayable venue inputs behind its own value for this slot.
+  // Commitment to the slot, input policy and agreed output, not raw HTTP bodies.
   const sourceDataRoot = keccak256(
-    toBytes(`HS-CRE-MEDIAN|${config.reporters.map((r) => r.id).sort().join(",")}`),
+    toBytes(
+      JSON.stringify([
+        slot,
+        genesis.methodologyHash,
+        config.keyless ? "public-asks-v1" : "exact-asks-v2",
+        Boolean(keys.whitePartner),
+        mask,
+        config.keyless ? publicTitles(mask) : titles(mask),
+        Object.keys(agreed)
+          .sort()
+          .map((k) => [k, String(agreed[k])]),
+      ]),
+    ),
   );
   const observations = config.indexes.flatMap(({ ticker, indexId }, i) => {
     const value = agreed[`v${i}`];
     const confidence = agreed[`c${i}`];
-    if (agreed[`a${i}`] !== 1n || value <= 0n || confidence > 10_000n) {
+    if (
+      !(mask & (1 << i)) ||
+      confidence < 8500n ||
+      agreed[`a${i}`] !== 1n ||
+      value <= 0n ||
+      confidence > 10_000n
+    ) {
       runtime.log(`${ticker}: no agreed value for slot ${slot}`);
       return [];
     }
@@ -239,7 +395,9 @@ const onSlot = (runtime: Runtime<Config>): string => {
   if (!observations.length) return `slot ${slot}: nothing to report`;
 
   const report = runtime
-    .report(prepareReportRequest(encodeAbiParameters(OBSERVATIONS, [observations])))
+    .report(
+      prepareReportRequest(encodeAbiParameters(OBSERVATIONS, [observations])),
+    )
     .result();
   const written = evm
     .writeReport(runtime, {
@@ -249,87 +407,14 @@ const onSlot = (runtime: Runtime<Config>): string => {
     })
     .result();
   if (written.txStatus !== TxStatus.SUCCESS)
-    throw new Error(`Report not written: ${written.errorMessage || written.txStatus}`);
+    throw new Error(
+      `Report not written: ${written.errorMessage || written.txStatus}`,
+    );
   return `slot ${slot}: ${observations.length} observations in ${bytesToHex(written.txHash || new Uint8Array(32))}`;
 };
 
-const POOL = parseAbi([
-  "function slot0() view returns (uint160 sqrtPriceX96, int24 tick, uint16 observationIndex, uint16 observationCardinality, uint16 observationCardinalityNext, uint8 feeProtocol, bool unlocked)",
-]);
-const HSX_REPORT = [{ type: "uint192" }, { type: "uint64" }] as const;
-const ALL_MIDS = hexToBase64(toHex(JSON.stringify({ type: "allMids" })));
-
-/** Availability (1 or 0) and the HYPE mid, each agreed by median across nodes. */
-type MidResult = { a: bigint; hype: bigint };
-
-/** Runs on every node: Hyperliquid's HYPE mid, as this node reads it. */
-const readHypeMid = (sendRequester: HTTPSendRequester, url: string): MidResult => {
-  try {
-    const response = sendRequester
-      .sendRequest({
-        url,
-        method: "POST",
-        multiHeaders: { "Content-Type": { values: ["application/json"] } },
-        body: ALL_MIDS,
-        timeout: "8s",
-      })
-      .result();
-    if (response.statusCode !== 200) return { a: 0n, hype: 0n };
-    return { a: 1n, hype: hypeMidE8(new TextDecoder().decode(response.body)) };
-  } catch {
-    // A node that cannot read the mid says so; if such nodes are the median, nothing is written.
-    return { a: 0n, hype: 0n };
-  }
-};
-
-const onHsx = (runtime: Runtime<Config>): string => {
-  const config = runtime.config;
-  // Whole minutes: identical on every node however the trigger time is rounded.
-  const observedAt = Math.floor(runtime.now().getTime() / 60_000) * 60;
-  const evm = evmClient(config);
-  const reply = evm
-    .callContract(runtime, {
-      call: encodeCallMsg({
-        from: zeroAddress,
-        to: config.hsx.pool as Hex,
-        data: encodeFunctionData({ abi: POOL, functionName: "slot0" }),
-      }),
-      blockNumber: LAST_FINALIZED_BLOCK_NUMBER,
-    })
-    .result();
-  const [sqrtPriceX96] = decodeFunctionResult({
-    abi: POOL,
-    functionName: "slot0",
-    data: bytesToHex(reply.data),
-  });
-  const mid = new HTTPClient()
-    .sendRequest(
-      runtime,
-      readHypeMid,
-      ConsensusAggregationByFields<MidResult>({ a: median, hype: median }),
-    )(config.hsx.infoUrl)
-    .result() as MidResult;
-  if (mid.a !== 1n || mid.hype <= 0n) return `HSX ${observedAt}: no agreed HYPE mid`;
-  const usdE8 = hsxUsdE8(sqrtPriceX96, mid.hype);
-
-  const report = runtime
-    .report(
-      prepareReportRequest(encodeAbiParameters(HSX_REPORT, [usdE8, BigInt(observedAt)])),
-    )
-    .result();
-  const written = evm
-    .writeReport(runtime, {
-      receiver: config.hsx.reference,
-      report,
-      gasConfig: { gasLimit: config.hsx.gasLimit },
-    })
-    .result();
-  if (written.txStatus !== TxStatus.SUCCESS)
-    throw new Error(`HSX reference not written: ${written.errorMessage || written.txStatus}`);
-  return `HSX ${observedAt}: ${usdE8} usdE8 (HYPE ${mid.hype}) in ${bytesToHex(written.txHash || new Uint8Array(32))}`;
-};
-
-export const initWorkflow = (config: Config) => [
-  handler(new CronCapability().trigger({ schedule: config.schedule }), onSlot),
-  handler(new CronCapability().trigger({ schedule: config.hsx.schedule }), onHsx),
-];
+// UTC. Pre-sample the two fallback endpoints. Skip unused recovery slots on-chain.
+export const initWorkflow = (_config: Config) =>
+  ["0 0,45,55 15 * * *", "0 0,5,15 16 * * *", "0 0 17 * * *"].map((schedule) =>
+    handler(new CronCapability().trigger({ schedule }), onSlot),
+  );

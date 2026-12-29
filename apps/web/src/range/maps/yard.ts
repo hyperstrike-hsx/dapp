@@ -1,3 +1,4 @@
+import { joinery } from "../joinery";
 import { hazardBody } from "../hazards";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -764,7 +765,7 @@ export function buildYard(options: RangeOptions, kit = createKit(options)): Rang
   const BRICK = 0xcdbbab, BLUE_BRICK = 0x6f7480, STONE = 0xb4b0a6, POURED = 0xa7a6a0;
   const laneLength = BACK_Z - FAR_Z, laneMid = (BACK_Z + FAR_Z) / 2;
   // West: the brick retaining wall of the goods shed's dock road.
-  put(brick, box(0.5, WALL_TOP, laneLength, -WALL_X - 0.25, WALL_TOP / 2, laneMid), BRICK, SOLID);
+  put(brick, joinery("course", 0.5, WALL_TOP, laneLength).translate(-WALL_X - 0.25, WALL_TOP / 2, laneMid), BRICK, SOLID);
   put(brick, box(0.05, 0.6, laneLength, -WALL_X + 0.025, 0.3, laneMid), BLUE_BRICK, SOLID);
   put(concrete, box(0.68, 0.2, laneLength, -WALL_X - 0.25, WALL_TOP - 0.1, laneMid), STONE, SOLID);
   for (const z of W_PIERS) {
@@ -819,7 +820,7 @@ export function buildYard(options: RangeOptions, kit = createKit(options)): Rang
   {
     const STEEL = 0x3f4a50, front = TIN.front, low = TIN.low;
     for (const side of [-1, 1]) {
-      put(paint, iBeam(0.2, 0.2, low - 0.2, 0.02, 0.014).translate(side * 9.3, 0, front), STEEL, SOLID);
+      put(paint, joinery("steel", 0.2, low - 0.2, 0.2).translate(0, (low - 0.2)/2, 0).translate(side * 9.3, 0, front), STEEL, SOLID);
       put(concrete, box(0.44, 0.14, 0.44, side * 9.3, 0.07, front), POURED, SOLID);
       put(iron, box(0.3, 0.02, 0.3, side * 9.3, 0.15, front), 0x2a2a2a);
     }

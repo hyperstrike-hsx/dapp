@@ -64,10 +64,6 @@ const port = Number(process.env.HS_RANGE_PORT || 5147);
             (lean ? "&lean=0&touch=1" : ""),
         );
         const start = Date.now();
-        await p
-          .locator(".range-toggle:visible,.tab-range:visible")
-          .first()
-          .click();
         await p.locator(".range-enter:visible").first().waitFor();
         const elapsed = Date.now() - start;
         await p.locator(".range-enter:visible").first().click();

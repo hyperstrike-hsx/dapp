@@ -1,3 +1,4 @@
+import { joinery } from "../joinery";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -1144,7 +1145,7 @@ export function buildCinema(options: RangeOptions, kit = createKit(options)): Ra
   /** A moulded frame round a sheet of that size. */
   const wallFrame = (side: number, w: number, h: number, y: number, z: number, material: THREE.Material = gilt, bar = 0.05, proud = 0.05) => {
     const add = sideFrame(side);
-    for (const sy of [-1, 1]) add(rbox(proud, bar, w + bar * 2, 0.012), material, -WALL_X + proud / 2, y + sy * (h + bar) / 2, z);
+    for (const sy of [-1, 1]) add(joinery("lintel", proud, bar, w + bar * 2), material, -WALL_X + proud / 2, y + sy * (h + bar) / 2, z);
     for (const sz of [-1, 1]) add(rbox(proud, h, bar, 0.012), material, -WALL_X + proud / 2, y, z + sz * (w + bar) / 2);
   };
   const backFrame = (w: number, h: number, x: number, y: number, material: THREE.Material = gilt, bar = 0.05, proud = 0.05) => {
@@ -1195,7 +1196,7 @@ export function buildCinema(options: RangeOptions, kit = createKit(options)): Ra
       add(inside(worldBox(2.2, BOX_HOLE.head - BOX_HOLE.sill + 0.5, BOX_HOLE.half * 2 + 0.5, 1.3)), wallpaper, -WALL_X - 0.6 - 1.1, (BOX_HOLE.head + BOX_HOLE.sill) / 2 + 0.05, z);
     }
   }
-  world(worldBox(20.3, HIGH, 0.6, 1.3), wallpaper, 0, HIGH / 2, BACK_Z + 0.3, undefined, undefined, { hit: true });
+  world(joinery("dado", 20.3, HIGH, 0.6, 1.3), wallpaper, 0, HIGH / 2, BACK_Z + 0.3, undefined, undefined, { hit: true });
 
   // ---- The balcony ------------------------------------------------------------------------------
   // One section run from the proscenium up each side, round the corner and across the back to the

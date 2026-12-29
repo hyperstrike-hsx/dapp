@@ -1,3 +1,4 @@
+import {looseGround} from "./looseGround";
 import { indexRoundedGrid } from "./roundedGrid";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -339,6 +340,7 @@ export type Kit = ReturnType<typeof createKit>;
 
 /** Photographed surfaces with real depth to them, and how deep (metres): these are drawn in relief. */
 const PHOTO_RELIEF: Record<string, number> = {
+  shell_sand:.007, kawara:.023, choir_ashlar:.018,
   cobblestone_floor_04: 0.03, corrugated_iron_02: 0.016, sandstone_cracks: 0.018, weathered_brown_planks: 0.008, brick_wall_001: 0.012, snow_02: 0.03,
 };
 
@@ -442,7 +444,10 @@ export function createKit(options: RangeOptions) {
     floors.push({ material, paint });
     const reflection = createFloorReflection(renderer, reflective, paint.idleReflectionMs ?? 48);
     applyWetFloor(material, reflection, paint);
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size.width, size.depth), material);
+    const kind=material.userData.impact;
+    const terrain=kind==="snow"||kind==="sand"?looseGround(size.width,size.depth,size.z,kind==="snow"):null;
+    const mesh = new THREE.Mesh(terrain?.g ?? new THREE.PlaneGeometry(size.width, size.depth), material);
+    if(terrain) mesh.userData.dent=terrain.dent;
     mesh.userData.infrastructure = true;
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.z = size.z;

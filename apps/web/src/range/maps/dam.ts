@@ -1,3 +1,4 @@
+import { joinery } from "../joinery";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { canvasTexture, createKit, hazardTexture, jerseyBarrier, softBox, sunlitFromBoxes, worldBox, type RangeEnvironment, type RangeOptions } from "../kit";
@@ -892,8 +893,8 @@ export function buildDam(options: RangeOptions, kit = createKit(options)): Range
   {
     // Training wall: 4.5 m of concrete from the basin to the end pier, flat where the signs hang.
     const z0 = APRON_END - 2, mid = (OPEN_Z + z0) / 2, wallLength = OPEN_Z - z0, x = -WALL_X - 0.3;
-    solid(box(0.6, WEST_TOP + 4.5, wallLength), concrete, x, (WEST_TOP - 4.5) / 2, mid);
-    cast(softBox(0.78, 0.14, wallLength, 0.03, 2.4), paleConcrete, x, WEST_TOP + 0.07, mid);
+    solid(joinery("panel", 0.6, WEST_TOP + 4.5, wallLength), concrete, x, (WEST_TOP - 4.5) / 2, mid);
+    cast(joinery("lintel", 0.78, 0.14, wallLength), paleConcrete, x, WEST_TOP + 0.07, mid);
     railing([x, WEST_TOP + 0.14, z0 + 0.3], [x, WEST_TOP + 0.14, OPEN_Z - 0.2], 1.0, [0.5, 0.98], { shadow: true }, 1.6);
     // End pier, and the kerb the wall drops to beside the firing line; both stand in the channel.
     const pierMid = (PIER.z0 + PIER.z1) / 2, pierLong = PIER.z1 - PIER.z0;
