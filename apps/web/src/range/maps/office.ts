@@ -1,5 +1,5 @@
 import {nightDistrict,nightLook} from "./city";
-import { architecture } from "../architecture";
+import { architecture, fittedPart } from "../architecture";
 import { joinery } from "../joinery";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -757,7 +757,7 @@ export function buildOffice(options: RangeOptions, kit = createKit(options)): Ra
     const count = Math.max(1, Math.floor((top - 0.09 - bottom) / SLAT.pitch));
     for (let i = 0; i < count; i += 1) {
       const y = top - 0.09 - i * SLAT.pitch, hang = (top - y) / 4;
-      const geometry = box(SLAT.width, 0.004, width);
+      const geometry = fittedPart("slat", SLAT.width, 0.004, width);
       const uv = geometry.attributes.uv;
       for (let n = 0; n < uv.count; n += 1) uv.setXY(n, phase, hang);
       // Outer edge low; a crooked blind has slipped a cord, so its slats also run downhill along the bay.
@@ -1449,7 +1449,7 @@ export function buildOffice(options: RangeOptions, kit = createKit(options)): Ra
     const props = createProps(kit, { seed: 18 });
     props.place("carton", [
       { position: [-9.12, 0, -21.5], rotation: [0, 1.52, 0] }, { position: [-9.1, 0.32, -21.55], rotation: [0, 1.66, 0] },
-      { position: [-9.14, 0, -22.02], rotation: [0, 1.6, 0] }, { position: [-9.1, 0.32, -22.1], rotation: [0, 1.45, 0] }, { position: [-9.08, 0.64, -21.8], rotation: [0, 1.74, 0] },
+      { position: [-9.14, 0, -22.02], rotation: [0, 1.6, 0] }, { position: [-9.1, 0.32, -22.1], rotation: [0, 1.45, 0] }, { position: [-9.08, 0.64, -21.53], rotation: [0, 1.74, 0] },
       { position: [-9.1, 0, -24.3], rotation: [0, 1.5, 0] },
       { position: [9.02, 0, -4.7], rotation: [0, -1.52, 0] }, { position: [9.0, 0.32, -4.74], rotation: [0, -1.4, 0] },
     ]);

@@ -1,3 +1,4 @@
+import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import { staticCells } from "../staticCells";
@@ -680,7 +681,7 @@ function hammeredNormal() {
 }
 
 function lathe(points: number[][], segments = 14) {
-  return new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), segments);
+  return section.lathe(points.map(([x, y]) => new THREE.Vector2(x, y)), segments);
 }
 
 /** Turned profiles, radius then height. */
@@ -706,7 +707,7 @@ function bracketGeometry(reach = 0.24, drop = 0.26, thick = 0.035) {
   const eye = new THREE.Path();
   eye.absarc(reach * 0.2, -drop * 0.24, Math.min(reach, drop) * 0.1, 0, Math.PI * 2, true);
   shape.holes.push(eye);
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false, curveSegments: 6 });
+  const geometry = section.extrude(shape, { depth: thick, bevelEnabled: false, curveSegments: 6 });
   geometry.translate(0, 0, -thick / 2);
   geometry.rotateY(-Math.PI / 2);
   return projectUv(geometry, 1.3);
@@ -728,7 +729,7 @@ function fretGeometry(width: number, height: number) {
       shape.holes.push(lozenge);
     }
   }
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: 0.018, bevelEnabled: false, curveSegments: 5 });
+  const geometry = section.extrude(shape, { depth: 0.018, bevelEnabled: false, curveSegments: 5 });
   return projectUv(geometry, 1.3);
 }
 
@@ -1061,13 +1062,13 @@ function vesselGeometry(kind: number) {
     [[0, 0], [0.11, 0], [0.12, 0.03], [0.07, 0.07], [0.16, 0.22], [0.17, 0.32], [0.09, 0.46], [0.05, 0.6], [0.06, 0.68], [0.09, 0.72], [0.07, 0.73], [0.04, 0.68], [0, 0.66]],
     [[0, 0], [0.12, 0], [0.13, 0.02], [0.05, 0.06], [0.05, 0.1], [0.2, 0.16], [0.27, 0.26], [0.28, 0.29], [0.26, 0.29], [0.19, 0.19], [0, 0.14]],
   ];
-  return new THREE.LatheGeometry(profiles[kind].map(([x, y]) => new THREE.Vector2(x, y)), 22);
+  return section.lathe(profiles[kind].map(([x, y]) => new THREE.Vector2(x, y)), 22);
 }
 
 /** Round tray with a raised, beaded rim, standing on edge in the XY plane. */
 function trayGeometry() {
   const profile = [[0, 0], [0.3, 0], [0.33, 0.012], [0.34, 0.03], [0.325, 0.03], [0.3, 0.014], [0.12, 0.014], [0.1, 0.02], [0, 0.02]].map(([x, y]) => new THREE.Vector2(x, y));
-  const geometry = new THREE.LatheGeometry(profile, 30);
+  const geometry = section.lathe(profile, 30);
   geometry.rotateX(Math.PI / 2);
   return geometry;
 }
@@ -2053,7 +2054,7 @@ export function buildBazaar(options: RangeOptions, kit = createKit(options)): Ra
     shape.moveTo(-10.34, from); shape.lineTo(10.34, from); shape.lineTo(10.34, eave); shape.lineTo(0, RIDGE + 0.29); shape.lineTo(-10.34, eave); shape.closePath();
     return shape;
   };
-  const backGable = new THREE.ExtrudeGeometry(gableShape(7.3), { depth: 0.3, bevelEnabled: false });
+  const backGable = section.extrude(gableShape(7.3), { depth: 0.3, bevelEnabled: false });
   place(new THREE.Mesh(projectUv(backGable, 1.6), boards), 0, 0, 10.0, true);
   // The far wall behind the control centre, with the open lattice gable above it.
   place(new THREE.Mesh(structuralBox(20.7, 6.2, 0.8, 2.2), brickwork), 0, 3.1, -29.8, true, true);
@@ -2590,7 +2591,8 @@ export function buildBazaar(options: RangeOptions, kit = createKit(options)): Ra
     const points: THREE.Vector3[] = [];
     for (let i = 0; i <= 26; i += 1) {
       const u = i / 26, point = a.clone().lerp(b, u);
-      point.y -= 0.8 * 4 * u * (1 - u);
+      // Crossing festoons use separate sags so bulbs and sockets clear.
+      point.y -= (start === 1 ? 0.74 : 0.94) * 4 * u * (1 - u);
       points.push(point);
       if (i > 0 && i < 26) bulbs.push({ position: [point.x, point.y - 0.07, point.z] });
     }

@@ -1,3 +1,4 @@
+import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import * as THREE from "three";
@@ -85,7 +86,7 @@ function cyl(radius: number, length: number, axis: "x" | "y" | "z" = "y", segmen
   if (axis === "z") geometry.rotateX(Math.PI / 2);
   return geometry;
 }
-const lathe = (profile: number[][], segments = 20) => new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), segments);
+const lathe = (profile: number[][], segments = 20) => section.lathe(profile.map(([x, y]) => new THREE.Vector2(x, y)), segments);
 /** Flat sheet facing +z whose texture repeats every `metres`. */
 function sheet(w: number, h: number, metres: number) {
   const geometry = new THREE.PlaneGeometry(w, h), uv = geometry.attributes.uv;
@@ -1186,7 +1187,7 @@ export function buildCinema(options: RangeOptions, kit = createKit(options)): Ra
       hole.moveTo(z0, y0); hole.lineTo(z0, y1); hole.lineTo(z1, y1); hole.lineTo(z1, y0); hole.closePath();
       shape.holes.push(hole);
     }
-    const geometry = new THREE.ExtrudeGeometry(shape, { depth: 0.6, bevelEnabled: false });
+    const geometry = section.extrude(shape, { depth: 0.6, bevelEnabled: false });
     geometry.rotateY(-Math.PI / 2);
     geometry.translate(-WALL_X, 0, 0);
     return projectUv(geometry, 1.3);
@@ -1320,7 +1321,7 @@ export function buildCinema(options: RangeOptions, kit = createKit(options)): Ra
     wall.moveTo(-OUTER_X, 0); wall.lineTo(-ARCH.half, 0); wall.lineTo(-ARCH.half, ARCH.spring);
     wall.absellipse(0, ARCH.spring, ARCH.half, ARCH.rise, Math.PI, 0, true);
     wall.lineTo(ARCH.half, 0); wall.lineTo(OUTER_X, 0); wall.lineTo(OUTER_X, CEILING); wall.lineTo(-OUTER_X, CEILING); wall.closePath();
-    const geometry = new THREE.ExtrudeGeometry(wall, { depth: 1, bevelEnabled: false, curveSegments: 40 });
+    const geometry = section.extrude(wall, { depth: 1, bevelEnabled: false, curveSegments: 40 });
     world(projectUv(geometry.translate(0, 0, PROS_Z - 1), 2.4), plasterOchre, 0, 0, 0, undefined, undefined, { hit: true });
     // Its frame: a wide gilt moulding round the opening, drawn from the outer edge in to the reveal.
     const arch = archStations();
@@ -1534,7 +1535,7 @@ export function buildCinema(options: RangeOptions, kit = createKit(options)): Ra
       hole.moveTo(port.x - port.w / 2, port.y - port.h / 2); hole.lineTo(port.x - port.w / 2, port.y + port.h / 2); hole.lineTo(port.x + port.w / 2, port.y + port.h / 2); hole.lineTo(port.x + port.w / 2, port.y - port.h / 2); hole.closePath();
       face.holes.push(hole);
     }
-    world(projectUv(new THREE.ExtrudeGeometry(face, { depth: 0.3, bevelEnabled: false }).translate(0, 0, BOOTH.z), 2.4), plaster, 0, 0, 0, undefined, undefined, CAST);
+    world(projectUv(section.extrude(face, { depth: 0.3, bevelEnabled: false }).translate(0, 0, BOOTH.z), 2.4), plaster, 0, 0, 0, undefined, undefined, CAST);
     for (const side of sides) world(structuralBox(0.2, BOOTH.y1 - BOOTH.y0, REAR_Z - BOOTH.z - 0.3, 2.4), plaster, side * (BOOTH_HALF - 0.1), (BOOTH.y0 + BOOTH.y1) / 2, (REAR_Z + BOOTH.z + 0.3) / 2);
     world(structuralBox(BOOTH_HALF * 2 + 0.3, 0.22, REAR_Z - BOOTH.z + 0.15, 2.4), plaster, 0, BOOTH.y1 + 0.11, (REAR_Z + BOOTH.z) / 2 - 0.08);
     world(rbox(BOOTH_HALF * 2 + 0.36, 0.1, 0.14, 0.03), gilt, 0, BOOTH.y1 + 0.02, BOOTH.z - 0.06);

@@ -1,3 +1,4 @@
+import { fittedPart } from "../architecture";
 import * as T from "three";
 import { forestTexture } from "./ruin";
 
@@ -10,14 +11,14 @@ import type { Trees, TreeItem } from "../trees";
 export function mounts(s: SetDress, outdoor: boolean, tropical: boolean) {
   const { box, put, photo, mat } = s;
   const cable = new T.CylinderGeometry(0.024, 0.024, 1, 6),
-    brace = new T.BoxGeometry();
+    brace = fittedPart("brace");
   const post = photo(
     outdoor ? "weathered_brown_planks" : "green_metal_rust",
     outdoor ? 0xb18a5e : 0x59645f,
   );
   const band = mat(0x413b32, 0.44, 0.61),
     binding = mat(tropical ? 0xe6be82 : 0x958459);
-  const shaft = new T.CylinderGeometry(0.129, 0.162, 1, 12),
+  const shaft = fittedPart("shrine", .15, 1, .15),
     ring = new T.TorusGeometry(0.152, 0.023, 5, 14).rotateX(Math.PI / 2);
   function pile(x: number, z: number, h: number) {
     if (outdoor) {

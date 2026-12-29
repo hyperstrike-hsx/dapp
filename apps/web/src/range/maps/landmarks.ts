@@ -236,7 +236,7 @@ export function addLandmarks(
           const sites: [number, number, number][] =
             id === "foundry"
               ? [
-                  [-6.1, 1.3, 0],
+                  [-5.34, 1.3, 0],
                   [6, -2, 0.25],
                 ]
               : directions[id].sites;

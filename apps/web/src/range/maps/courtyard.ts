@@ -1,3 +1,4 @@
+import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import { staticCells } from "../staticCells";
@@ -249,7 +250,7 @@ function cable(a: V3, b: V3, sag: number, radius: number, segments = 14, sides =
 }
 
 function lathe(profile: number[][], segments = 24, scale = 1) {
-  return new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x * scale, y * scale)), segments);
+  return section.lathe(profile.map(([x, y]) => new THREE.Vector2(x * scale, y * scale)), segments);
 }
 
 /** Moulded surround for a round-headed opening, standing in the XY plane and proud along +z. */
@@ -268,7 +269,7 @@ function archFrame(width: number, spring: number, band: number, depth: number, s
     hole.closePath();
     shape.holes.push(hole);
   }
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: 0.018, bevelThickness: 0.018, bevelSegments: 2, curveSegments: 14 });
+  const geometry = section.extrude(shape, { depth, bevelEnabled: true, bevelSize: 0.018, bevelThickness: 0.018, bevelSegments: 2, curveSegments: 14 });
   return projectUv(geometry, 3);
 }
 
@@ -434,7 +435,7 @@ function pavingStrip(from: number, to: number, seed: number, depth: number) {
   });
   shape.lineTo(from, runs[runs.length - 1][1]);
   shape.closePath();
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: KERB, bevelEnabled: false });
+  const geometry = section.extrude(shape, { depth: KERB, bevelEnabled: false });
   geometry.rotateX(-Math.PI / 2);
   /** How far out the setts come at a point along the strip; a step in the edge counts as the shallower side. */
   const reach = (at: number) => {
@@ -506,7 +507,7 @@ function scarredWall(width: number, height: number, thickness: number, openings:
     hole.closePath();
     shape.holes.push(hole);
   }
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false, curveSegments: 14 });
+  const geometry = section.extrude(shape, { depth: thickness, bevelEnabled: false, curveSegments: 14 });
   geometry.translate(0, 0, -thickness / 2);
   return projectUv(geometry, metres);
 }
@@ -1147,7 +1148,7 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
   // end and the capping runs past it, so no two end faces share a plane.
   const footing = (add: Add, from: number, to: number, seed: number) => {
     add(brick, grain(new THREE.BoxGeometry(to - from - 0.03, 0.98, 0.11), 1.2, false, seed * 0.37), [(from + to) / 2, 0.49, 0.055]);
-    const skirt = new THREE.ExtrudeGeometry(skirtShape(from, to, 1.04, seed), { depth: 0.15, bevelEnabled: false });
+    const skirt = section.extrude(skirtShape(from, to, 1.04, seed), { depth: 0.15, bevelEnabled: false });
     add(plinthPlaster, projectUv(skirt, 2.2), undefined, undefined, undefined, true);
     add(capPlaster, softBox(to - from + 0.03, 0.07, 0.19, 0.02, 3), [(from + to) / 2, 1.06, 0.085]);
   };
@@ -1273,7 +1274,7 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
   const spoutGeometry = (() => {
     const shape = new THREE.Shape();
     shape.absarc(0, 0, 0.075, Math.PI, 0, false); shape.lineTo(0.05, 0); shape.absarc(0, 0, 0.05, 0, Math.PI, true); shape.closePath();
-    const geometry = new THREE.ExtrudeGeometry(shape, { depth: 0.55, bevelEnabled: false, curveSegments: 8 });
+    const geometry = section.extrude(shape, { depth: 0.55, bevelEnabled: false, curveSegments: 8 });
     geometry.rotateX(0.16);
     geometry.translate(0, 0, -0.1);
     return geometry;
@@ -1359,7 +1360,7 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
     const hole = new THREE.Path();
     hole.moveTo(-0.5, -0.75); hole.lineTo(-0.5, 0.75); hole.lineTo(0.5, 0.75); hole.lineTo(0.5, -0.75); hole.closePath();
     ring.holes.push(hole);
-    const architrave = projectUv(new THREE.ExtrudeGeometry(ring, { depth: 0.1, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 1 }), 3);
+    const architrave = projectUv(section.extrude(ring, { depth: 0.1, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 1 }), 3);
     const sill = new THREE.BoxGeometry(1.5, 0.1, 0.3).translate(0, -0.86, 0.14);
     const hood = new THREE.BoxGeometry(1.46, 0.08, 0.22).translate(0, 0.94, 0.1);
     instances(merge([architrave, projectUv(sill, 3), projectUv(hood, 3)]), capPlaster, surrounds, false, false);
@@ -1393,14 +1394,14 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
     profile.moveTo(0, 0);
     for (let i = 0; i < steps; i += 1) { profile.lineTo(i * run, (i + 1) * rise); profile.lineTo((i + 1) * run, (i + 1) * rise); }
     profile.lineTo(steps * run + 1.3, steps * rise); profile.lineTo(steps * run + 1.3, 0); profile.closePath();
-    const stair = new THREE.ExtrudeGeometry(profile, { depth: 0.95, bevelEnabled: false });
+    const stair = section.extrude(profile, { depth: 0.95, bevelEnabled: false });
     // Local x runs toward -z along the house wall; the flight starts near z = 13.6.
     const flight = maker(xf([14, 0, 13.6], [0, Math.PI / 2, 0]), "town", true);
     flight(townPlaster[1], projectUv(stair, 3), [0, 0, -0.95]);
     const railShape = new THREE.Shape();
     railShape.moveTo(0, 0.2); railShape.lineTo(steps * run, steps * rise + 0.2); railShape.lineTo(steps * run + 1.3, steps * rise + 0.2);
     railShape.lineTo(steps * run + 1.3, steps * rise + 0.95); railShape.lineTo(steps * run, steps * rise + 0.95); railShape.lineTo(0, 0.95); railShape.closePath();
-    flight(townPlaster[1], projectUv(new THREE.ExtrudeGeometry(railShape, { depth: 0.16, bevelEnabled: false }), 3), [0, 0, -1.02]);
+    flight(townPlaster[1], projectUv(section.extrude(railShape, { depth: 0.16, bevelEnabled: false }), 3), [0, 0, -1.02]);
     const upper = maker(xf([14, steps * rise, 13.6 - steps * run - 0.65], [0, -Math.PI / 2, 0]), "town", true);
     doorSet(upper, 0.9, 1.75, -0.05, 27, shutterWood);
     doorCase(upper, 0.9, 1.75);
@@ -1979,7 +1980,7 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
     upright("crateSlat", [slats[0] - 0.02, slats[1] + SLAT, slats[2] + 0.03], QUARTER - 0.1);
     stand("urn", -9.0, -27.1, 2.2, 1.08, { tint: OXBLOOD });
     stand("amphora", -9.1, -27.68, 1.3);
-    stand("jarCeramic", -8.66, -27.45, 0.4);
+    stand("jarCeramic", -8.27, -27.45, 0.4);
 
     // East wall. A basket has gone over by the arcade and its oranges have run out across the setts.
     {
@@ -2340,7 +2341,7 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
     // Stone trough beside it.
     const trough = new THREE.Shape();
     trough.moveTo(-0.3, 0); trough.lineTo(0.3, 0); trough.lineTo(0.34, 0.42); trough.lineTo(0.24, 0.42); trough.lineTo(0.2, 0.12); trough.lineTo(-0.2, 0.12); trough.lineTo(-0.24, 0.42); trough.lineTo(-0.34, 0.42); trough.closePath();
-    well(capPlaster, projectUv(new THREE.ExtrudeGeometry(trough, { depth: 1.5, bevelEnabled: true, bevelSize: 0.015, bevelThickness: 0.015, bevelSegments: 1 }), 3), [0.9, 0, -2.6], [0, 0.5, 0]);
+    well(capPlaster, projectUv(section.extrude(trough, { depth: 1.5, bevelEnabled: true, bevelSize: 0.015, bevelThickness: 0.015, bevelSegments: 1 }), 3), [0.9, 0, -2.6], [0, 0.5, 0]);
     well(water, new THREE.PlaneGeometry(0.44, 1.46).rotateX(-Math.PI / 2), [1.26, 0.34, -1.94], [0, 0.5, 0], undefined, false);
     // A board nailed to the post that faces the court.
     const played = track(boardTexture(1024, 736, "#1d5a57", "#e7cf9a", 53, (context) => {

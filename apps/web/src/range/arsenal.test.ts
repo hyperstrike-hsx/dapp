@@ -112,3 +112,14 @@ describe("wave rules", () => {
     expect(killScore("walker", 1, false, 3)).toBe(200);
   });
 });
+
+it("registers an automatic weapon tap between frames exactly once", () => {
+  const trigger = createTrigger();
+  pressTrigger(trigger);
+  releaseTrigger(trigger);
+  expect(takeShot(spec("ak47"), "AUTO", trigger, 0)).toBe(true);
+  pressTrigger(trigger);
+  releaseTrigger(trigger);
+  expect(takeShot(spec("ak47"), "AUTO", trigger, 10)).toBe(false);
+  expect(takeShot(spec("ak47"), "AUTO", trigger, 500)).toBe(false);
+});

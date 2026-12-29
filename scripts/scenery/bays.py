@@ -1,0 +1,120 @@
+"""Recessed panels, slab returns, posts and outriggers for the range shells.
+Unit envelopes are preserved at both mounting planes. +Y up, +Z front.
+"""
+import bpy,bmesh,json
+from math import cos,sin,pi
+from pathlib import Path
+out=Path(__file__).resolve().parents[2]/'apps/web/src/range/bays.json'
+parts={}
+
+def store(name,points,faces):
+    m=bpy.data.meshes.new(name)
+    m.from_pydata(points,[],faces)
+    assert not m.validate(),name
+    body=bmesh.new()
+    body.from_mesh(m)
+    bmesh.ops.recalc_face_normals(body,faces=list(body.faces))
+    assert all(e.is_manifold for e in body.edges)
+    bmesh.ops.triangulate(body,faces=list(body.faces))
+    body.to_mesh(m)
+    body.free()
+    parts[name]=[[round(k*100000) for v in m.vertices for k in v.co],
+                 [j for f in m.polygons for j in f.vertices]]
+    bpy.data.meshes.remove(m)
+
+# Each panel has an unbroken rim, a shadow cut, a bevel and a raised field.
+# Top and bottom corners can have different shoulder cuts.
+def bay(name,span,top,foot,steps):
+    p=[];faces=[]
+    for side in (-1,1):
+        for i,(setback,depth) in enumerate([(0,.5),*steps]):
+            x=.5-span*setback
+            y=.5-setback
+            a=len(p)
+            p.extend((u,v,side*depth) for u,v in [
+                (-x+foot,-y),(x-foot,-y),(x,-y+foot),(x,y-top),
+                (x-top,y),(-x+top,y),(-x,y-top),(-x,-y+foot)])
+            prev=a-8 if i else 0
+            if a:
+                for j in range(8):
+                    k=(j+1)%8
+                    faces.append((prev+j,prev+k,a+k,a+j))
+        faces.append(tuple(range(a,a+8)))
+    store(name,p,faces)
+
+rebate=[(.035,.5),(.04,.31),(.051,.31),(.054,.45),(.075,.45),(.087,.24),(.103,.24),(.11,.34)]
+bronze=[(.021,.5),(.024,.27),(.032,.27),(.037,.46),(.049,.46),(.053,.43),(.062,.44),(.078,.24),(.091,.24),(.098,.39)]
+wood=[(.05,.5),(.067,.27),(.087,.27),(.095,.38),(.106,.38),(.113,.31)]
+stone=[(.044,.5),(.056,.41),(.058,.33),(.081,.33),(.091,.21),(.119,.21),(.136,.38)]
+bay('hatch',.82,.112,.071,rebate)
+bay('rail',.7,.054,.054,rebate)
+bay('coffer',.86,.015,.015,bronze)
+bay('linenfold',.87,.036,.014,wood)
+bay('cartouche',.94,.135,.048,stone)
+bay('ashlar',.67,.022,.022,stone)
+bay('shoji',.57,.013,.013,wood)
+bay('brass',.75,.064,.043,bronze)
+
+# Full-height posts, with a plinth, lower collar and stepped capital.
+def shaft(name,section,levels):
+    n=len(section)
+    p=[];f=[tuple(range(n))]
+    for y,r in levels:
+        a=len(p)
+        p.extend((x*r,y-.5,z*r) for x,z in section)
+        if a:
+            for j in range(n):
+                b=(j+1)%n
+                f.append((a+j,a+b,a+b-n,a+j-n))
+    f.append(tuple(range(a,a+n)))
+    store(name,p,f)
+
+def square(c):
+    return [(-.5+c,-.5),(.5-c,-.5),(.5,-.5+c),(.5,.5-c),(.5-c,.5),(-.5+c,.5),(-.5,.5-c),(-.5,-.5+c)]
+shaft('pier',square(.086),[(0,1),(.064,1),(.076,.91),(.101,.91),(.109,.85),(.869,.85),(.888,.93),(.899,.93),(.907,.87),(.931,1),(1,1)])
+shaft('jamb',square(.045),[(0,1),(.041,1),(.05,.91),(.062,1),(.94,1),(.949,.9),(.96,1),(1,1)])
+shaft('shrine',[(cos(i*pi/16),sin(i*pi/16)) for i in range(32)],[(0,1),(.038,1),(.045,.975),(.054,1),(.934,.951),(.94,.99),(.963,.99),(.972,.96),(1,.96)])
+shaft('brace',square(.13),[(0,1),(.065,1),(.077,.91),(.923,.91),(.935,1),(1,1)])
+# Rolled aluminium shutters. A closed section includes the end caps so it
+# also reads correctly from below when drawn up against the window head.
+def sweep(name,path,count,point):
+    p=[];f=[];n=len(path)
+    for i in range(count+1):
+        a=len(p)
+        p.extend(point(i/count,x,y) for x,y in path)
+        if a:
+            for j in range(n):
+                b=(j+1)%n
+                f.append((a+j,a+b,a+b-n,a+j-n))
+    f+=[tuple(range(n)),tuple(range(a,a+n))]
+    store(name,p,f)
+
+sweep("slat",[(-.5,-.5),(-.49,.04),(-.29,.34),(0,.5),(.29,.34),(.49,.04),(.5,-.5),(.28,-.14),(0,0),(-.28,-.14)],1,lambda t,x,y:(x,y,t-.5))
+screen=[(-.5,-.5)]
+for i in range(32):
+    for x,y in [(.5,0),(.5,.8),(.28,.92),(.28,1)]:
+        screen.append((x,(i+y)/32-.5))
+screen.append((-.5,.5))
+sweep("screen",screen,1,lambda t,x,y:(-x,y,t-.5))
+
+# Corrugations follow the fall of the pitched roof. The lower surface and
+# the folded hem share the same pitch as the outer metal sheet.
+sheet=[]
+for i in range(28):
+    for x,y in [(0,.02),(.12,.18),(.23,.5),(.39,.5),(.51,.21),(.68,.02)]:
+        sheet.append(((i+x)/28-.5,y))
+sheet.append((.5,.02))
+sheet += [(x,y-.52) for x,y in reversed(sheet)]
+sweep("roofSheet",sheet,1,lambda t,x,y:(t-.5,y,x))
+# Gothic window order. A central roll and two small fillets follow the
+# tangents of the pointed arch from spring line to keystone.
+def arch(t,x,y):
+    rise=1.28*t-.28*t*t
+    z=-1+.06*t+.94*t*t
+    a,b=1.28-.56*t,.06+1.88*t
+    length=(a*a+b*b)**.5
+    return (x,rise-y*b/length,z+y*a/length)
+sweep("ogive",[(cos(j*pi/12)*(.057+.009*cos(j*pi/3)),sin(j*pi/12)*(.057+.009*cos(j*pi/3))) for j in range(24)],20,arch)
+shaft("fluted",[(cos(j*pi/20)*(.115+.012*cos(j*pi/2)),sin(j*pi/20)*(.115+.012*cos(j*pi/2))) for j in range(40)],[(0,1),(.025,1),(.032,.88),(.042,.88),(.054,.81),(.933,.81),(.945,.9),(.961,.9),(.966,1),(1,1)])
+
+out.write_text(json.dumps(parts,separators=(',',':'))+'\n')

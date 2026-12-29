@@ -1,3 +1,4 @@
+import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import { hazardBody } from "../hazards";
@@ -103,7 +104,7 @@ function gableGeometry(base: number, thickness: number, openings: Array<[number,
     hole.moveTo(x0, y0); hole.lineTo(x0, y1); hole.lineTo(x1, y1); hole.lineTo(x1, y0); hole.closePath();
     shape.holes.push(hole);
   }
-  return projectUv(new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false }), 2.4);
+  return projectUv(section.extrude(shape, { depth: thickness, bevelEnabled: false }), 2.4);
 }
 
 /** Skin stretched over a row of matching closed sections; `u` per section and `v` per ring point override the default unwrap. */
@@ -1118,8 +1119,8 @@ export function buildHangar(options: RangeOptions, kit = createKit(options)): Ra
     const w = width / 2, rim = radius * 0.56;
     // Big tyres carry three circumferential grooves across the tread.
     const tread = radius < 0.4 ? [[radius, -w * 0.45], [radius, w * 0.45]] : [-0.45, -0.3, 0, 0.3, 0.45].flatMap((f, i) => (i === 0 || i === 4 ? [[radius, w * f]] : [[radius, w * (f - 0.055)], [radius * 0.968, w * (f - 0.02)], [radius * 0.968, w * (f + 0.02)], [radius, w * (f + 0.055)]]));
-    const tyre = new THREE.LatheGeometry([[rim, -w * 0.82], [radius * 0.84, -w], [radius * 0.96, -w * 0.82], ...tread, [radius * 0.96, w * 0.82], [radius * 0.84, w], [rim, w * 0.82]].map(([r, h]) => new THREE.Vector2(r, h)), segments);
-    const dish = new THREE.LatheGeometry([[0, w * 0.5], [rim * 0.28, w * 0.5], [rim * 0.36, w * 0.3], [rim * 0.86, w * 0.42], [rim * 1.02, w * 0.84], [rim * 1.02, -w * 0.84], [rim * 0.86, -w * 0.42], [rim * 0.36, -w * 0.3], [rim * 0.28, -w * 0.5], [0, -w * 0.5]].map(([r, h]) => new THREE.Vector2(r, h)), segments);
+    const tyre = section.lathe([[rim, -w * 0.82], [radius * 0.84, -w], [radius * 0.96, -w * 0.82], ...tread, [radius * 0.96, w * 0.82], [radius * 0.84, w], [rim, w * 0.82]].map(([r, h]) => new THREE.Vector2(r, h)), segments);
+    const dish = section.lathe([[0, w * 0.5], [rim * 0.28, w * 0.5], [rim * 0.36, w * 0.3], [rim * 0.86, w * 0.42], [rim * 1.02, w * 0.84], [rim * 1.02, -w * 0.84], [rim * 0.86, -w * 0.42], [rim * 0.36, -w * 0.3], [rim * 0.28, -w * 0.5], [0, -w * 0.5]].map(([r, h]) => new THREE.Vector2(r, h)), segments);
     const r: V3 = along === "x" ? [0, 0, Math.PI / 2] : along === "z" ? [Math.PI / 2, 0, 0] : [0, 0, 0];
     rubberB.add(tyre, x, y, z, r);
     hub.add(dish, x, y, z, r);
@@ -1386,7 +1387,7 @@ export function buildHangar(options: RangeOptions, kit = createKit(options)): Ra
   for (let i = 0; i < laths; i += 1) { const y = shutter.raised + i * 0.085; lath.lineTo(-0.004, y + 0.012); lath.lineTo(-0.022, y + 0.03); lath.lineTo(-0.022, y + 0.058); lath.lineTo(-0.004, y + 0.076); lath.lineTo(0, y + 0.085); }
   lath.lineTo(0.012, shutter.raised + laths * 0.085); lath.lineTo(0.012, shutter.raised);
   lath.closePath();
-  brightB.add(new THREE.ExtrudeGeometry(lath, { depth: shutter.width - 0.08, bevelEnabled: false }), 9.78, 0, shutter.z - shutter.width / 2 + 0.04);
+  brightB.add(section.extrude(lath, { depth: shutter.width - 0.08, bevelEnabled: false }), 9.78, 0, shutter.z - shutter.width / 2 + 0.04);
   darkwork.box(9.77, shutter.raised - 0.04, shutter.z, 0.06, 0.1, shutter.width - 0.06);
   rubberB.box(0.05, 0.035, shutter.width - 0.08, 9.77, shutter.raised - 0.105, shutter.z);
   fineBright.rod([9.72, shutter.raised - 0.02, shutter.z - 0.3], [9.72, shutter.raised - 0.02, shutter.z + 0.3], 0.012);
@@ -1660,7 +1661,7 @@ export function buildHangar(options: RangeOptions, kit = createKit(options)): Ra
     }
   };
   const latheZ = (points: number[][], segments: number, start = 0, length = Math.PI * 2) => {
-    const geometry = new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), segments, start, length);
+    const geometry = section.lathe(points.map(([r, y]) => new THREE.Vector2(r, y)), segments, start, length);
     geometry.rotateX(-Math.PI / 2);
     return geometry;
   };
@@ -1823,7 +1824,7 @@ export function buildHangar(options: RangeOptions, kit = createKit(options)): Ra
     const blade = new THREE.Shape();
     blade.moveTo(0, 0); blade.lineTo(0.34, 0); blade.lineTo(0.46, 0.36); blade.lineTo(0.34, 0.36); blade.closePath();
     for (const [y, z, flip] of [[5.2, -6.2, 0], [5.24, -7.9, 0], [1.34, -8.4, 1], [1.4, -14.5, 1]]) {
-      const geometry = new THREE.ExtrudeGeometry(blade, { depth: 0.024, bevelEnabled: false });
+      const geometry = section.extrude(blade, { depth: 0.024, bevelEnabled: false });
       geometry.translate(0, 0, -0.012); geometry.rotateY(Math.PI / 2);
       if (flip) geometry.rotateZ(Math.PI);
       bladeB.add(geometry, 0, y, z);
@@ -1838,7 +1839,7 @@ export function buildHangar(options: RangeOptions, kit = createKit(options)): Ra
   // Wheel chocks, yellow, hard against the tyres, roped in pairs.
   const chockShape = new THREE.Shape();
   chockShape.moveTo(-0.17, 0); chockShape.lineTo(0.17, 0); chockShape.lineTo(0.12, 0.2); chockShape.lineTo(0.02, 0.2); chockShape.closePath();
-  const chock = new THREE.ExtrudeGeometry(chockShape, { depth: 0.5, bevelEnabled: false });
+  const chock = section.extrude(chockShape, { depth: 0.5, bevelEnabled: false });
   chock.translate(0, 0, -0.25);
   chock.rotateY(Math.PI / 2);
   const chocks: Array<[number, number, number]> = [];
@@ -2029,7 +2030,7 @@ export function buildHangar(options: RangeOptions, kit = createKit(options)): Ra
   }
 
   // Cones.
-  const cone = new THREE.LatheGeometry([[0.2, 0], [0.2, 0.03], [0.12, 0.04], [0.035, 0.68], [0, 0.69]].map(([r, y]) => new THREE.Vector2(r, y)), 14);
+  const cone = section.lathe([[0.2, 0], [0.2, 0.03], [0.12, 0.04], [0.035, 0.68], [0, 0.69]].map(([r, y]) => new THREE.Vector2(r, y)), 14);
   const coneSpots: Array<[number, number]> = [[-11.2, 1.2], [-11.4, -9.6], [-12.2, -16], [-13.6, 4.6], [-22.5, 6.8], [-8.95, 0.9], [8.95, -17.6], [-25, -9.6], [-14.9, -0.9 - 3.3]];
   coneSpots.forEach(([x, z]) => { orangeB.add(cone.clone(), x, 0, z); plasticB.cyl(0.075, 0.094, 0.11, x, 0.4, z, undefined, 14, true); });
 
@@ -2098,7 +2099,7 @@ export function buildHangar(options: RangeOptions, kit = createKit(options)): Ra
 
   // ---- High-bay lamps ------------------------------------------------------
   const lampSpots = TRUSS_Z.slice(0, 5).flatMap((z) => [-27, -19.5, -12, -4, 4, 14].map((x) => ({ x, z })));
-  const bell = new THREE.LatheGeometry([[0.06, 0.5], [0.06, 0.42], [0.1, 0.4], [0.11, 0.3], [0.16, 0.24], [0.27, 0.1], [0.36, 0.01], [0.375, 0], [0.375, -0.012]].map(([r, y]) => new THREE.Vector2(r, y)), 24);
+  const bell = section.lathe([[0.06, 0.5], [0.06, 0.42], [0.1, 0.4], [0.11, 0.3], [0.16, 0.24], [0.27, 0.1], [0.36, 0.01], [0.375, 0], [0.375, -0.012]].map(([r, y]) => new THREE.Vector2(r, y)), 24);
   instances(bell, new THREE.MeshStandardMaterial({ color: 0x8a9094, roughness: 0.3, metalness: 0.9, side: THREE.DoubleSide }), lampSpots.map(({ x, z }) => ({ position: [x, 10.2, z] as V3 })), false);
   lampSpots.forEach(({ x, z }) => coolGlow.add(new THREE.CircleGeometry(0.3, 20), x, 10.24, z, [Math.PI / 2, 0, 0]));
   lampSpots.forEach(({ x, z }) => { darkwork.box(x, (10.7 + TIE) / 2, z, 0.025, TIE - 10.7, 0.025); fineDark.box(0.16, 0.14, 0.24, x, 10.78, z); });
@@ -2164,7 +2165,7 @@ export function buildHangar(options: RangeOptions, kit = createKit(options)): Ra
       shape.moveTo(-w / 2, 0); shape.lineTo(w / 2, 0);
       for (let i = 0; i <= 20; i += 1) { const x = w / 2 - (w * i) / 20; shape.lineTo(x, arc(x)); }
       shape.closePath();
-      return new THREE.ExtrudeGeometry(shape, { depth: 0.4, bevelEnabled: false });
+      return section.extrude(shape, { depth: 0.4, bevelEnabled: false });
     };
     wall.add(gable(), 0, 0, front - 0.4).add(gable(), 0, 0, -front);
     for (const side of [-1, 1]) {
@@ -2607,7 +2608,7 @@ export function buildHangar(options: RangeOptions, kit = createKit(options)): Ra
     hazardBody(kit, "liquid", [13.2 + k * 2.08, .43, -36.2 - k * .12], [2, .86, .42], .05 * (k % 2 ? 1 : -1));
     const shape = new THREE.Shape();
     shape.moveTo(-0.3, 0); shape.lineTo(0.3, 0); shape.lineTo(0.3, 0.16); shape.lineTo(0.13, 0.42); shape.lineTo(0.1, 0.84); shape.lineTo(-0.1, 0.84); shape.lineTo(-0.13, 0.42); shape.lineTo(-0.3, 0.16); shape.closePath();
-    const body = new THREE.ExtrudeGeometry(shape, { depth: 1.96, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2 });
+    const body = section.extrude(shape, { depth: 1.96, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2 });
     body.translate(0, 0.02, -0.98); body.rotateY(Math.PI / 2);
     (k % 2 ? plasticB : redB).add(body);
     fineDark.cyl(0.05, 0.05, 0.03, 0.5, 0.875, 0, undefined, 10);

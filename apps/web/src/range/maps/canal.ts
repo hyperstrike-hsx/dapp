@@ -1,3 +1,4 @@
+import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import {canalBream} from "./reef";
@@ -69,7 +70,7 @@ const mat4 = (x = 0, y = 0, z = 0, rotation?: V3, scale?: V3 | number) => {
 const box = (w: number, h: number, d: number, metres = 1.8) => projectUv((cutStock(w, h, d) ?? new THREE.BoxGeometry(w, h, d)), metres);
 const bar = (w: number, h: number, d: number) => (cutStock(w, h, d) ?? new THREE.BoxGeometry(w, h, d));
 const rbox = (w: number, h: number, d: number, radius = 0.02, metres = 1.8) => projectUv(new RoundedBoxGeometry(w, h, d, 2, radius), metres);
-const lathe = (profile: number[][], segments = 14) => new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), segments);
+const lathe = (profile: number[][], segments = 14) => section.lathe(profile.map(([x, y]) => new THREE.Vector2(x, y)), segments);
 
 function cyl(radius: number, length: number, axis: "x" | "y" | "z" = "y", segments = 10, radiusTop = radius, open = false) {
   const geometry = new THREE.CylinderGeometry(radiusTop, radius, length, segments, 1, open);
@@ -176,7 +177,7 @@ function facade(outline: Array<[number, number]>, holes: Hole[], thickness: numb
     path.closePath();
     shape.holes.push(path);
   }
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false, curveSegments: 10 });
+  const geometry = section.extrude(shape, { depth: thickness, bevelEnabled: false, curveSegments: 10 });
   geometry.translate(0, 0, -thickness);
   return projectUv(geometry, metres);
 }
@@ -1130,8 +1131,8 @@ export function buildCanal(options: RangeOptions, kit = createKit(options)): Ran
     for (let i = 1; i <= STEPS; i += 1) stepped.push([SPAN - (i - 1) * GOING, i * RISE], [SPAN - i * GOING, i * RISE]);
     for (let i = STEPS; i >= 1; i -= 1) stepped.push([i * GOING, i * RISE], [(i - 1) * GOING, i * RISE]);
     const inner = half - wall;
-    stone(damp(projectUv(new THREE.ExtrudeGeometry(elevation(stepped), { depth: inner * 2, bevelEnabled: false, curveSegments: 18 }), 2.2)), STONE, 0, 0, -inner);
-    const side = damp(projectUv(new THREE.ExtrudeGeometry(elevation([[SPAN, parapet], [SPAN - run, top + parapet], [run, top + parapet], [0, parapet]]), { depth: wall, bevelEnabled: false, curveSegments: 18 }), 2.2));
+    stone(damp(projectUv(section.extrude(elevation(stepped), { depth: inner * 2, bevelEnabled: false, curveSegments: 18 }), 2.2)), STONE, 0, 0, -inner);
+    const side = damp(projectUv(section.extrude(elevation([[SPAN, parapet], [SPAN - run, top + parapet], [run, top + parapet], [0, parapet]]), { depth: wall, bevelEnabled: false, curveSegments: 18 }), 2.2));
     stone(side, STONE, 0, 0, inner);
     stone(side, STONE, 0, 0, -half);
     const slope = Math.hypot(run, top), pitch = Math.atan2(top, run);
@@ -1432,7 +1433,7 @@ export function buildCanal(options: RangeOptions, kit = createKit(options)): Ran
     const hump = new THREE.Shape(), reach = QUAY_X - 0.05 - FAR_QUAY;
     hump.moveTo(0, -2.4); hump.lineTo(1, -2.4); hump.lineTo(1, -1.7); hump.absellipse(reach / 2, -1.7, reach / 2 - 1, 3, Math.PI, 0, true); hump.lineTo(reach - 1, -2.4); hump.lineTo(reach, -2.4);
     hump.lineTo(reach, 1.1); hump.quadraticCurveTo(reach / 2, 3.9, 0, 1.1); hump.closePath();
-    farFrame(mat4(QUAY_X - 0.05, 0, 50, [0, Math.PI, 0]), true)(new THREE.ExtrudeGeometry(hump, { depth: 3.2, bevelEnabled: false, curveSegments: 12 }), paint(M.far, 0x7f7a70));
+    farFrame(mat4(QUAY_X - 0.05, 0, 50, [0, Math.PI, 0]), true)(section.extrude(hump, { depth: 3.2, bevelEnabled: false, curveSegments: 12 }), paint(M.far, 0x7f7a70));
   }
   {
     // The ground the far bank stands on, its quay wall, and the land that closes the town behind the range.
@@ -1591,15 +1592,15 @@ export function buildCanal(options: RangeOptions, kit = createKit(options)): Ran
       { position: [10.6, 0, -10.6], rotation: [0, 1, 0] },
     ], 21, true);
     stock("crateLarge", [
-      { position: [-8.92, 0, -14.05], rotation: [0, quarter, 0] }, { position: [-8.92, 0, -20], rotation: [0, quarter + 0.04, 0] }, { position: [-8.9, 0, -21.16], rotation: [0, quarter - 0.03, 0] }, { position: [-8.94, 0.84, -20.52], rotation: [0, quarter + 0.12, 0] },
+      { position: [-8.92, 0, -14.05], rotation: [0, quarter, 0] }, { position: [-8.92, 0, -20], rotation: [0, quarter + 0.04, 0] }, { position: [-8.9, 0, -21.16], rotation: [0, quarter - 0.03, 0] }, { position: [-8.94, props.get("crateLarge").size[1], -20.52], rotation: [0, quarter + 0.12, 0] },
       { position: [8.98, 0, -20], rotation: [0, quarter, 0] }, { position: [7.78, 0, 9.15], rotation: [0, 0.03, 0] },
     ], 22, true);
-    stock("crateSmall", [{ position: [-8.9, 0.84, -14], rotation: [0, 0.3, 0] }, { position: [7.7, 0.84, 9.14], rotation: [0, -0.2, 0] }, { position: [-8.85, 0, -24.5], rotation: [0, 1.1, 0] }, { position: [8.76, 0.5625, 8.62], rotation: [0, 0.12, 0] }], 23);
+    stock("crateSmall", [{ position: [-8.9, props.get("crateLarge").size[1], -14], rotation: [0, 0.3, 0] }, { position: [7.7, props.get("crateLarge").size[1], 9.14], rotation: [0, -0.2, 0] }, { position: [-8.85, 0, -24.5], rotation: [0, 1.1, 0] }, { position: [8.76, 0.5625, 8.62], rotation: [0, 0.12, 0] }], 23);
     stock("sackLying", [
       { position: [-8.9, 0, -12.3], rotation: [0, quarter, 0] }, { position: [-8.92, 0.2, -12.36], rotation: [0, quarter + 0.2, 0] }, { position: [-8.86, 0.4, -12.28], rotation: [0, quarter - 0.15, 0] }, { position: [-8.84, 0, -11.42], rotation: [0, 0.2, 0] },
       { position: [8.68, 0.5625, 7.95], rotation: [0, 0.12 + quarter, 0] }, { position: [8.7, 0.76, 8.0], rotation: [0, 0.3 + quarter, 0] }, { position: [8.95, 0, -16.75], rotation: [0, quarter, 0] }, { position: [8.97, 0.2, -16.8], rotation: [0, quarter + 0.25, 0] },
     ], 24);
-    stock("sackOpen", [{ position: [9.08, 0, 3.98] }, { position: [-8.8, 0, -24.95], rotation: [0, 1, 0] }], 25);
+    stock("sackOpen", [{ position: [9.08, 0, 3.98] }, { position: [-8.8, 0, -25.58], rotation: [0, 1, 0] }], 25);
     // The shop's display under its awning.
     const display = [-0.85, -0.2, 0.45, 1.1];
     stock("crateSlat", display.map((z, i) => ({ position: [9.2, 0, z], rotation: [0, quarter + (i - 1.5) * 0.03, 0] as V3 })), 26);
@@ -1885,7 +1886,7 @@ export function buildCanal(options: RangeOptions, kit = createKit(options)): Ran
     const hold = new THREE.Path();
     hold.moveTo(-0.75, -0.85); hold.lineTo(2, -0.85); hold.lineTo(2, 0.85); hold.lineTo(-0.75, 0.85); hold.closePath();
     plan.holes.push(hold);
-    add(projectUv(new THREE.ExtrudeGeometry(plan, { depth: DECK + 0.4, bevelEnabled: false, curveSegments: 10 }).rotateX(-Math.PI / 2), 1.3), tarred, 0, -0.4, 0);
+    add(projectUv(section.extrude(plan, { depth: DECK + 0.4, bevelEnabled: false, curveSegments: 10 }).rotateX(-Math.PI / 2), 1.3), tarred, 0, -0.4, 0);
     add(projectUv(new THREE.ShapeGeometry(plan, 10).rotateX(-Math.PI / 2), 1.1), paint(M.wood, 0xb9aa8f), 0, DECK + 0.004, 0);
     add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(outline, true), 60, 0.05, 5, true), cream, 0, DECK - 0.06, 0);
     add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(outline, true), 60, 0.035, 5, true), paintwork, 0, DECK - 0.26, 0);

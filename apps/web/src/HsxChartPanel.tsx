@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { API_ENABLED } from "./dataMode";
 import {
+  BUY_HSX,
   DEXTOOLS_HSX,
   drawHsxChart,
   subscribeHsxChart,
@@ -22,6 +23,18 @@ export function HsxChartPanel() {
   return (
     <section className="hsx-chart-panel">
       <h1>HSX market tape</h1>
+      <a
+        className="hsx-buy"
+        href={BUY_HSX}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Buy $HSX on Project X ↗
+      </a>
+      <p>
+        Swap HYPE for HSX on HyperEVM. Review the amount and confirm in your
+        wallet.
+      </p>
       <p>
         Real trades from the HSX / WHYPE pool. Hourly USD candles.{" "}
         {API_ENABLED

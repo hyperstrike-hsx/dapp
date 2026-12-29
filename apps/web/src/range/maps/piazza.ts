@@ -1,3 +1,4 @@
+import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import { heightNormals } from "../heightNormals";
@@ -75,7 +76,7 @@ function box(w: number, h: number, d: number, x: number, y: number, z: number) {
 function keystone(top: number, foot: number, h: number, depth: number) {
   const shape = new THREE.Shape();
   shape.moveTo(-foot / 2, 0); shape.lineTo(foot / 2, 0); shape.lineTo(top / 2, h); shape.lineTo(-top / 2, h); shape.closePath();
-  return projectUv(new THREE.ExtrudeGeometry(shape, { depth: depth - 0.012, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 1 }), 1.6);
+  return projectUv(section.extrude(shape, { depth: depth - 0.012, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 1 }), 1.6);
 }
 
 /** A block with one soft chamfer on every edge: dressed stone at a sixth of `softBox`'s triangles. */
@@ -227,7 +228,7 @@ function shutterBoard(w: number, h: number) {
 
 /** A closed profile in (out, up) swept along z, centred; the wall plane is out = 0 and +x points out. */
 function moulding(profile: Array<[number, number]>, length: number) {
-  const geometry = new THREE.ExtrudeGeometry(new THREE.Shape(profile.map(([x, y]) => new THREE.Vector2(x, y))), { depth: length, bevelEnabled: false });
+  const geometry = section.extrude(new THREE.Shape(profile.map(([x, y]) => new THREE.Vector2(x, y))), { depth: length, bevelEnabled: false });
   geometry.translate(0, 0, -length / 2);
   return projectUv(geometry, 2);
 }
@@ -253,8 +254,8 @@ function archDoorGeometry(w: number, spring: number) {
   const frame = new THREE.Shape();
   frame.moveTo(-outer, 0); frame.lineTo(-outer, spring); frame.absarc(0, spring, outer, Math.PI, 0, true); frame.lineTo(outer, 0);
   frame.lineTo(half, 0); frame.lineTo(half, spring); frame.absarc(0, spring, half, 0, Math.PI, false); frame.lineTo(-half, 0); frame.closePath();
-  const door = swapUv(projectUv(new THREE.ExtrudeGeometry(leaf, { depth: 0.06, bevelEnabled: false, curveSegments: 12 }), 1.3));
-  const surround = projectUv(new THREE.ExtrudeGeometry(frame, { depth: 0.14, bevelEnabled: true, bevelSize: 0.015, bevelThickness: 0.015, bevelSegments: 1, curveSegments: 12 }), 1.6);
+  const door = swapUv(projectUv(section.extrude(leaf, { depth: 0.06, bevelEnabled: false, curveSegments: 12 }), 1.3));
+  const surround = projectUv(section.extrude(frame, { depth: 0.14, bevelEnabled: true, bevelSize: 0.015, bevelThickness: 0.015, bevelSegments: 1, curveSegments: 12 }), 1.6);
   const iron: THREE.BufferGeometry[] = [box(0.022, spring + half * 0.9, 0.02, 0, (spring + half * 0.9) / 2, 0.066)];
   for (const side of [-1, 1]) {
     for (const y of [0.35, spring - 0.25]) iron.push(box(half * 0.72, 0.05, 0.014, side * half * 0.62, y, 0.066));
@@ -543,7 +544,7 @@ function arcadeWall(width: number, height: number, thickness: number, openings: 
     shape.lineTo(opening.x + half, 0);
   }
   shape.lineTo(width / 2, 0); shape.lineTo(width / 2, height); shape.lineTo(-width / 2, height); shape.closePath();
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false, curveSegments: 14 });
+  const geometry = section.extrude(shape, { depth: thickness, bevelEnabled: false, curveSegments: 14 });
   geometry.translate(0, 0, -thickness / 2);
   return projectUv(geometry, metres);
 }
@@ -581,8 +582,8 @@ function surroundGeometry(w: number, h: number, head: boolean, fine: boolean) {
   shape.holes.push(hole);
   const block = (bw: number, bh: number, bd: number, y: number) => fine ? chamferBox(bw, bh, bd, 0.016).translate(0, y, bd / 2) : box(bw, bh, bd, 0, y, bd / 2);
   const frame = fine
-    ? new THREE.ExtrudeGeometry(shape, { depth: 0.068, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 1 })
-    : new THREE.ExtrudeGeometry(shape, { depth: 0.08, bevelEnabled: false });
+    ? section.extrude(shape, { depth: 0.068, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 1 })
+    : section.extrude(shape, { depth: 0.08, bevelEnabled: false });
   const parts: THREE.BufferGeometry[] = [frame, block(w + 0.62, 0.11, 0.25, -oh - 0.055)];
   if (fine) parts.push(block(w + 0.46, 0.06, 0.15, -oh - 0.14));
   if (head) parts.push(block(w + 0.5, 0.1, 0.16, oh + 0.13), block(w + 0.74, 0.09, 0.26, oh + 0.225));
@@ -780,10 +781,10 @@ function breadTextures() {
 
 /** The bakery's two loaves, mapped into `breadTextures`: a round one standing on y = 0 and a long one lying along x about its own axis. */
 function breadGeometry() {
-  const round = new THREE.LatheGeometry([[0, 0], [0.062, 0], [0.088, 0.012], [0.1, 0.042], [0.094, 0.074], [0.07, 0.099], [0.036, 0.113], [0, 0.117]].map(([x, y]) => new THREE.Vector2(x, y)), 14);
+  const round = section.lathe([[0, 0], [0.062, 0], [0.088, 0.012], [0.1, 0.042], [0.094, 0.074], [0.07, 0.099], [0.036, 0.113], [0, 0.117]].map(([x, y]) => new THREE.Vector2(x, y)), 14);
   { const p = round.attributes.position, uv = round.attributes.uv; for (let i = 0; i < p.count; i += 1) uv.setXY(i, 0.25 + p.getX(i) * 2.4, 0.5 + p.getZ(i) * 4.9); }
   const taper = [0, 0.035, 0.09, 0.19, 0.34, 0.5, 0.66, 0.81, 0.91, 0.965, 1];
-  const long = new THREE.LatheGeometry(taper.map((t) => new THREE.Vector2(0.043 * Math.sin(Math.PI * t) ** 0.55, (t - 0.5) * 0.44)), 10);
+  const long = section.lathe(taper.map((t) => new THREE.Vector2(0.043 * Math.sin(Math.PI * t) ** 0.55, (t - 0.5) * 0.44)), 10);
   { const uv = long.attributes.uv; for (let i = 0; i < uv.count; i += 1) uv.setXY(i, 0.51 + uv.getY(i) * 0.48, uv.getX(i)); }
   long.rotateZ(-Math.PI / 2).scale(1, 0.84, 1);
   return { round, long };
@@ -1293,7 +1294,7 @@ export function buildPiazza(options: RangeOptions, kit = createKit(options)): Ra
       hole.moveTo(a - type.w / 2, y0); hole.lineTo(a - type.w / 2, y0 + type.h); hole.lineTo(a + type.w / 2, y0 + type.h); hole.lineTo(a + type.w / 2, y0); hole.closePath();
       skin.holes.push(hole);
     }
-    const front = new THREE.ExtrudeGeometry(skin, { depth: REVEAL, bevelEnabled: false });
+    const front = section.extrude(skin, { depth: REVEAL, bevelEnabled: false });
     front.rotateY(-Math.PI / 2);
     front.translate(UPPER, 0, cz);
     place(new THREE.Mesh(projectUv(front, 3.2), wall), 0, 0, 0, true, true);
@@ -1686,7 +1687,7 @@ export function buildPiazza(options: RangeOptions, kit = createKit(options)): Ra
   place(new THREE.Mesh(merge([softBox(0.2, 2.5, 2.0, 0.03, 2), projectUv(pediment.translate(0, 1.25, 0), 2), box(0.3, 0.14, 2.3, 0.03, 1.25, 0), box(0.26, 0.2, 2.2, 0.02, -1.15, 0)]), stone), LEFT + 0.1, 1.25, fountainZ, true, true);
   const basinProfile = [[0.9, 0], [1.1, 0.04], [1.1, 0.6], [1.17, 0.65], [1.17, 0.76], [0.93, 0.76], [0.93, 0.3], [0, 0.3]].map(([x, y]) => new THREE.Vector2(x, y));
   // The basin is a half oval, long against the wall and shallow into the square, so the way past the near station stays open.
-  place(new THREE.Mesh(new THREE.LatheGeometry(basinProfile, 28, 0, Math.PI).scale(0.68, 1, 1), stone), LEFT, 0, fountainZ, true, true);
+  place(new THREE.Mesh(section.lathe(basinProfile, 28, 0, Math.PI).scale(0.68, 1, 1), stone), LEFT, 0, fountainZ, true, true);
   const water = new THREE.CircleGeometry(0.94, 28, 0, Math.PI);
   water.rotateX(-Math.PI / 2); water.rotateY(-Math.PI / 2); water.scale(0.68, 1, 1);
   // Where the jet leaves the spout and where it lands; the moving water further down draws it from these.
@@ -1893,7 +1894,7 @@ export function buildPiazza(options: RangeOptions, kit = createKit(options)): Ra
   // Stone bollards and a chain close the gap toward the side square.
   const bollardZ = [2.0, 3.9, 5.8, 7.7];
   const bollardProfile = [[0, 0], [0.2, 0], [0.2, 0.1], [0.15, 0.16], [0.14, 0.72], [0.18, 0.78], [0.18, 0.84], [0.1, 0.93], [0, 0.96]].map(([x, y]) => new THREE.Vector2(x, y));
-  instances(new THREE.LatheGeometry(bollardProfile, 16), stone, [...bollardZ, 9.3].map((z) => ({ position: [RIGHT + 0.36, 0, z] as V3 })), true);
+  instances(section.lathe(bollardProfile, 16), stone, [...bollardZ, 9.3].map((z) => ({ position: [RIGHT + 0.36, 0, z] as V3 })), true);
   const chainPoints = [0.8, ...bollardZ, 9.3];
   const chains: THREE.BufferGeometry[] = [];
   for (let i = 0; i < chainPoints.length - 1; i += 1) {
@@ -2005,7 +2006,7 @@ export function buildPiazza(options: RangeOptions, kit = createKit(options)): Ra
   // no shadow (the sun map is frozen and it moves); the peal that swings it is with the life of the square, below.
   const bronze = new THREE.Color(0x6b5026), gunmetal = new THREE.Color(0x1b1c1e);
   const bell = new THREE.Mesh(track(merge([
-    tinted(new THREE.LatheGeometry(bellProfile, 24).translate(0, -1.13, 0).scale(1.25, 1.25, 1.25), bronze.r, bronze.g, bronze.b),
+    tinted(section.lathe(bellProfile, 24).translate(0, -1.13, 0).scale(1.25, 1.25, 1.25), bronze.r, bronze.g, bronze.b),
     // Clapper, headstock, the straps that bolt the crown to it, and the axle through the jambs.
     tinted(merge([rod([0, -0.35, 0], [0, -1.42, 0], 0.035, 6), new THREE.SphereGeometry(0.11, 10, 8).translate(0, -1.42, 0),
       box(2.0, 0.3, 0.3, 0, 0.02, 0), box(0.07, 0.34, 0.34, -0.3, -0.06, 0), box(0.07, 0.34, 0.34, 0.3, -0.06, 0),
@@ -2411,7 +2412,7 @@ export function buildPiazza(options: RangeOptions, kit = createKit(options)): Ra
   unreflected(trees.place("plane", planes, { detail: "mid", hit: false }), ":bark:");
   // The side square's tree stands in a raised stone ring of soil.
   const ringProfile = [[1.0, 0], [1.25, 0], [1.25, 0.42], [1.18, 0.48], [1.0, 0.48], [1.0, 0.3]].map(([x, y]) => new THREE.Vector2(x, y));
-  place(new THREE.Mesh(new THREE.LatheGeometry(ringProfile, 28), stone), 17.5, 0, 12.2, true);
+  place(new THREE.Mesh(section.lathe(ringProfile, 28), stone), 17.5, 0, 12.2, true);
   place(new THREE.Mesh(new THREE.CircleGeometry(1.01, 24).rotateX(-Math.PI / 2), earthen(0x32241a)), 17.5, 0.37, 12.2, false);
   // Leaves the rain brought down: drifts against the foot of every wall, thin scatters in the open, a thick one under the tree.
   const drifts: TreeItem[] = [
@@ -2453,7 +2454,7 @@ export function buildPiazza(options: RangeOptions, kit = createKit(options)): Ra
     chairs.push({ position: [x + 0.05, 0, z - 0.62], rotation: [0, Math.PI + (index % 3 - 1) * 0.3, 0] }, { position: [x - 0.04, 0, z + 0.62], rotation: [0, (index % 2 - 0.5) * 0.5, 0] });
     if (index % 2 === 0) chairs.push({ position: [x + inward * 0.6, 0, z + 0.08], rotation: [0, -inward * Math.PI / 2 + 0.25, 0] });
   });
-  instances(new THREE.LatheGeometry(tableProfile, 24), cafeMetal, tables.map((position) => ({ position })), true);
+  instances(section.lathe(tableProfile, 24), cafeMetal, tables.map((position) => ({ position })), true);
   instances(chairGeometry, cafeMetal, chairs, true);
   /** What was left on a table: a kind, where on the top, and which label. */
   const laid = (table: V3, top: number, ...things: Array<[PropKind, number, number, number?]>) =>
@@ -2555,11 +2556,11 @@ export function buildPiazza(options: RangeOptions, kit = createKit(options)): Ra
   terrace.forEach(([x, , z], index) => {
     for (let k = 0; k < 3; k += 1) { const angle = index * 1.3 + k * (Math.PI * 2 / 3) + (random() - 0.5) * 0.4, reach = 0.62 + random() * 0.14; terraceChairs.push({ position: [x + Math.sin(angle) * reach, 0, z + Math.cos(angle) * reach], rotation: [0, angle + (random() - 0.5) * 0.5, 0] }); }
   });
-  instances(new THREE.LatheGeometry(tableProfile, 24), cafeMetal, terrace.map((position) => ({ position })), false);
+  instances(section.lathe(tableProfile, 24), cafeMetal, terrace.map((position) => ({ position })), false);
   instances(chairGeometry, cafeMetal, terraceChairs, false);
   // Gingham cloths on the tables.
   const clothProfile = [[0, 0.748], [0.36, 0.748], [0.375, 0.73], [0.39, 0.56]].map(([x, y]) => new THREE.Vector2(x, y));
-  const tableCloth = new THREE.LatheGeometry(clothProfile, 20);
+  const tableCloth = section.lathe(clothProfile, 20);
   { const p = tableCloth.attributes.position; for (let i = 0; i < p.count; i += 1) if (p.getY(i) < 0.6) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + 0.07 * Math.sin(a * 7); p.setXYZ(i, p.getX(i) * k, p.getY(i) + 0.02 * Math.sin(a * 5), p.getZ(i) * k); } tableCloth.computeVertexNormals(); scaleUv(tableCloth, 5, 1); }
   instances(tableCloth, ginghamCloth, terrace.slice(0, 4).map((position) => ({ position })), false, false);
   laid(terrace[0], 0.749, ["bottleWine", -0.15, -0.12], ["jar", 0.16, 0.09, 1]);
@@ -2581,7 +2582,7 @@ export function buildPiazza(options: RangeOptions, kit = createKit(options)): Ra
       parasolCloth.push(scaleUv(valance, 8, 0.16).translate(x, 1.97, z));
       for (let k = 0; k < 8; k += 1) { const a = k * Math.PI / 4; parasolIron.push(rod([x, 2.5, z], [x + Math.sin(a) * 1.53, 2.06, z + Math.cos(a) * 1.53], 0.008, 4), rod([x, 1.75, z], [x + Math.sin(a) * 0.8, 2.26, z + Math.cos(a) * 0.8], 0.007, 4)); }
     } else {
-      const furled = new THREE.LatheGeometry([[0.03, 0], [0.1, 0.12], [0.085, 0.5], [0.1, 0.9], [0.06, 1.25], [0.025, 1.45]].map(([r, y]) => new THREE.Vector2(r, y)), 10);
+      const furled = section.lathe([[0.03, 0], [0.1, 0.12], [0.085, 0.5], [0.1, 0.9], [0.06, 1.25], [0.025, 1.45]].map(([r, y]) => new THREE.Vector2(r, y)), 10);
       const p = furled.attributes.position;
       for (let i = 0; i < p.count; i += 1) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + 0.16 * Math.sin(a * 4 + p.getY(i) * 3); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
       furled.computeVertexNormals();
@@ -2629,7 +2630,7 @@ export function buildPiazza(options: RangeOptions, kit = createKit(options)): Ra
 
   // ---- Street lamps in the side square -------------------------------------
   const lampPost = merge([
-    new THREE.LatheGeometry([[0.2, 0], [0.2, 0.08], [0.13, 0.14], [0.1, 0.6], [0.12, 0.66], [0.07, 0.72], [0.05, 2.9], [0.075, 2.94], [0.075, 3.0], [0.045, 3.04], [0.04, 3.5], [0, 3.5]].map(([r, y]) => new THREE.Vector2(r, y)), 12),
+    section.lathe([[0.2, 0], [0.2, 0.08], [0.13, 0.14], [0.1, 0.6], [0.12, 0.66], [0.07, 0.72], [0.05, 2.9], [0.075, 2.94], [0.075, 3.0], [0.045, 3.04], [0.04, 3.5], [0, 3.5]].map(([r, y]) => new THREE.Vector2(r, y)), 12),
     rod([0, 3.42, 0], [0.62, 3.42, 0], 0.016), rod([0, 3.0, 0], [0.5, 3.4, 0], 0.012), new THREE.TorusGeometry(0.13, 0.011, 5, 14).translate(0.28, 3.28, 0),
     rod([0.62, 3.42, 0], [0.62, 3.3, 0], 0.01), new THREE.ConeGeometry(0.2, 0.14, 6).translate(0.62, 3.27, 0), box(0.2, 0.02, 0.2, 0.62, 2.88, 0), new THREE.SphereGeometry(0.03, 8, 6).translate(0.62, 3.36, 0),
     ...[-0.09, 0.09].flatMap((x) => [-0.09, 0.09].map((z) => rod([0.62 + x * 1.5, 3.2, z * 1.5], [0.62 + x, 2.88, z], 0.007, 4))),

@@ -1,3 +1,4 @@
+import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import {airframeDetail} from "./airframeDetail";
@@ -677,7 +678,7 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
   instances(flange, metals.structural, Array.from({ length: 9 }, (_, i) => ({ position: [-10.35, plantY + 0.62, -24.6 + i * 2.75] as V3 })), false, false);
   instances(softBox(0.9, 0.28, 0.12, 0.02, 1), metals.darkMetal, Array.from({ length: 8 }, (_, i) => ({ position: [-10.35, plantY + 0.14, -23.2 + i * 2.75] as V3 })), false, false);
   // Flexible connectors, end caps and a damper actuator on the duct main.
-  const bellows = new THREE.LatheGeometry(Array.from({ length: 21 }, (_, i) => new THREE.Vector2(0.365 + (i % 2 ? 0.035 : 0), -0.3 + i * 0.03)), 20);
+  const bellows = section.lathe(Array.from({ length: 21 }, (_, i) => new THREE.Vector2(0.365 + (i % 2 ? 0.035 : 0), -0.3 + i * 0.03)), 20);
   for (const z of [-17.7, -9.5]) add(rubber, bellows, -10.35, plantY + 0.62, z, { r: AZ });
   for (const z of [-25.35, -1.85]) ball(metals.brushed, 0.34, -10.35, plantY + 0.62, z, { s: [1, 1, 0.4] });
   add(plantPaint, softBox(0.3, 0.3, 0.42, 0.03, 1), -10.35, plantY + 1.1, -13.0);
@@ -772,7 +773,7 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
   for (const z of [-3.6, -20.1]) onScreen(z, 4.08, () => { bulkhead(sodium, 0xffa758); wallPool("plain", 0, -1.2, 4.6, 5, 0xffa050, 0.2); });
   floorPool(8.1, -3.6, 3.6, 0xffa050, 0.13);
   // Fire point: hose reel and an extinguisher.
-  const reel = new THREE.LatheGeometry([[0.05, 0], [0.33, 0], [0.33, 0.025], [0.14, 0.03], [0.14, 0.13], [0.33, 0.135], [0.33, 0.16], [0.05, 0.16]].map(([x, y]) => new THREE.Vector2(x, y)), 24);
+  const reel = section.lathe([[0.05, 0], [0.33, 0], [0.33, 0.025], [0.14, 0.03], [0.14, 0.13], [0.33, 0.135], [0.33, 0.16], [0.05, 0.16]].map(([x, y]) => new THREE.Vector2(x, y)), 24);
   onScreen(-1.7, 1.5, () => {
     box(redPaint, 0.56, 0.56, 0.03, 0, 0, 0.015);
     add(redPaint, reel, 0, 0, 0.04, { r: AZ, shadow: true });
@@ -801,7 +802,7 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
     for (const x of [-0.26, -0.16, -0.06]) { cyl(metals.brushed, 0.018, 2.42, x, 1.76, 0.05, {}, 6); box(metals.darkMetal, 0.06, 0.02, 0.03, x, 1.4, 0.05); box(metals.darkMetal, 0.06, 0.02, 0.03, x, 2.5, 0.05); }
   });
   // Gas bottles chained in a rack at the far end.
-  const bottle = new THREE.LatheGeometry([[0, 0], [0.105, 0], [0.115, 0.02], [0.115, 1.22], [0.09, 1.34], [0.04, 1.42], [0.04, 1.5], [0.06, 1.5], [0.06, 1.62], [0, 1.62]].map(([x, y]) => new THREE.Vector2(x, y)), 16);
+  const bottle = section.lathe([[0, 0], [0.105, 0], [0.115, 0.02], [0.115, 1.22], [0.09, 1.34], [0.04, 1.42], [0.04, 1.5], [0.06, 1.5], [0.06, 1.62], [0, 1.62]].map(([x, y]) => new THREE.Vector2(x, y)), 16);
   onScreen(-27.45, 0, () => {
     [gasPaint, amberPaint, gasPaint].forEach((paint, i) => add(paint, bottle, -0.3 + i * 0.3, 0, 0.15, { shadow: true }));
     for (const y of [0.45, 1.15]) box(metals.darkMetal, 1.05, 0.04, 0.04, 0, y, 0.02);
@@ -858,7 +859,7 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
   instances(new THREE.BoxGeometry(0.05, Math.hypot(3.1, 3.4), 0.05), metals.structural, tankBraces, false);
   place(new THREE.Mesh(softBox(4.3, 0.2, 4.3, 0.03, 1.6), metals.darkMetal), tankX, tankFloor + 0.1, tankZ, true);
   place(new THREE.Mesh(new THREE.CylinderGeometry(2, 2, 3.5, 36), tankPaint), tankX, tankFloor + 1.95, tankZ, true);
-  add(tankPaint, new THREE.LatheGeometry([[0, 1.02], [0.2, 1.0], [2.2, 0.1], [2.26, 0], [2.02, 0]].map(([x, y]) => new THREE.Vector2(x, y)), 36), tankX, tankFloor + 3.7, tankZ, { shadow: true });
+  add(tankPaint, section.lathe([[0, 1.02], [0.2, 1.0], [2.2, 0.1], [2.26, 0], [2.02, 0]].map(([x, y]) => new THREE.Vector2(x, y)), 36), tankX, tankFloor + 3.7, tankZ, { shadow: true });
   ball(metals.structural, 0.12, tankX, tankFloor + 4.78, tankZ);
   for (let i = 0; i < 16; i += 1) { const a = i * Math.PI / 8; box(tankPaint, 0.05, 3.5, 0.025, tankX + Math.cos(a) * 2.005, tankFloor + 1.95, tankZ + Math.sin(a) * 2.005, { r: [0, -a + Math.PI / 2, 0] }); }
   // Platform rail, the outlet main and a cat ladder with a cage.

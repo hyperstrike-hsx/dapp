@@ -1,3 +1,4 @@
+import { fittedPart } from "../architecture";
 import { joinery } from "../joinery";
 import { wardPower, alarmBox, shadeChain } from "./switches";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -56,7 +57,7 @@ export function ward(s: SetDress, light: Light) {
   curtainWall.name = "Skyline glazing";
   kit.targets.push({ parts: [curtainWall], kind: "pane" });
   const blinds = kit.instances(
-    kit.track(new T.BoxGeometry(0.046, 4.83, 1.96)),
+    kit.track(fittedPart("screen",0.046,4.83,1.96)),
     metal,
     Array.from({ length: 20 }, (_, i) => ({
       position: [9.76, 3.05, 9 - 2 * i],

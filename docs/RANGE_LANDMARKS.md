@@ -58,7 +58,7 @@ Blender bakes cavity shading into the original parametric meshes. The [architect
 
 ## Close-up material library
 
-The six [detail sheets](../apps/web/public/scenery/grain) were created using built-in image generation. Each contains four macro photographs in reading order. The shader removes the local average before modulating pigment, roughness and normal slope. It uses object-space coordinates and fades out unresolved detail. It preserves the authored base materials. Transparent panes, luminous signs, water and moving characters use their own shaders. These are approximate surface details, not independently measured PBR channels.
+The six [detail sheets](../apps/web/public/scenery/grain) use [native microrelief synthesis](../scripts/scenery/grain.py). Each contains four different 2048-pixel fields in reading order. Desktop loads the 4096-pixel KTX2 over a 1024-pixel WebP preview. Coarse pointers and devices below the texture limit retain the preview. The shader removes the local average before modulating pigment, roughness and normal slope. It uses object-space coordinates and fades out unresolved detail. It preserves the authored base materials. Transparent panes, luminous signs, water and moving characters use their own shaders. These are approximate surface details, not independently measured PBR channels.
 
 | Sheet | Upper left | Upper right | Lower left | Lower right |
 |---|---|---|---|---|

@@ -1,3 +1,4 @@
+import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import * as THREE from "three";
@@ -91,7 +92,7 @@ function cyl(radius: number, length: number, axis: "x" | "y" | "z" = "y", segmen
   if (axis === "z") geometry.rotateX(Math.PI / 2);
   return geometry;
 }
-const lathe = (profile: number[][], segments = 20) => new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), segments);
+const lathe = (profile: number[][], segments = 20) => section.lathe(profile.map(([x, y]) => new THREE.Vector2(x, y)), segments);
 
 /** Polyline with its corners eased into short bends. */
 function roundPath(points: V3[], bend: number, steps = 4) {
@@ -587,7 +588,7 @@ function caskGeometry() {
     [0.58, 1.1], [0.62, 1.13], [0.62, 1.2], [0.58, 1.23], [0.58, 1.44], [0.66, 1.48], [0.66, 1.62], [0.6, 1.66], [0.24, 1.68], [0.22, 1.74], [0, 1.74],
   ].map(([x, y]) => new THREE.Vector2(x, y));
   // The shell is hollow; a disc inside it (never seen) lets the floor plan read the cask as a solid thing.
-  const shell = scaleUv(new THREE.LatheGeometry(profile, 36), 3, 2), core = new THREE.CircleGeometry(0.56, 18).rotateX(-Math.PI / 2).translate(0, 0.8, 0);
+  const shell = scaleUv(section.lathe(profile, 36), 3, 2), core = new THREE.CircleGeometry(0.56, 18).rotateX(-Math.PI / 2).translate(0, 0.8, 0);
   const merged = mergeGeometries([shell, core]);
   shell.dispose(); core.dispose();
   return merged;
@@ -910,7 +911,7 @@ export function buildReactor(options: RangeOptions, kit = createKit(options)): R
   {
     const profile = new THREE.Shape();
     profile.moveTo(0, 0); profile.lineTo(-0.3, 0); profile.lineTo(0, -0.34); profile.closePath();
-    const haunch = new THREE.ExtrudeGeometry(profile, { depth: 0.82, bevelEnabled: false }).translate(0, 0, -0.41);
+    const haunch = section.extrude(profile, { depth: 0.82, bevelEnabled: false }).translate(0, 0, -0.41);
     for (const z of pilasterZ) {
       world(projectUv(haunch.clone(), 4.8), concrete, WALL_X + 0.03, WAINSCOT + 0.09, z);
       world(projectUv(haunch.clone().rotateY(Math.PI), 4.8), concrete, -WALL_X - 0.03, WAINSCOT + 0.09, z);
@@ -929,7 +930,7 @@ export function buildReactor(options: RangeOptions, kit = createKit(options)): R
       outline.holes.push(hole);
     }
     // Drawn in plan (shape y is world z) and extruded downward from the top of the slab.
-    const slabGeometry = new THREE.ExtrudeGeometry(outline, { depth: 0.4, bevelEnabled: false });
+    const slabGeometry = section.extrude(outline, { depth: 0.4, bevelEnabled: false });
     slabGeometry.rotateX(Math.PI / 2);
     slabGeometry.translate(0, CEILING + 0.4, 0);
     world(projectUv(slabGeometry, 4.8), roofConcrete, 0, 0, 0, undefined, undefined, { shadow: true });

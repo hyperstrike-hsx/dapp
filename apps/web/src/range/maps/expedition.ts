@@ -1,4 +1,4 @@
-import { architecture } from "../architecture";
+import { architecture, fittedPart } from "../architecture";
 import { joinery } from "../joinery";
 import { relief, surface } from "./surfaces";
 import { coastline, stranglers } from "./sculpture";
@@ -299,7 +299,7 @@ export function expedition(id: Site) {
       const timber = photo("weathered_brown_planks", 0x986c42);
       // Stilt huts with slatted walls and overhanging pitched eaves.
       const tin = photo("corrugated_iron_02", beach ? 0x2d99a2 : 0x655a3d);
-      const cubeRoof = joinery("lintel", 1, 1, 1, 1);
+      const roofSheet = fittedPart("roofSheet", 1, 1, 1, 1);
       const stilt = joinery("cedar", 1, 1, 1, 1);
       for (const z of [-25, -12, 1, 14]) {
         const x = beach ? -11.87 : 11.87;
@@ -323,7 +323,7 @@ export function expedition(id: Site) {
           for (let i = 0; i < 10; i++)
             box(timber, x, 1.22 + i * 0.22, z + side * 2, 3.45, 0.212, 0.09);
           put(
-            cubeRoof,
+            roofSheet,
             tin,
             [x + side * 1.1, 3.93, z],
             [2.5, 0.1, 5.5],

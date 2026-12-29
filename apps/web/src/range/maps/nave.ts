@@ -1,4 +1,4 @@
-import { roof } from "../architecture";
+import { fittedPart, roof } from "../architecture";
 import * as T from "three";
 import type { SetDress } from "./expedition";
 import { beforeRemoval } from "../breakables";
@@ -71,17 +71,8 @@ export function nave(
     key = { value: 1 },
     time = { value: 0 };
   const ring = new T.TorusGeometry(1, 0.065, 8, 36).rotateY(Math.PI / 2);
-  const rib = new T.TubeGeometry(
-    new T.QuadraticBezierCurve3(
-      new T.Vector3(0, 0, -1),
-      new T.Vector3(0, 0.64, -0.97),
-      new T.Vector3(0, 1, 0),
-    ),
-    14,
-    0.066,
-    8,
-  );
-  const post = new T.CylinderGeometry(0.098, 0.127, 1, 10);
+  const rib = fittedPart("ogive");
+  const post = fittedPart("fluted");
   const crown = new T.OctahedronGeometry(1);
   const sideArch = (
     x: number,

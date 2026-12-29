@@ -1,3 +1,4 @@
+import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import * as THREE from "three";
@@ -152,7 +153,7 @@ function slab(outline: Array<[number, number]>, x0: number, width: number, metre
   const shape = new THREE.Shape();
   outline.forEach(([z, y], i) => { if (i === 0) shape.moveTo(-z, y); else shape.lineTo(-z, y); });
   shape.closePath();
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: false });
+  const geometry = section.extrude(shape, { depth: width, bevelEnabled: false });
   geometry.rotateY(Math.PI / 2);
   geometry.translate(x0, 0, 0);
   const position = geometry.attributes.position, normal = geometry.attributes.normal, uv = geometry.attributes.uv;
@@ -170,12 +171,12 @@ function insulator(height: number, radius: number, sheds: number) {
     points.push(new THREE.Vector2(radius * 0.42, y + step * 0.2), new THREE.Vector2(radius, y + step * 0.38), new THREE.Vector2(radius * 0.42, y + step * 0.8));
   }
   points.push(new THREE.Vector2(radius * 0.42, height), new THREE.Vector2(0, height));
-  return new THREE.LatheGeometry(points, 10);
+  return section.lathe(points, 10);
 }
 /** A cast mooring bollard. */
 function bollard() {
   const profile = [[0, 0], [0.21, 0], [0.21, 0.04], [0.14, 0.09], [0.125, 0.36], [0.2, 0.43], [0.215, 0.5], [0.17, 0.56], [0, 0.575]].map(([x, y]) => new THREE.Vector2(x, y));
-  return new THREE.LatheGeometry(profile, 16);
+  return section.lathe(profile, 16);
 }
 
 const NOISE_GLSL = /* glsl */`
@@ -1502,7 +1503,7 @@ export function buildDam(options: RangeOptions, kit = createKit(options)): Range
   // ---- Stores --------------------------------------------------------------
   props.place("pallet", [{ position: [-8.86, 0, -6.6], rotation: [0, 0.06, 0] }, { position: [8.82, 0, -23.1], rotation: [0, Math.PI / 2 + 0.05, 0] }, { position: [7.1, 0, 9.05], rotation: [0, 0.04, 0] }], { seed: 3 });
   props.place("crateLarge", [{ position: [-8.86, 0.145, -6.6], rotation: [0, 0.1, 0] }, { position: [8.84, 0.145, -23.1], rotation: [0, Math.PI / 2, 0] }], { seed: 4 });
-  props.place("crateSmall", [{ position: [-8.8, 0.985, -6.66], rotation: [0, -0.3, 0] }, { position: [8.92, 0, -24.35], rotation: [0, 1.3, 0] }, { position: [8.9, 0, -21.6], rotation: [0, 0.2, 0] }, { position: [7.05, 0.145, 9.08], rotation: [0, 0.1, 0] }, { position: [7.12, 0.585, 9.1], rotation: [0, -0.2, 0] }], { seed: 5 });
+  props.place("crateSmall", [{ position: [-8.8, 0.145 + props.get("crateLarge").size[1], -6.66], rotation: [0, -0.3, 0] }, { position: [8.92, 0, -24.35], rotation: [0, 1.3, 0] }, { position: [8.9, 0, -21.6], rotation: [0, 0.2, 0] }, { position: [7.05, 0.145, 9.08], rotation: [0, 0.1, 0] }, { position: [7.12, 0.145 + props.get("crateSmall").size[1], 9.1], rotation: [0, -0.2, 0] }], { seed: 5 });
   props.place("drum", [{ position: [-9.08, 0, -12.9] }, { position: [-9.06, 0, -12.25], rotation: [0, 1.1, 0] }, { position: [-8.5, 0, -12.6], rotation: [0, 2.2, 0] }, { position: [8.98, 0, -18.7], rotation: [0, 0.6, 0] }, { position: [8.94, 0, -18.02], rotation: [0, 2.9, 0] }, { position: [-8.95, 0, 9.12], rotation: [0, 0.4, 0] }, { position: [-8.28, 0, 9.2], rotation: [0, 1.9, 0] }], { seed: 6, tint: [0x2f5d6b, 0x7a2a22, 0x2f5d6b, 0x6f7273] });
   props.place("drumPlastic", [{ position: [8.9, 0, -15.6] }, { position: [8.92, 0, -16.3], rotation: [0, 1, 0] }, { position: [-9.0, 0, -10.4], rotation: [0, 0.7, 0] }], { seed: 7 });
   cableDrum(8.5, 9.1, 0.6, 0.62, "z");

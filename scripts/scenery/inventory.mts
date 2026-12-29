@@ -119,6 +119,8 @@ const rows = RANGE_MAPS.map(({ id, name, code }) => {
     !existsSync("apps/web/public/probes/" + id + ".bin")
   )
     throw Error(id);
+  const sections=base+"sections/"+id+".json";
+  const fixed=existsSync(sections)?Object.keys(JSON.parse(text(sections))).length:0;
   const meshes = model.names.filter((n) => !["Body", "Crown"].includes(n));
   const sources = extra[id] ?? [
     ...new Set(
@@ -136,7 +138,7 @@ const rows = RANGE_MAPS.map(({ id, name, code }) => {
     [
       code + " " + name,
       "[" + mesh + "](../" + base + "details/" + id + ".glb)",
-      structure[id],
+      structure[id] + (fixed?" + ["+fixed+" baked sections](../"+sections+")":""),
       model.faces + details.reduce((sum,d)=>sum+d.faces,0),
       meshes.join(", "),
       finishes[id],
@@ -163,9 +165,9 @@ ${rows.join("\n")}
 ## What is actually unique
 
 - [Four shared families](../apps/web/public/scenery/details) use 1,024 × 1,024 WebP previews. Each complete KTX2 set adds colour, tangent normals, and packed occlusion, roughness, metallic and height. Desktop sheets have 4,096 pixels per side, 2,048 per quadrant and 13 mip levels. Touch and smaller profiles use 1,024 pixels and 11 levels. Each colour, normal and packed surface set is synthesized at native resolution from the same material fields. High uses parallax occlusion for relief.
-- The [Blender structural library](../apps/web/src/range/joinery.json) ships normalized closed meshes. The builders cut them to the intended span, orient them and project UVs before batching. Their triangles are separate from the GLB counts. Blender profiles and masonry through-cuts cover structural spans and arch openings. Bespoke shells and functioning glass still use builder logic.
+- The [Blender structural library](../apps/web/src/range/joinery.json) ships normalized closed meshes. The builders cut them to the intended span, orient them and project UVs before batching. Their triangles are separate from the GLB counts. Blender profiles and masonry through-cuts cover structural spans and arch openings. [Fitted parts](../apps/web/src/range/bays.json) include 17 recessed panels, posts, pressed sections and window details. Maps without additional section packs use this shared library. Bespoke shells and functioning glass still use builder logic.
 - Each local breakable export includes a vessel-specific mark, stamped trade plate or raised ceramic ornament. Cases have interior bottom boards. These fittings break with their host.
-- [Six grain sheets](../apps/web/public/scenery/grain) are 1,254 × 1,254 each. The [surface shader](../apps/web/src/range/grain.ts) selects among concrete, brick, plaster, marble, brushed metal, painted metal, iron, brass, oak, timber, bark, leaf, canvas, felt, leather, paper, sand, snow, asphalt, soil, rubber, polymer, ceramic and enamel. These are shared microdetail overlays selected by material hints and heuristics.
+- [Six grain sheets](../apps/web/public/scenery/grain) use six native 4,096 × 4,096 scalar fields with four 2,048 × 2,048 quadrants per sheet. Each has a separate 1,024 × 1,024 WebP for touch and initial loading. The [surface shader](../apps/web/src/range/grain.ts) selects among concrete, brick, plaster, marble, brushed metal, painted metal, iron, brass, oak, timber, bark, leaf, canvas, felt, leather, paper, sand, snow, asphalt, soil, rubber, polymer, ceramic and enamel. These are shared microdetail overlays selected by material hints and heuristics.
 - [Atoll and Piazza tiles](../apps/web/public/scenery/surfaces) stream 4,096 or 1,024 pixel sets over a 1,024 pixel preview. Granite veins, coral cups, limestone pits, oxidised standing seams and recessed ashlar joints use different height and roughness functions. Decoding is queued per renderer. The previous material remains visible until all three textures are decoded.
 - Matsuri uses glazed kawara and raised ceramic discs around the bell house. Cathedral separates metal came reflections and emissive glass by a luminance mask on the rose and lancets.
 - The [photo library](../apps/web/public/textures) is separate. Its 2K sets generally have independent colour, normal and roughness maps. A reference to a set does not guarantee its highest mip is resident.
@@ -174,8 +176,8 @@ ${rows.join("\n")}
 
 - Use the Python environment specified in scripts/scenery/requirements.txt. Run scripts/scenery/landmarks.py for the 24 Blender exports.
 - Run scripts/scenery/regional.py to reproduce shell sand, glazed tile and ashlar colour, OpenGL normal and roughness at 2048, 1024 and 512 pixels. These original procedural maps use the same quality selection as the photo library.
-- Run scripts/scenery/relief.py with basisu 1.16.3 on PATH for the four architectural sets. Run scripts/scenery/patina.py with the same tools for the coastal and Piazza sets. The decoder comes from Three.js.
-- Run scripts/scenery/joinery.py in the Blender Python environment to regenerate the structural library. Run profiles.py and masonry.py for fitted sections and apertures, coast.py for the islands, plant anchors, beach furniture and lantern district, and valley.py for the Cathedral exterior.
+- Run scripts/scenery/relief.py with basisu 1.16.3 on PATH for the four architectural sets. Run scripts/scenery/patina.py with the same tools for the coastal and Piazza sets. Run scripts/scenery/grain.py for the six microrelief sets. The decoder comes from Three.js.
+- Run scripts/scenery/joinery.py in the Blender Python environment to regenerate the structural library. Run profiles.py, bays.py and masonry.py for fitted sections and apertures, coast.py for the islands, plant anchors, beach furniture and lantern district, and valley.py for the Cathedral exterior.
 
 Regenerate from the repository root with \`node --import tsx scripts/scenery/inventory.mts\`. The expanded ranges and special-surface notes are curated from the builder code. Validate those notes again when changing builders.
 `,

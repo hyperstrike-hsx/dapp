@@ -1,5 +1,6 @@
+import * as section from "../sections";
 import { exterior } from "./exteriors";
-import { roof as roofStock } from "../architecture";
+import { fittedPart, roof as roofStock } from "../architecture";
 import { joinery } from "../joinery";
 import { uniteParts } from "../fracture";
 import { beforeRemoval } from "../breakables";
@@ -32,7 +33,7 @@ export function festival(
   const bronze = mat(0x9a7046, 0.37, 0.65);
   const newBeam = joinery("lintel", 1, 1, 1, 1).rotateY(Math.PI / 2),
     roof = roofStock("hip"),
-    shaft = new T.CylinderGeometry(0.96, 1, 1, 18);
+    shaft = fittedPart("shrine");
   const cylinder = (
     m: T.Material,
     x: number,
@@ -318,7 +319,7 @@ export function festival(
   ];
   const bell = distant(
     s,
-    new T.LatheGeometry(
+    section.lathe(
       [
         [0.64, 0],
         [0.64, 0.09],

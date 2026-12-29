@@ -59,7 +59,9 @@ export function takeShot(spec: WeaponSpec, mode: FireMode, trigger: Trigger, now
   const since = now - trigger.lastShot;
   let fire = false;
   if (mode === "AUTO") {
-    fire = trigger.held && since >= interval;
+    // A quick tap can begin and end between two rendered frames.
+    fire = (trigger.held || trigger.fresh) && since >= interval;
+    if (!trigger.held) trigger.fresh = false;
   } else if (mode === "SEMI") {
     fire = trigger.fresh && since >= interval;
   } else if (mode === "BOLT") {

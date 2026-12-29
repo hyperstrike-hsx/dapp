@@ -39,6 +39,7 @@ import { displayMaterial, projectUv } from "./range/environment";
 import { directions } from "./range/maps/venue";
 import { workshop, type RoomAction } from "./range/maps/workshop";
 import { addLandmarks } from "./range/maps/landmarks";
+import { loadSections, withSections, type Pack } from "./range/sections";
 import { buildMap } from "./range/maps";
 import { batchVisibility } from "./range/batchVisibility";
 import { leanShadowMaps, releasePictures } from "./range/memory";
@@ -62,7 +63,7 @@ import { createStrikeFx } from "./range/strikeFx";
 import { ALARM_FROM, createHorde, type HordeHud } from "./range/horde";
 import { createSequenceDetector } from "./range/konami";
 import { withOpaqueOccluders } from "./opaqueOcclusion";
-import { drawHsxChart, subscribeHsxChart } from "./hsxChart";
+import { BUY_HSX, hitsHsxBuy, drawHsxChart, subscribeHsxChart } from "./hsxChart";
 import type { PortfolioDisplayEntry, IndexMarket, VoteCount, VoteSide } from "./types";
 
 type Props = {
@@ -520,7 +521,18 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     return () => { control.current = null; document.removeEventListener("pointerlockchange", answered); };
   }, [control, touch]);
 
+  const [sections, setSections] = useState<{id: RangeMapId; pack: Pack}>();
   useEffect(() => {
+    const controller = new AbortController();
+    const {signal} = controller;
+    loadSections(map,signal).catch(error => {
+      if (!signal.aborted) console.warn("Using fallback range sections", error);
+      return {};
+    }).then(pack => { if (!signal.aborted) setSections({id:map,pack}); });
+    return () => controller.abort();
+  }, [map]);
+  useEffect(() => {
+    if (sections?.id !== map) return;
     const mount = mountRef.current;
     if (!mount) return;
     let disposed = false;
@@ -594,7 +606,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       blocked: (x:number, z:number) => solids?.blocked(x, z) ?? false,
     };
     const surfaces = surfaceQueue(loadingManager);
-    const range = surfaces.build(() => buildMap(map, mapOptions));
+    const range = withSections(sections.pack, () => surfaces.build(() => buildMap(map, mapOptions)));
     setScore(null);
     setFinishEvent(null);
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -859,9 +871,9 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     // The chart is painted 1920 wide. A phone keeps it at the size it will be shown.
     const paintChart = (data: Parameters<typeof drawHsxChart>[1]) => {
       const limit = textureLimit();
-      if (!Number.isFinite(limit)) { drawHsxChart(chartCanvas, data); return; }
+      if (!Number.isFinite(limit)) { drawHsxChart(chartCanvas, data, true); return; }
       const full = document.createElement("canvas");
-      drawHsxChart(full, data);
+      drawHsxChart(full, data, true);
       const small = leanCanvas(full, limit);
       chartCanvas.width = small.width; chartCanvas.height = small.height;
       chartCanvas.getContext("2d")?.drawImage(small, 0, 0);
@@ -1717,7 +1729,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       node.style.top = top + "%";
       node.style.transform = "rotate(" + angle + "rad)";
     };
-    const fireShot = (now: number) => {
+    const fireShot = (now: number, firstRound = false) => {
       clearReveal();
       const rig = arsenal.rigs[current], spec = rig.spec;
       inspectStartedAt = -1;
@@ -1775,7 +1787,20 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       }
       // A map can own what was hit (a chicken, a hanging lamp): then it reacts and no hole is left in the air.
       const scored = hit?.object === plate && drill.hit();
-      const claimed = scored || hit !== undefined && range.shootable.includes(hit.object) &&
+      // Only a deliberate opening round can leave the game. A sustained
+      // burst crossing the chart, horde combat and the drill never open tabs.
+      const purchase = firstRound && !horde.active && !drill.active() &&
+        hit?.object === chartScreen && hitsHsxBuy(hit.uv);
+      if (purchase) {
+        resetTrigger(trigger);
+        chime(880);
+        // Keep a regular link available when a browser blocks a game-loop
+        // popup (especially before pointer-up on touch).
+        chartRef.current();
+        if (navigator.userActivation?.isActive)
+          window.open(BUY_HSX, "_blank", "noopener,noreferrer");
+      }
+      const claimed = purchase || scored || hit !== undefined && range.shootable.includes(hit.object) &&
         damage.strike(Object.assign(hit, { direction: raycaster.ray.direction.clone() }), power, ballistics.erase, traceRoom);
       spawnShotEffects(now, endpoint, claimed && !hit?.object.userData.pulp ? undefined : hit, modes[current] !== "BOLT");
       // What the action does after the shot. A bolt is only worked if there is a round to chamber, and throws
@@ -2093,8 +2118,9 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       }
       if (autoReloadAt >= 0 && now >= autoReloadAt) startReload();
       const armed = enteredRef.current && !reloading && switchingTo < 0 && !fallen() && (forceFire || playing());
+      const firstRound = trigger.fresh && trigger.burstLeft === 0 && !forceFire;
       if (armed && takeShot(spec, modes[current], trigger, now)) {
-        if (magazines[current] > 0) fireShot(now);
+        if (magazines[current] > 0) fireShot(now, firstRound);
         else { playAction("dry"); resetTrigger(trigger); startReload(); }
       }
       const climbBack = climbDebt * Math.min(1, dt * 5);
@@ -2791,7 +2817,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       renderer.forceContextLoss();
       if (mount.contains(renderer.domElement)) mount.removeChild(renderer.domElement);
     };
-  }, [markets, quality, map]);
+  }, [markets, quality, map, sections]);
 
   return (
     <>

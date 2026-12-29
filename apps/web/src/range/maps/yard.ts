@@ -1,3 +1,4 @@
+import * as bakedSection from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import { hazardBody } from "../hazards";
@@ -202,7 +203,7 @@ function boxcarGeometry() {
   const crown = new THREE.Shape();
   crown.moveTo(-W / 2 - 0.05, top - 0.03); crown.lineTo(W / 2 + 0.05, top - 0.03); crown.lineTo(W / 2 + 0.05, top + 0.03); crown.lineTo(0.8, top + 0.25); crown.lineTo(-0.8, top + 0.25); crown.lineTo(-W / 2 - 0.05, top + 0.03);
   crown.closePath();
-  P.push([new THREE.ExtrudeGeometry(crown, { depth: L + 0.12, bevelEnabled: false }).translate(0, 0, -(L + 0.12) / 2), STOCK_ROOF]);
+  P.push([bakedSection.extrude(crown, { depth: L + 0.12, bevelEnabled: false }).translate(0, 0, -(L + 0.12) / 2), STOCK_ROOF]);
   P.push([box(0.5, 0.04, L - 0.5, 0, top + 0.35, 0), STOCK_DARK]);
   for (let i = -4; i <= 4; i += 1) P.push([box(0.44, 0.1, 0.06, 0, top + 0.29, i * 1.4), STOCK_DARK]);
   for (const side of [-1, 1]) {
@@ -234,7 +235,7 @@ function boxcarGeometry() {
 function tankGeometry() {
   const P: Part[] = [], R = 1.42, half = 5.1, cy = 1.3 + R;
   const profile = [[0, -half - 0.44], [0.7, -half - 0.37], [1.15, -half - 0.18], [R, -half + 0.12], [R, half - 0.12], [1.15, half + 0.18], [0.7, half + 0.37], [0, half + 0.44]].map(([x, y]) => new THREE.Vector2(x, y));
-  P.push([new THREE.LatheGeometry(profile, 24).rotateX(PI / 2).translate(0, cy, 0), 0xffffff]);
+  P.push([bakedSection.lathe(profile, 24).rotateX(PI / 2).translate(0, cy, 0), 0xffffff]);
   for (const z of [-3.9, -1.3, 1.3, 3.9]) P.push([new THREE.CylinderGeometry(R + 0.025, R + 0.025, 0.1, 24, 1, true).rotateX(PI / 2).translate(0, cy, z), STOCK_DARK]);
   // Manway, its platform and rails, a ladder up each side.
   P.push([cyl(0.5, 0.5, 0, cy + R + 0.2, 0, "y", 14), 0xffffff]);
@@ -264,7 +265,7 @@ function hopperGeometry() {
   const side = new THREE.Shape();
   side.moveTo(-L / 2, top); side.lineTo(-L / 2, knee); side.lineTo(-L / 2 + 1.9, sill); side.lineTo(L / 2 - 1.9, sill); side.lineTo(L / 2, knee); side.lineTo(L / 2, top);
   side.closePath();
-  P.push([new THREE.ExtrudeGeometry(side, { depth: W, bevelEnabled: false }).translate(0, 0, -W / 2).rotateY(-PI / 2), 0xffffff]);
+  P.push([bakedSection.extrude(side, { depth: W, bevelEnabled: false }).translate(0, 0, -W / 2).rotateY(-PI / 2), 0xffffff]);
   for (const s of [-1, 1]) for (let i = 0; i < 11; i += 1) {
     const z = -L / 2 + 0.3 + i * (L - 0.6) / 10, low = sill + (knee - sill) * (1 - Math.min(1, (L / 2 - Math.abs(z)) / 1.9));
     P.push([box(0.07, top - low - 0.04, 0.09, s * (W / 2 + 0.035), (top + low) / 2, z), 0xffffff]);
@@ -1289,7 +1290,7 @@ export function buildYard(options: RangeOptions, kit = createKit(options)): Rang
     put(iron, tube([[x - 0.36, 0.42, z + 0.66], [x - 0.37, 0.98, z + 0.76], [x, 1.04, z + 0.77], [x + 0.37, 0.98, z + 0.76], [x + 0.36, 0.42, z + 0.66]], 0.016, 18, 5), DARK_IRON);
     prop("crateSmall", x - 0.04, 0.43, z - 0.3, 0.06);
     prop("crateSmall", x + 0.03, 0.43, z + 0.24, -0.08);
-    prop("cartonLarge", x - 0.02, 0.87, z - 0.26, 0.3);
+    prop("cartonLarge", x - 0.02, 0.43 + props.get("crateSmall").size[1], z - 0.26, 0.3);
   }
   {
     // A tipper tub of furnace coal on the other line, and the baulk that stops it short of the furnace.
@@ -1297,7 +1298,7 @@ export function buildYard(options: RangeOptions, kit = createKit(options)): Rang
     const section = new THREE.Shape();
     section.moveTo(-0.46, 1.02); section.lineTo(-0.15, 0.5); section.lineTo(0.15, 0.5); section.lineTo(0.46, 1.02);
     section.closePath();
-    put(paint, new THREE.ExtrudeGeometry(section, { depth: 1.2, bevelEnabled: false }).translate(x, 0, z - 0.6), OXIDE, SOLID);
+    put(paint, bakedSection.extrude(section, { depth: 1.2, bevelEnabled: false }).translate(x, 0, z - 0.6), OXIDE, SOLID);
     for (const end of [-1, 1]) {
       put(paint, box(0.98, 0.05, 0.05, x, 1.02, z + end * 0.6), OXIDE);
       put(paint, beam([x - 0.3, 0.36, z + end * 0.68], [x, 0.8, z + end * 0.68], 0.05), 0x2c2c2c);
@@ -1417,13 +1418,13 @@ export function buildYard(options: RangeOptions, kit = createKit(options)): Rang
   // ---- Props -----------------------------------------------------------------
   prop("pallet", 8.55, 0, 8.6, 0.06);
   prop("crateLarge", 8.55, 0.145, 8.62, 0.1);
-  prop("crateSmall", 8.5, 0.985, 8.6, 0.5);
+  prop("crateSmall", 8.5, 0.145 + props.get("crateLarge").size[1], 8.6, 0.5);
   prop("drum", 7.5, 0, 9.0, 0.4, { tint: 0x7a2a1c });
   prop("drum", 6.86, 0, 9.12, 1.9, { tint: 0x2f4a5c });
   prop("pallet", -7.5, 0, 8.95, 1.52);
-  prop("sack", -7.6, 0.145, 9.0, 0.3);
-  prop("sack", -7.2, 0.145, 8.8, 1.2);
-  prop("sackLying", -7.45, 0.42, 8.92, 0.8);
+  prop("sackLying", -7.5, 0.145, 9.22, 0.03);
+  prop("sackLying", -7.5, 0.145, 8.68, -0.02);
+  prop("sackLying", -7.5, 0.145 + props.get("sackLying").size[1] - 0.012, 8.95, 1.55);
 
   // ---- Things that hang and swing --------------------------------------------------
   // The road's nameboard on two rods under the girder, and a chain hoist on the girder by the downpipe.

@@ -1,4 +1,5 @@
 import * as T from "three";
+import bays from "./bays.json";
 import profiles from "./profiles.json";
 import type { RangeMapId } from "./mapList";
 
@@ -37,7 +38,34 @@ const styles: Record<RangeMapId, [Wall, Trim]> = {
   jungle: ["clapboard", "cap"],
   eclipse: ["rainscreen", "soffit"],
 };
-type Key = keyof typeof profiles;
+const facades = {
+  foundry: "rail",
+  reactor: "hatch",
+  rooftop: "rail",
+  metro: "rail",
+  courtyard: "ashlar",
+  piazza: "cartouche",
+  canal: "ashlar",
+  vault: "brass",
+  hangar: "hatch",
+  outpost: "linenfold",
+  yard: "ashlar",
+  docks: "rail",
+  bazaar: "cartouche",
+  ruin: "ashlar",
+  glasshouse: "coffer",
+  dam: "rail",
+  cinema: "brass",
+  office: "coffer",
+  hospital: "rail",
+  cathedral: "cartouche",
+  matsuri: "shoji",
+  atoll: "linenfold",
+  jungle: "shoji",
+  eclipse: "hatch",
+} as const satisfies Record<RangeMapId, keyof typeof bays>;
+const meshes = { ...profiles, ...bays };
+type Key = keyof typeof meshes;
 export function roof(key: "hip" | "distantHip" | "vault") {
   const [p, f] = profiles[key];
   const g = new T.BufferGeometry();
@@ -71,7 +99,7 @@ export function profile(
   metres: number,
   vertical = false,
 ) {
-  const [p, faces] = profiles[key];
+  const [p, faces] = meshes[key];
   const g = new T.BufferGeometry();
   g.name = "Blender / " + key;
   const a = new Float32Array(faces.length * 3);
@@ -89,6 +117,14 @@ export function profile(
     a[3 * i + 1] = vertical ? u * h : v * h;
     a[3 * i + 2] = vertical ? z : side ? -u * d : z;
   }
+  return finish(g, a, faces, metres);
+}
+function finish(
+  g: T.BufferGeometry,
+  a: Float32Array,
+  faces: number[],
+  metres: number,
+) {
   g.setAttribute("position", new T.BufferAttribute(a, 3));
   g.computeVertexNormals();
   const uv = new T.BufferAttribute(new Float32Array(faces.length * 2), 2);
@@ -111,18 +147,61 @@ export function profile(
   return g;
 }
 
+// Preserve the baked pivot and scale all axes for instanced fittings.
+export function fittedPart(
+  key:
+    | "pier"
+    | "jamb"
+    | "shrine"
+    | "brace"
+    | "slat"
+    | "roofSheet"
+    | "fluted"
+    | "screen"
+    | "ogive",
+  w = 1,
+  h = 1,
+  d = 1,
+  metres = 2.4,
+) {
+  const [p, f] = bays[key];
+  const g = new T.BufferGeometry();
+  g.name = "Blender / " + key;
+  const a = new Float32Array(f.length * 3);
+  for (let i = 0; i < f.length; i++) {
+    a[3 * i] = (p[3 * f[i]] * w) / 1e5;
+    a[3 * i + 1] = (p[3 * f[i] + 1] * h) / 1e5;
+    a[3 * i + 2] = (p[3 * f[i] + 2] * d) / 1e5;
+  }
+  return finish(g, a, f, metres);
+}
+
 export function architecture(id: RangeMapId) {
   const [wall, trim] = styles[id];
   return (w: number, h: number, d: number, metres = 2.4) => {
     const run = Math.max(w, d),
       depth = Math.min(w, d);
     // Leave thin face plates, prop stock and decals on their authored UV layout.
+    // Framed returns on individual bays only. Keep the continuous courses
+    // on long runs and the full-depth rim where adjoining panels meet.
+    if (
+      depth >= 0.065 &&
+      depth <= 1.35 &&
+      h >= 0.62 &&
+      run >= 0.8 &&
+      run / h >= 0.55 &&
+      run / h <= 2.85 &&
+      run >= depth * 2
+    )
+      return profile(facades[id], w, h, d, metres);
     if (depth >= 0.055 && h >= 1.55 && run >= 1.4)
       return profile(wall, w, h, d, metres);
     if (depth >= 0.052 && h >= 0.07 && h <= 1.4 && run >= 2.2)
       return profile(depth > 1.3 ? "cap" : trim, w, h, d, metres);
     if (h >= 1.65 && depth >= 0.06 && run < 1.4)
-      return profile("casing", w, h, d, metres, true);
+      return fittedPart(wall === "quarry" ? "pier" : "jamb", w, h, d, metres);
+    if (h >= 0.11 && h < 0.62 && depth >= 0.075 && run >= 1.12)
+      return profile("lint", w, h, d, metres);
     return undefined;
   };
 }

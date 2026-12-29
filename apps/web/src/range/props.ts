@@ -2865,6 +2865,7 @@ export function createProps(kit: Kit, options: { seed?: number } = {}): Props {
       for (let i = 0; i < count; i += 1) { const s = part.shift(variants[i], shiftRandom); shift[i * 4] = s[0]; shift[i * 4 + 1] = s[1]; shift[i * 4 + 2] = s[2]; shift[i * 4 + 3] = s[3] + 1; }
       geometry.setAttribute("propShift", new THREE.InstancedBufferAttribute(shift, 4));
       const mesh = kit.instances(geometry, part.material, items, hit && index === 0, shadow && part.cast);
+      if (import.meta.env.DEV) mesh.userData.placementKind = kind;
       for (let i = 0; i < count; i += 1) {
         const item = items[i], palette = part.slot === 1 ? info.palette2 : info.palette;
         const chosen = part.slot === 1 ? item.tint2 ?? listed(o.tint2, i) : part.slot === 0 ? item.tint ?? listed(o.tint, i) : 0xffffff;

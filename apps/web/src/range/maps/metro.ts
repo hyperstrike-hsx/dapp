@@ -1,3 +1,4 @@
+import * as bakedSection from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import { hazardBody } from "../hazards";
@@ -594,7 +595,7 @@ function frameGeometry(width: number, height: number, border: number, depth: num
   const hole = new THREE.Path();
   roundRect(hole, -width / 2 + border, -height / 2 + border, width / 2 - border, height / 2 - border, radius);
   shape.holes.push(hole);
-  return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1, curveSegments: 4 });
+  return bakedSection.extrude(shape, { depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1, curveSegments: 4 });
 }
 
 /** A door leaf standing on y = 0 in the XY plane with one glazed opening. */
@@ -602,7 +603,7 @@ function leafGeometry(width: number, height: number, depth: number, glazing: [nu
   const shape = new THREE.Shape();
   roundRect(shape, -width / 2, 0, width / 2, height, 0.012);
   if (glazing) { const hole = new THREE.Path(); roundRect(hole, glazing[0], glazing[1], glazing[2], glazing[3], 0.06); shape.holes.push(hole); }
-  return projectUv(new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 4 }), 1.2);
+  return projectUv(bakedSection.extrude(shape, { depth, bevelEnabled: false, curveSegments: 4 }), 1.2);
 }
 
 /** One moulded seat shell, facing +z with its back at z = 0, standing on y = 0. */
@@ -614,7 +615,7 @@ function seatShellGeometry(width: number) {
     front.push(new THREE.Vector2(point.x - tangent.y * 0.014, point.y + tangent.x * 0.014));
     back.push(new THREE.Vector2(point.x + tangent.y * 0.014, point.y - tangent.x * 0.014));
   }
-  const geometry = new THREE.ExtrudeGeometry(new THREE.Shape([...front, ...back.reverse()]), { depth: width - 0.016, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 1, curveSegments: 1 });
+  const geometry = bakedSection.extrude(new THREE.Shape([...front, ...back.reverse()]), { depth: width - 0.016, bevelEnabled: true, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 1, curveSegments: 1 });
   geometry.translate(0, 0, -(width - 0.016) / 2);
   geometry.rotateY(-Math.PI / 2);
   return projectUv(geometry, 1);
@@ -709,7 +710,7 @@ function ribGeometry(depth: number, width: number) {
   shape.lineTo(-(HALF - depth), 0);
   shape.absellipse(0, 0, HALF - depth, RISE - depth, Math.PI, 0, true);
   shape.closePath();
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: false, curveSegments: 56 });
+  const geometry = bakedSection.extrude(shape, { depth: width, bevelEnabled: false, curveSegments: 56 });
   geometry.translate(0, 0, -width / 2);
   return projectUv(geometry, 3);
 }
@@ -934,7 +935,7 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
   ringShape.moveTo(-ringOut, 0); ringShape.lineTo(-ringOut, portal.spring); ringShape.absarc(0, portal.spring, ringOut, Math.PI, 0, true);
   ringShape.lineTo(ringOut, 0); ringShape.lineTo(ringIn, 0); ringShape.lineTo(ringIn, portal.spring); ringShape.absarc(0, portal.spring, ringIn, 0, Math.PI, false);
   ringShape.lineTo(-ringIn, 0); ringShape.closePath();
-  const ringGeometry = projectUv(new THREE.ExtrudeGeometry(ringShape, { depth: 0.13, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 1, curveSegments: 20 }), 2.4);
+  const ringGeometry = projectUv(bakedSection.extrude(ringShape, { depth: 0.13, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 1, curveSegments: 20 }), 2.4);
   instances(ringGeometry, tileDark, portalEnds.map(({ x, z }) => at(x, PIT, z, [0, z < 0 ? 0 : Math.PI, 0])), false, false);
   instances(new THREE.BoxGeometry(1.3, 0.2, 0.03).rotateZ(Math.PI / 2), hazardMaterial(2.6, 1), portalEnds.flatMap(({ x, z }) => [-1, 1].map((o) => at(x + o * (ringIn + 0.12), 0.75, z + (z < 0 ? 0.15 : -0.15)))), false, false);
   // Far walls of the two tracks.
@@ -1370,7 +1371,7 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
       roundRect(path, Math.min(s(hole.z0), s(hole.z1)), hole.y0, Math.max(s(hole.z0), s(hole.z1)), hole.y1, hole.r);
       shape.holes.push(path);
     }
-    const geometry = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false, curveSegments: 5 });
+    const geometry = bakedSection.extrude(shape, { depth: thickness, bevelEnabled: false, curveSegments: 5 });
     geometry.rotateY(side < 0 ? quarter : -quarter);
     geometry.translate(side * face, 0, 0);
     return projectUv(geometry, metres);
@@ -1382,16 +1383,16 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
   // Body: sides, roof skin and both ends.
   const roofPoint = (t: number, inset: number) => new THREE.Vector2((HW - inset) * Math.cos(t), CANT + (0.36 - inset) * Math.pow(Math.max(0, Math.sin(t)), 0.75));
   const arc = (inset: number) => Array.from({ length: 29 }, (_, i) => roofPoint((i / 28) * Math.PI, inset));
-  const roofSkin = new THREE.ExtrudeGeometry(new THREE.Shape([...arc(0), ...arc(0.05).reverse()]), { depth: HL * 2, bevelEnabled: false });
+  const roofSkin = bakedSection.extrude(new THREE.Shape([...arc(0), ...arc(0.05).reverse()]), { depth: HL * 2, bevelEnabled: false });
   roofSkin.translate(0, 0, -HL);
   shell.add(trainPaint, projectUv(roofSkin, 2.8));
   const section = () => new THREE.Shape([new THREE.Vector2(-HW, SILL), new THREE.Vector2(HW, SILL), ...arc(0)]);
   const nose = section();
   const screen = new THREE.Path(); roundRect(screen, -1.12, 1.08, 1.12, 2.1, 0.12); nose.holes.push(screen);
-  shell.add(trainPaint, projectUv(new THREE.ExtrudeGeometry(nose, { depth: 0.08, bevelEnabled: false, curveSegments: 6 }), 2.8), 0, 0, -HL);
+  shell.add(trainPaint, projectUv(bakedSection.extrude(nose, { depth: 0.08, bevelEnabled: false, curveSegments: 6 }), 2.8), 0, 0, -HL);
   const tail = section();
   const gangway = new THREE.Path(); roundRect(gangway, -0.42, FL, 0.42, 2.0, 0.03); tail.holes.push(gangway);
-  shell.add(trainPaint, projectUv(new THREE.ExtrudeGeometry(tail, { depth: 0.08, bevelEnabled: false, curveSegments: 6 }), 2.8), 0, 0, HL - 0.08);
+  shell.add(trainPaint, projectUv(bakedSection.extrude(tail, { depth: 0.08, bevelEnabled: false, curveSegments: 6 }), 2.8), 0, 0, HL - 0.08);
   const bandRuns: Array<[number, number]> = [[-HL, cabDoor.z0], [cabDoor.z1, -5.3], [-3.9, -0.1], [1.3, 5.1], [6.5, HL]];
   const windowRing = (width: number, height: number) => frameGeometry(width + 0.07, height + 0.07, 0.04, 0.026, 0.1);
   const leafWindow: [number, number, number, number] = [-0.2, 0.85, 0.2, 1.75];
@@ -1471,7 +1472,7 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
   bulkhead.moveTo(-1.33, 0); bulkhead.lineTo(1.33, 0); bulkhead.lineTo(1.33, 2.26); bulkhead.lineTo(-1.33, 2.26); bulkhead.closePath();
   const cabDoorway = new THREE.Path(); roundRect(cabDoorway, 0.3, FL, 1.0, 1.98, 0.03); bulkhead.holes.push(cabDoorway);
   const cabWindow = new THREE.Path(); roundRect(cabWindow, -1.0, 1.05, -0.2, 1.8, 0.06); bulkhead.holes.push(cabWindow);
-  inner.add(lining, projectUv(new THREE.ExtrudeGeometry(bulkhead, { depth: 0.04, bevelEnabled: false, curveSegments: 4 }), 2), 0, 0, CAB - 0.02);
+  inner.add(lining, projectUv(bakedSection.extrude(bulkhead, { depth: 0.04, bevelEnabled: false, curveSegments: 4 }), 2), 0, 0, CAB - 0.02);
   inner.add(seatShell, softBox(0.68, 1.9, 0.026, 0.01, 1), 0.65, FL + 0.96, CAB);
   inner.add(inMetal, new THREE.BoxGeometry(0.03, 0.12, 0.05), 0.4, 1.05, CAB + 0.03);
   panes.add(glass, new THREE.PlaneGeometry(0.8, 0.75), -0.6, 1.425, CAB);
@@ -1514,7 +1515,7 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
 
   // Cab: desk under the windscreen, the driver's seat, and the front end.
   const desk = new THREE.Shape([[-8.3, FL], [-7.95, FL], [-7.95, 0.7], [-7.7, 0.82], [-7.7, 0.9], [-8.3, 1.04]].map(([z, y]) => new THREE.Vector2(z, y)));
-  inner.add(metals.machine, projectUv(new THREE.ExtrudeGeometry(desk, { depth: 1.7, bevelEnabled: false }).rotateY(-quarter), 1.4), 0.4, 0, 0);
+  inner.add(metals.machine, projectUv(bakedSection.extrude(desk, { depth: 1.7, bevelEnabled: false }).rotateY(-quarter), 1.4), 0.4, 0, 0);
   inner.add(consoleFace, new THREE.PlaneGeometry(1.6, 0.58).rotateX(-quarter), -0.45, 0.984, -8.0, [0.229, 0, 0]);
   for (const [x, lean] of [[-1.02, -0.5], [0.02, 0.35]]) {
     inner.add(inMetal, new THREE.CylinderGeometry(0.05, 0.06, 0.04, 14), x, 0.94, -7.82);
@@ -1577,9 +1578,9 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
   for (const z of [-1.5, 1.5]) under.add(metals.structural, pipeZ(0.16, 1.5, 16), 0.05, SILL - 0.32, z);
   for (const x of [-0.3, 0.38]) under.add(rubber, pipeZ(0.03, 7.4), x, SILL - 0.16, 0);
   const axleY = PIT + 0.275 + 0.42;
-  const wheel = new THREE.LatheGeometry([[0.06, -0.08], [0.13, -0.08], [0.14, -0.03], [0.34, -0.02], [0.36, -0.065], [0.42, -0.065], [0.42, 0.04], [0.45, 0.045], [0.45, 0.065], [0.36, 0.065], [0.34, 0.02], [0.14, 0.03], [0.13, 0.08], [0.06, 0.08]].map(([x, y]) => new THREE.Vector2(x, y)), 32);
+  const wheel = bakedSection.lathe([[0.06, -0.08], [0.13, -0.08], [0.14, -0.03], [0.34, -0.02], [0.36, -0.065], [0.42, -0.065], [0.42, 0.04], [0.45, 0.045], [0.45, 0.065], [0.36, 0.065], [0.34, 0.02], [0.14, 0.03], [0.13, 0.08], [0.06, 0.08]].map(([x, y]) => new THREE.Vector2(x, y)), 32);
   const sideFrame = new THREE.Shape([[-1.3, 0.3], [-1.3, 0.16], [-0.6, 0.16], [-0.45, -0.12], [0.45, -0.12], [0.6, 0.16], [1.3, 0.16], [1.3, 0.3], [0.7, 0.3], [0.52, 0.06], [-0.52, 0.06], [-0.7, 0.3]].map(([z, y]) => new THREE.Vector2(z, y)));
-  const sideFrameGeometry = projectUv(new THREE.ExtrudeGeometry(sideFrame, { depth: 0.1, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 1 }).translate(0, 0, -0.05).rotateY(-quarter), 1.2);
+  const sideFrameGeometry = projectUv(bakedSection.extrude(sideFrame, { depth: 0.1, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 1 }).translate(0, 0, -0.05).rotateY(-quarter), 1.2);
   const spring = high ? coilGeometry(0.065, 0.18, 4, 0.014) : new THREE.CylinderGeometry(0.07, 0.07, 0.18, 8).translate(0, 0.09, 0);
   for (const bogie of [-5.6, 5.6]) {
     for (const w of [-0.95, 0.95]) {
@@ -1693,7 +1694,7 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
   const lampZ = [7, 1, -5, -11, -17, -23];
   const lamps = lampZ.flatMap((z) => sides.map((side) => ({ x: side * lampX, z })));
   const dead = (lamp: { x: number; z: number }) => lamp.x < 0 && lamp.z === -17;
-  const shade = new THREE.LatheGeometry([[0.06, 0.5], [0.07, 0.4], [0.16, 0.33], [0.3, 0.16], [0.4, 0.02], [0.41, 0]].map(([x, y]) => new THREE.Vector2(x, y)), 24);
+  const shade = bakedSection.lathe([[0.06, 0.5], [0.07, 0.4], [0.16, 0.33], [0.3, 0.16], [0.4, 0.02], [0.41, 0]].map(([x, y]) => new THREE.Vector2(x, y)), 24);
   instances(shade, new THREE.MeshStandardMaterial({ color: 0x23211e, roughness: 0.45, metalness: 0.8, side: THREE.DoubleSide, envMapIntensity: 0.9 }), lamps.map(({ x, z }) => at(x, lampY, z)), false);
   const lens = new THREE.CircleGeometry(0.36, 24);
   lens.rotateX(Math.PI / 2);
@@ -2144,7 +2145,7 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
 
   // Public address horns, cameras, the help point and the fire hose cabinet.
   const horn = batch();
-  horn.add(creamPaint, new THREE.LatheGeometry([[0.03, 0], [0.036, 0.1], [0.07, 0.2], [0.15, 0.3], [0.165, 0.31], [0.16, 0.315], [0.065, 0.21], [0.03, 0.11]].map(([x, y]) => new THREE.Vector2(x, y)), 20).rotateX(quarterTurn), 0, 0, 0, [0.35, 0, 0]);
+  horn.add(creamPaint, bakedSection.lathe([[0.03, 0], [0.036, 0.1], [0.07, 0.2], [0.15, 0.3], [0.165, 0.31], [0.16, 0.315], [0.065, 0.21], [0.03, 0.11]].map(([x, y]) => new THREE.Vector2(x, y)), 20).rotateX(quarterTurn), 0, 0, 0, [0.35, 0, 0]);
   horn.add(creamPaint, rodZ(0.06, 0.1, 14), 0, 0, -0.05);
   horn.add(metals.darkMetal, new THREE.BoxGeometry(0.03, 0.2, 0.03), 0, 0.1, -0.03);
   horn.add(metals.darkMetal, new THREE.BoxGeometry(0.12, 0.02, 0.1), 0, 0.2, -0.06);
@@ -2593,7 +2594,7 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
   soffit.rotation.x = -RAKE;
   // Decks: one profile from the newel on the platform to the head of the shaft, with a rubber handrail on its inner edge.
   const rakeTop = HEAD + 0.3, deckLine = (lift: number): Array<[number, number]> => [[8.55, 0.25], [8.55, 0.8 + lift], [8.7, 0.95 + lift], [FOOT, 0.95 + lift], [rakeTop, liftTo(rakeTop) + 0.95 + lift]];
-  const profile = (points: Array<[number, number]>, depth: number) => projectUv(new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(z, y))), { depth, bevelEnabled: false }).rotateY(-quarterTurn), 1.2);
+  const profile = (points: Array<[number, number]>, depth: number) => projectUv(bakedSection.extrude(new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(z, y))), { depth, bevelEnabled: false }).rotateY(-quarterTurn), 1.2);
   const deck = profile([[8.55, 0], ...deckLine(0), [rakeTop, liftTo(rakeTop) - 0.3], [FOOT + 0.3 / Math.tan(RAKE), 0]], 0.5);
   const handrail = profile([...deckLine(0), ...deckLine(0.05).reverse().map(([z, y], i, all): [number, number] => [i === all.length - 1 || i === all.length - 2 ? z - 0.05 : z, y])], 0.1);
   shaft.push(

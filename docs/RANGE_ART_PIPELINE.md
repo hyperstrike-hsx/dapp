@@ -72,3 +72,24 @@ Record the source, license, model version, input rights and attribution with eac
 - Compare a single replacement with the original on the same machine and power source. Alternate the order across runs. Keep camera, GPU background activity and drawing buffer comparable.
 - Inspect seams, mip transitions and highlights while moving. Check market controls, aiming, collision, flashlight, reflection and destruction after export.
 - Compare cold entry, uploaded bytes, draw calls, p95, p99, worst frame and late frames using the [range benchmark](RANGE_FRAME_TIMES.md). Investigate any repeatable regression before expanding the kit to more rooms.
+
+## Architectural sections
+
+The shared Blender stock in `bays.py` is fitted inside the original building envelope. The room-specific section packs retain material groups, hard edges and UV seams. They are additional to the landmark GLBs. Layouts, movable fixtures, weather, glazing and shader-driven building details still belong to the game.
+
+To rebuild from the repository root, start the web Vite server on 127.0.0.1 port 5158. Use a local installation of Playwright with Chrome. The capture script visits only the local map builders and writes the unplaced meshes into the ignored output directory.
+
+```sh
+mkdir -p output
+node scripts/scenery/capture.cjs
+output/sculpt/bin/python scripts/scenery/sections.py
+output/sculpt/bin/python scripts/scenery/bays.py
+output/sculpt/bin/python scripts/scenery/grain.py
+node --import tsx scripts/scenery/inventory.mts
+```
+
+The section key covers the measured outline, holes and extrusion settings or the lathe profile and angles. Regenerate after changing these. Missing sections use the original builder to keep maps accessible during edits or interrupted downloads. The 4K grain export requires basisu on PATH. The generator synthesizes at final resolution, then filters down for touch.
+
+## Placement review
+
+Run `node scripts/scenery/placement.cjs` for all touch layouts, or append individual map IDs. Set `DESKTOP=1` for desktop loading. Duplicate fragile instance poses and blocked market controls fail the check. The floating and overlap lists are review candidates. The test samples downward support rays and axis-aligned bounds for cargo, stock and beach furnishings. Rotated drums, nested goods, a pile of fruit and parts of one assembly can share bounding volume. Check the actual geometry before moving anything. The check does not cover every triangle or dynamic pose.

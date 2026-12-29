@@ -1,3 +1,4 @@
+import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import * as THREE from "three";
@@ -867,7 +868,7 @@ export function buildRuin(options: RangeOptions, kit = createKit(options)): Rang
   // ---- Forest trunks ----------------------------------------------------------------
   // Most crowns that stand over ground get a trunk under them: a plain column of bark with a flared foot.
   {
-    const trunk = new THREE.LatheGeometry([[1.75, 0], [1.3, 0.012], [1.08, 0.035], [1.0, 0.08], [0.9, 0.5], [0.78, 1]].map(([r, h]) => new THREE.Vector2(r, h)), high ? 10 : 7);
+    const trunk = section.lathe([[1.75, 0], [1.3, 0.012], [1.08, 0.035], [1.0, 0.08], [0.9, 0.5], [0.78, 1]].map(([r, h]) => new THREE.Vector2(r, h)), high ? 10 : 7);
     const uv = trunk.attributes.uv;
     for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) * 2, uv.getY(i) * 6);
     const spots = trunkSpots.filter(({ x, z, radius }) => {
@@ -1303,8 +1304,8 @@ export function buildRuin(options: RangeOptions, kit = createKit(options)): Rang
     const marked = (at: Rect, width: number, x: number, y: number, z: number, yaw: number, half: number) => sign(at, width, xf([x + Math.sin(yaw) * (half + 0.006), y, z + Math.cos(yaw) * (half + 0.006)], [0, yaw, 0]));
     const W = -Math.PI / 2, E = Math.PI / 2;
     props.place("crateLarge", [turned(8.9, 0, 8.72, W), turned(8.93, 0, 7.48, W + 0.12), turned(8.95, 0, -0.25, W - 0.08), turned(-8.75, 0, 8.85, 0)], { seed: 3 });
-    props.place("crateSmall", [turned(8.88, 0.84, 8.66, W - 0.3), turned(8.98, 0.84, -0.3, W + 0.25), turned(-9.06, 0, 5.95, E + 0.2)], { seed: 4 });
-    props.place("crateAmmo", [turned(8.9, 0.84, 7.5, W + 0.45), turned(8.75, 0, 6.5, W - 0.2)], { seed: 5 });
+    props.place("crateSmall", [turned(8.88, props.get("crateLarge").size[1], 8.66, W - 0.3), turned(8.98, props.get("crateLarge").size[1], -0.3, W + 0.25), turned(-9.06, 0, 5.95, E + 0.2)], { seed: 4 });
+    props.place("crateAmmo", [turned(8.9, props.get("crateLarge").size[1], 7.5, W + 0.45), turned(8.75, 0, 6.5, W - 0.2)], { seed: 5 });
     props.place("sack", [turned(9.08, 0, 6.35, 1), turned(-9.1, 0, 3.6, 2)], { seed: 6 });
     props.place("sackLying", [turned(8.72, 0, 1.0, 0.4)], { seed: 7 });
     marked(R.cache, 0.66, 8.9, 0.45, 8.72, W, 0.41);

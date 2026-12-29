@@ -1,6 +1,19 @@
 import { API_ENABLED, HSX_FEED_URL } from "./dataMode";
 export const HSX_POOL = "0xa92ab5ed3041025b844233b109216c6c3c0bc63c";
 export const DEXTOOLS_HSX = `https://www.dextools.io/app/hyperevm/pair-explorer/${HSX_POOL}`;
+export const BUY_HSX =
+  "https://www.prjx.com/?type=swap&fromToken=0x0000000000000000000000000000000000000000&fromChain=999&toToken=0xab5dbc5a6070d066697d8e55471877ea4343ece3&toChain=999";
+const tape = { w: 1920, h: 960 };
+const buy = { x: 1460, y: 792, w: 424, h: 142 };
+
+export function hitsHsxBuy(uv?: { x: number; y: number }) {
+  if (!uv) return false;
+  // UV origin is bottom left, the canvas starts at top left. This also
+  // covers the downsampled texture used on touch screens.
+  const x = uv.x * tape.w,
+    y = (1 - uv.y) * tape.h;
+  return x >= buy.x && x <= buy.x + buy.w && y >= buy.y && y <= buy.y + buy.h;
+}
 export type HsxChartData = {
   pool: string;
   source: string;
@@ -81,10 +94,10 @@ export function subscribeHsxChart(
 export function drawHsxChart(
   canvas: HTMLCanvasElement,
   data: HsxChartData | null,
+  inRange = false,
 ) {
   const ctx = canvas.getContext("2d")!;
-  const w = 1920,
-    h = 960;
+  const { w, h } = tape;
   canvas.width = w;
   canvas.height = h;
   ctx.fillStyle = "#071719";
@@ -215,7 +228,12 @@ export function drawHsxChart(
     text("VOLUME / USD", left, 708, 20);
     for (let i = 0; i < 4; i++) {
       const t = start + ((end - start) * i) / 3;
-      text(stamp(t * 1000), Math.min(right - 220, x(t)), 832, 22);
+      text(
+        stamp(t * 1000),
+        Math.min(inRange ? buy.x - 190 : right - 220, x(t)),
+        832,
+        22,
+      );
     }
   }
   text(
@@ -228,9 +246,30 @@ export function drawHsxChart(
     data?.fetchedAt
       ? `Fetched ${stamp(data.fetchedAt)}`
       : "Waiting for verified pool data",
-    1300,
+    inRange ? 940 : 1300,
     904,
     23,
   );
   text(`POOL ${HSX_POOL}`, 60, 940, 20, "#829d98");
+  if (inRange) {
+    ctx.fillStyle = "#8ef5e3";
+    ctx.fillRect(buy.x, buy.y, buy.w, buy.h);
+    const cx = buy.x + 70,
+      cy = buy.y + buy.h / 2;
+    ctx.strokeStyle = "#071719";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 32, 0, Math.PI * 2);
+    for (const d of [-1, 1]) {
+      ctx.moveTo(cx + 18 * d, cy);
+      ctx.lineTo(cx + 43 * d, cy);
+      ctx.moveTo(cx, cy + 18 * d);
+      ctx.lineTo(cx, cy + 43 * d);
+    }
+    ctx.stroke();
+    ctx.fillStyle = "#071719";
+    ctx.fillRect(cx - 4, cy - 4, 8, 8);
+    text("BUY $HSX ↗", buy.x + 132, buy.y + 68, 44, "#071719", true);
+    text("SHOOT TO OPEN PRJX", buy.x + 134, buy.y + 106, 23, "#15483f", true);
+  }
 }

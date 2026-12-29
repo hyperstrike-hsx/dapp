@@ -1,3 +1,4 @@
+import { queueSurface } from "./maps/surfaces";
 import * as T from "three";
 import type { RangeOptions } from "./kit";
 
@@ -97,9 +98,10 @@ const detail = `
    vec2 tile=1.-abs(mod(st,2.)-1.);
    vec2 at=hsCell.xy+.016+.468*tile;
    vec2 size=vec2(textureSize(hsSheet,0));
-   float mip=clamp(log2(max(1.,.34*length(footprint*size))),0.,4.);
+   float meanMip=log2(size.x)-6.;
+   float mip=clamp(log2(max(1.,.34*length(footprint*size))),0.,meanMip);
    vec3 scan=textureLod(hsSheet,at,mip).rgb;
-   vec3 mean=textureLod(hsSheet,at,4.).rgb;
+   vec3 mean=textureLod(hsSheet,at,meanMip).rgb;
    grain=clamp(dot(scan-mean,vec3(.3,.58,.12))*hsCell.w,-.32,.32)*fade;
  }
  diffuseColor.rgb*=1.+grain;
@@ -119,6 +121,12 @@ export function dressSurfaces({
 }: RangeOptions) {
   const loader = new T.TextureLoader(loadingManager);
   const textures = new Map<Sheet, T.Texture>();
+  const samplers = new Map<Sheet, { value: T.Texture }>();
+  let disposed = false;
+  const full =
+    renderer.capabilities.maxTextureSize >= 4096 &&
+    !globalThis.matchMedia?.("(pointer: coarse)").matches &&
+    typeof WebAssembly !== "undefined";
   const seen = new Set<T.MeshStandardMaterial>();
   scene.traverse((object) => {
     const mesh = object as T.Mesh;
@@ -161,6 +169,35 @@ export function dressSurfaces({
           renderer.capabilities.getMaxAnisotropy(),
         );
         textures.set(sheet, texture);
+        const slot = { value: texture };
+        samplers.set(sheet, slot);
+        if (full)
+          void queueSurface(renderer, async () => {
+            if (disposed) return;
+            const { KTX2Loader } = await import(
+              "three/addons/loaders/KTX2Loader.js"
+            );
+            if (disposed) return;
+            const decoder = new KTX2Loader()
+              .setTranscoderPath("/basis/")
+              .setWorkerLimit(1)
+              .detectSupport(renderer);
+            try {
+              const atlas = await decoder.loadAsync(
+                "/scenery/grain/" + sheet + ".ktx2",
+              );
+              if (disposed) {
+                atlas.dispose();
+                return;
+              }
+              atlas.anisotropy = slot.value.anisotropy;
+              slot.value = atlas;
+            } finally {
+              decoder.dispose();
+            }
+          }).catch(() => {
+            /* Keep the complete preview on unsupported devices. */
+          });
       }
       const cell = new T.Vector4(
         (index % 2) * 0.5,
@@ -183,7 +220,7 @@ export function dressSurfaces({
           !shader.fragmentShader.includes("#include <normal_fragment_maps>")
         )
           return;
-        shader.uniforms.hsSheet = { value: texture };
+        shader.uniforms.hsSheet = samplers.get(sheet)!;
         shader.uniforms.hsCell = { value: cell };
         shader.vertexShader =
           "varying vec3 hsLocal;\n" +
@@ -200,6 +237,11 @@ export function dressSurfaces({
     }
   });
   return () => {
-    for (const t of textures.values()) t.dispose();
+    disposed = true;
+    for (const [sheet, texture] of textures) {
+      const atlas = samplers.get(sheet)!.value;
+      if (atlas !== texture) atlas.dispose();
+      texture.dispose();
+    }
   };
 }

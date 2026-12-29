@@ -8,6 +8,17 @@ import type { RangeOptions } from "../kit";
 type Tiles = { add: (material: T.MeshStandardMaterial) => void };
 const surfaces = new WeakMap<T.Texture, Tiles>();
 const queues = new WeakMap<T.WebGLRenderer, Promise<void>>();
+export function queueSurface(
+  renderer: T.WebGLRenderer,
+  decode: () => Promise<void>,
+) {
+  const pending = (queues.get(renderer) ?? Promise.resolve()).then(decode);
+  queues.set(
+    renderer,
+    pending.catch(() => {}),
+  );
+  return pending;
+}
 export function streamFinish(
   options: RangeOptions,
   source: T.Texture,
@@ -97,12 +108,9 @@ export function streamFinish(
       loader.dispose();
     }
   };
-  queues.set(
-    renderer,
-    (queues.get(renderer) ?? Promise.resolve()).then(decode).catch(() => {
-      if (!ready) release();
-    }),
-  );
+  void queueSurface(renderer, decode).catch(() => {
+    if (!ready) release();
+  });
   return entry;
 }
 

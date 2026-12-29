@@ -1,3 +1,4 @@
+import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import {airframeDetail} from "./airframeDetail";
@@ -479,7 +480,7 @@ function corniceGeometry(length: number, seed: number) {
   shape.moveTo(-0.75, 0); shape.lineTo(-0.75, 0.3);
   shape.splineThru([[-0.3, 0.4], [0.08, 0.4], [0.3, 0.27], [0.37, 0.08], [0.3, -0.07], [0.2, -0.1]].map(([x, y]) => new THREE.Vector2(x, y)));
   shape.lineTo(0.1, -0.02); shape.lineTo(0, 0); shape.closePath();
-  const extruded = new THREE.ExtrudeGeometry(shape, { depth: length, steps: Math.max(4, Math.round(length / 0.45)), bevelEnabled: false, curveSegments: 8 });
+  const extruded = section.extrude(shape, { depth: length, steps: Math.max(4, Math.round(length / 0.45)), bevelEnabled: false, curveSegments: 8 });
   extruded.translate(0, 0, -length / 2);
   extruded.deleteAttribute("normal"); extruded.deleteAttribute("uv");
   const geometry = mergeVertices(extruded, 1e-4);
@@ -524,7 +525,7 @@ function skiGeometry(length: number, width: number, thickness: number, rise = 0.
   shape.lineTo(half - 0.02, rise + t * 0.6);
   shape.quadraticCurveTo(half - 0.1, t + 0.02, half - 0.28, t);
   shape.lineTo(-half, t); shape.closePath();
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: false, curveSegments: 6 });
+  const geometry = section.extrude(shape, { depth: width, bevelEnabled: false, curveSegments: 6 });
   geometry.translate(0, 0, -width / 2);
   geometry.rotateY(-Math.PI / 2);
   return geometry;
@@ -1149,7 +1150,7 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
   const wheelGeometry = (radius: number, width: number) => {
     const w = width / 2, r = radius;
     const profile = [[0, -w * 0.8], [r * 0.34, -w], [r * 0.42, -w * 0.6], [r * 0.74, -w * 0.6], [r * 0.82, -w], [r, -w], [r, w], [r * 0.82, w], [r * 0.74, w * 0.6], [r * 0.42, w * 0.6], [r * 0.34, w], [0, w * 0.8]];
-    return new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 16).rotateZ(PI / 2);
+    return section.lathe(profile.map(([x, y]) => new THREE.Vector2(x, y)), 16).rotateZ(PI / 2);
   };
 
   // ---- Stores ---------------------------------------------------------------
@@ -2386,7 +2387,7 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
     // Cab: raked screen, door each side.
     const cab = new THREE.Shape();
     cab.moveTo(0.36, 1.02); cab.lineTo(2.18, 1.02); cab.lineTo(2.22, 1.5); cab.lineTo(1.88, 2.34); cab.lineTo(0.36, 2.34); cab.closePath();
-    const cabGeometry = new THREE.ExtrudeGeometry(cab, { depth: 2.02, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.04, bevelSegments: 2 });
+    const cabGeometry = section.extrude(cab, { depth: 2.02, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.04, bevelSegments: 2 });
     cabGeometry.rotateY(-PI / 2); cabGeometry.translate(1.01, 0, 0);
     TS(paintOrange, projectUv(cabGeometry, 1.6), 0, 0, 0);
     TS(paintOrange, rb(2.1, 1.42, 2.6, 0.08, 1.6, 2), 0, 1.74, -1.02);
@@ -2987,7 +2988,7 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
   lid(8.5, heightOf("sackLying") - 0.03, -1.5, PI / 2 + 0.2, 0.56, 0.3, 0.06);
   drum(9.03, -0.42, -PI / 2 + 0.3, DIESEL);
   drum(9.05, 0.24, -PI / 2 - 0.5, OIL, 0.13);
-  felled(8.42, -0.15, 0.3, 2, WASTE, -1);
+  felled(8.08, -0.15, 0.12, 2, WASTE, -1);
 
   // By the main door: salt under the notice board, empties and fuel cans in the corner by the fence.
   put("sack", 6.8, sunk / 2, 9.3, PI + 0.14, SALT);

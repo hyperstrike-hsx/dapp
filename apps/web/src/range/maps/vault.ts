@@ -1,3 +1,4 @@
+import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import * as THREE from "three";
@@ -76,7 +77,7 @@ function cyl(radius: number, length: number, axis: "x" | "y" | "z" = "y", segmen
   if (axis === "z") geometry.rotateX(Math.PI / 2);
   return geometry;
 }
-const lathe = (profile: number[][], segments = 20) => new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), segments);
+const lathe = (profile: number[][], segments = 20) => section.lathe(profile.map(([x, y]) => new THREE.Vector2(x, y)), segments);
 
 /** A moulding bent round a round-headed opening: stands on y = 0, centred on x, faces +z. */
 function archBand(width: number, spring: number, band: number, depth: number, sill = 0) {
@@ -86,7 +87,7 @@ function archBand(width: number, spring: number, band: number, depth: number, si
   shape.lineTo(half + band, sill); shape.lineTo(half, sill); shape.lineTo(half, spring);
   shape.absarc(0, spring, half, 0, Math.PI, false);
   shape.lineTo(-half, sill); shape.closePath();
-  return projectUv(new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 10 }), 2.4);
+  return projectUv(section.extrude(shape, { depth, bevelEnabled: false, curveSegments: 10 }), 2.4);
 }
 
 /** A flat pane filling a round-headed opening, with uv 0..1 over its bounding box. */
@@ -724,7 +725,7 @@ export function buildVault(options: RangeOptions, kit = createKit(options)): Ran
     shape.moveTo(a, y0);
     cut(shape, along);
     shape.lineTo(b, y0); shape.lineTo(b, y1); shape.lineTo(a, y1); shape.closePath();
-    const geometry = new THREE.ExtrudeGeometry(shape, { depth: 0.7, bevelEnabled: false, curveSegments: 24 });
+    const geometry = section.extrude(shape, { depth: 0.7, bevelEnabled: false, curveSegments: 24 });
     geometry.rotateY(side * Math.PI / 2);
     geometry.translate(side * WALL_X, 0, 0);
     world(projectUv(geometry, 2.4), material, 0, 0, 0, undefined, undefined, { hit: true });
@@ -866,7 +867,7 @@ export function buildVault(options: RangeOptions, kit = createKit(options)): Ran
       hole.moveTo(-LAY.half, z0); hole.lineTo(-LAY.half, z1); hole.lineTo(LAY.half, z1); hole.lineTo(LAY.half, z0); hole.closePath();
       outline.holes.push(hole);
     }
-    const slab = new THREE.ExtrudeGeometry(outline, { depth: 0.5, bevelEnabled: false });
+    const slab = section.extrude(outline, { depth: 0.5, bevelEnabled: false });
     slab.rotateX(Math.PI / 2);
     slab.translate(0, CEILING + 0.5, 0);
     world(projectUv(slab, 3), ceilingPlaster, 0, 0, 0, undefined, undefined, { shadow: true });
@@ -927,7 +928,7 @@ export function buildVault(options: RangeOptions, kit = createKit(options)): Ran
     const eye = new THREE.Path();
     eye.absarc(0, VAULT.y, 1.52, 0, Math.PI * 2, false);
     portal.holes.push(eye);
-    V(projectUv(new THREE.ExtrudeGeometry(portal, { depth: 0.12, bevelEnabled: false, curveSegments: 28 }), 2.4), green, 0, 0, 0, undefined, undefined, { hit: true });
+    V(projectUv(section.extrude(portal, { depth: 0.12, bevelEnabled: false, curveSegments: 28 }), 2.4), green, 0, 0, 0, undefined, undefined, { hit: true });
     V(wbox(4.04, 0.12, 0.2), cream, 0, 4.01, 0.1);
     V(box(4.0, 0.03, 0.21), gilt, 0, 3.935, 0.105);
     V(sign("vault", 3.1), signMaterial, 0, 3.6, 0.125);

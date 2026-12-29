@@ -1,3 +1,4 @@
+import * as section from "../sections";
 import { exterior } from "./exteriors";
 import { cathedralSky } from "./cathedralSky";
 import { masonry } from "../masonry";
@@ -272,7 +273,7 @@ export function cathedral(s: SetDress, light: Light, loader: T.TextureLoader) {
   }));
   const lathe = (profile: number[][]) =>
     kit.track(
-      new T.LatheGeometry(
+      section.lathe(
         profile.map(([r, y]) => new T.Vector2(r, y)),
         16,
       ),

@@ -1,3 +1,4 @@
+import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import * as THREE from "three";
@@ -68,7 +69,7 @@ function cyl(radius: number, length: number, axis: "x" | "y" | "z" = "y", segmen
   if (axis === "z") geometry.rotateX(HALF);
   return geometry;
 }
-const lathe = (profile: number[][], segments = 12) => new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), segments);
+const lathe = (profile: number[][], segments = 12) => section.lathe(profile.map(([x, y]) => new THREE.Vector2(x, y)), segments);
 /** Points of an arc in a plane; the angle is measured from straight up, clockwise. */
 const arc = (cx: number, cy: number, radius: number, from: number, to: number, steps: number): P2[] =>
   Array.from({ length: steps + 1 }, (_, i) => { const a = from + ((to - from) * i) / steps; return [cx + radius * Math.sin(a), cy + radius * Math.cos(a)] as P2; });
@@ -1384,7 +1385,7 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
     at(brass, cyl(0.026, 0.2, "z", 8), [0, 1.6, -0.3]);
     // The basin: half a ring of stone against the wall.
     const rim = [[1.16, 0], [1.18, 0.07], [1.12, 0.11], [1.12, 0.42], [1.2, 0.47], [1.2, 0.56], [1.0, 0.56], [0.98, 0.3]].map(([x, y]) => new THREE.Vector2(x, y));
-    solid(stone, scaleUv(new THREE.LatheGeometry(rim, high ? 24 : 14, Math.PI, Math.PI), 2.3, 0.7), [WALL, 0, NICHE.z]);
+    solid(stone, scaleUv(section.lathe(rim, high ? 24 : 14, Math.PI, Math.PI), 2.3, 0.7), [WALL, 0, NICHE.z]);
     // The pool: a hand deep at the rim and a forearm in the middle, clear enough to show its bed and the net of
     // light the roof glass throws on it. The jet keeps it ringing, and beads up white where it lands.
     const water = track(waterMaterial({

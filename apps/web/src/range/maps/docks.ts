@@ -1,3 +1,4 @@
+import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import { hazardBody } from "../hazards";
@@ -290,7 +291,7 @@ function castingFace(w: number, h: number, slotW: number, slotH: number, proud: 
   const slot = new THREE.Path();
   slot.moveTo(-a + c, -b); slot.lineTo(a - c, -b); slot.lineTo(a, -b + c); slot.lineTo(a, b - c); slot.lineTo(a - c, b); slot.lineTo(-a + c, b); slot.lineTo(-a, b - c); slot.lineTo(-a, -b + c); slot.closePath();
   outline.holes.push(slot);
-  const lid = new THREE.ExtrudeGeometry(outline, { depth: proud, bevelEnabled: false });
+  const lid = section.extrude(outline, { depth: proud, bevelEnabled: false });
   const position = lid.attributes.position, normal = lid.attributes.normal, colours = new Float32Array(position.count * 3);
   for (let i = 0; i < position.count; i += 3) {
     // The walls of the aperture are in shadow; everything else is the casting's own steel.
@@ -981,7 +982,7 @@ function groundDecals() {
 /** Traffic cone, orange with a reflective collar, coloured through its vertices. */
 function coneGeometry() {
   const profile = [[0.19, 0], [0.19, 0.035], [0.13, 0.05], [0.1, 0.2], [0.075, 0.36], [0.055, 0.5], [0.03, 0.68], [0.02, 0.7], [0, 0.7]].map(([x, y]) => new THREE.Vector2(x, y));
-  const geometry = new THREE.LatheGeometry(profile, 14).toNonIndexed();
+  const geometry = section.lathe(profile, 14).toNonIndexed();
   const position = geometry.attributes.position, colours = new Float32Array(position.count * 3);
   for (let i = 0; i < position.count; i += 3) {
     const y = (position.getY(i) + position.getY(i + 1) + position.getY(i + 2)) / 3;
@@ -996,13 +997,13 @@ function coneGeometry() {
 /** Cable reel, axis on Y, standing on one flange. */
 function reelGeometry() {
   const profile = [[0.1, 0], [0.62, 0], [0.62, 0.06], [0.3, 0.06], [0.3, 0.74], [0.62, 0.74], [0.62, 0.8], [0.1, 0.8]].map(([x, y]) => new THREE.Vector2(x, y));
-  return new THREE.LatheGeometry(profile, 28);
+  return section.lathe(profile, 28);
 }
 
 /** Cast mooring bollard with a mushroom head. */
 function bollardGeometry() {
   const profile = [[0, 0], [0.4, 0], [0.4, 0.05], [0.25, 0.09], [0.21, 0.2], [0.2, 0.5], [0.25, 0.58], [0.36, 0.62], [0.38, 0.7], [0.33, 0.77], [0.16, 0.8], [0, 0.8]].map(([x, y]) => new THREE.Vector2(x, y));
-  return new THREE.LatheGeometry(profile, 24);
+  return section.lathe(profile, 24);
 }
 
 /** Twin-horn deck cleat, horns along X. */
@@ -1952,7 +1953,7 @@ export function buildDocks(options: RangeOptions, kit = createKit(options)): Ran
   const outline = new THREE.Shape();
   outline.moveTo(27.4, 4); outline.lineTo(47.6, 4); outline.quadraticCurveTo(48.5, 4, 48.5, 5.2); outline.lineTo(48.5, 98);
   outline.quadraticCurveTo(48.2, 114, shipX, 126); outline.quadraticCurveTo(26.8, 114, 26.5, 98); outline.lineTo(26.5, 5.2); outline.quadraticCurveTo(26.5, 4, 27.4, 4);
-  const hullGeometry = new THREE.ExtrudeGeometry(outline, { depth: hullTop - hullLow, bevelEnabled: false, curveSegments: 12 });
+  const hullGeometry = section.extrude(outline, { depth: hullTop - hullLow, bevelEnabled: false, curveSegments: 12 });
   hullGeometry.rotateX(-Math.PI / 2);
   hullGeometry.translate(0, hullLow, 0);
   wallUv(hullGeometry, 28, hullLow, (hullTop - hullLow) / 0.955, [0.5, 0.985]);
@@ -3331,13 +3332,13 @@ export function buildDocks(options: RangeOptions, kit = createKit(options)): Ran
       into === B.glow ? local(lampParts, geometry, colour, gain) : into === B.pools ? local(poolParts, geometry, colour, gain) : local(hullParts, geometry, into === B.ironFar ? 0x17181a : into === B.rubber ? 0x0b0b0c : colour);
     const plan = new THREE.Shape();
     plan.moveTo(-3.4, -9); plan.lineTo(3.4, -9); plan.quadraticCurveTo(3.9, -2, 3.6, 4); plan.quadraticCurveTo(2.6, 10, 0, 12.5); plan.quadraticCurveTo(-2.6, 10, -3.6, 4); plan.quadraticCurveTo(-3.9, -2, -3.4, -9);
-    const tugHull = new THREE.ExtrudeGeometry(plan, { depth: 2.6, bevelEnabled: false, curveSegments: 8 });
+    const tugHull = section.extrude(plan, { depth: 2.6, bevelEnabled: false, curveSegments: 8 });
     tugHull.rotateX(Math.PI / 2); tugHull.translate(0, 2.1, 0);
     set(B.paintFar, tugHull, 0x14171b);
     // Bulwark round the foredeck, rubbing strake, towing winch and bitts aft, a mast with her lights.
     const rail = new THREE.Shape();
     rail.moveTo(-3.62, 3); rail.quadraticCurveTo(-2.62, 10, 0, 12.52); rail.quadraticCurveTo(2.62, 10, 3.62, 3); rail.lineTo(3.42, 3); rail.quadraticCurveTo(2.46, 9.8, 0, 12.2); rail.quadraticCurveTo(-2.46, 9.8, -3.42, 3);
-    const bulwark = new THREE.ExtrudeGeometry(rail, { depth: 0.9, bevelEnabled: false, curveSegments: 8 });
+    const bulwark = section.extrude(rail, { depth: 0.9, bevelEnabled: false, curveSegments: 8 });
     bulwark.rotateX(Math.PI / 2); bulwark.translate(0, 3.0, 0);
     set(B.paintFar, bulwark, 0x14171b);
     set(B.paintFar, box(6.4, 0.1, 17, 0, 2.12, -0.4), 0x5a2a22);

@@ -1,3 +1,4 @@
+import * as section from "./sections";
 import { architecture } from "./architecture";
 import { joinery } from "./joinery";
 import { hazardBody } from "./hazards";
@@ -494,7 +495,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
     geometry.rotateX(PI / 2);
     return geometry;
   };
-  const lathe = (profile: number[][], seg = 16) => new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), seg);
+  const lathe = (profile: number[][], seg = 16) => section.lathe(profile.map(([x, y]) => new THREE.Vector2(x, y)), seg);
   /** A bag for parts that move: filled like any other, then merged into meshes of their own by `assemble`. */
   const loose = (material: THREE.Material, metres = 0): Bag => ({ material, metres, hit: false, shadow: false, parts: [] });
   /**
@@ -993,7 +994,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
     slat.moveTo(-0.02, 0); slat.lineTo(0, 0);
     for (let y = 0; y < 3.59; y += 0.09) { slat.lineTo(0.022, y + 0.02); slat.lineTo(0.022, y + 0.045); slat.lineTo(0.004, y + 0.062); slat.lineTo(0, y + 0.09); }
     slat.lineTo(-0.02, 3.6); slat.closePath();
-    const curtain = new THREE.ExtrudeGeometry(slat, { depth: doorHalf * 2, bevelEnabled: false });
+    const curtain = section.extrude(slat, { depth: doorHalf * 2, bevelEnabled: false });
     curtain.translate(0, 0, -doorHalf);
     put(greenLit, curtain, -9.51, 0.06, doorZ);
     for (const o of [-doorHalf - 0.06, doorHalf + 0.06]) {
@@ -1120,7 +1121,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
     for (const side of [-1, 1]) {
       const wedge = new THREE.Shape();
       wedge.moveTo(0.15, 0); wedge.lineTo(0.31, 0); wedge.lineTo(0.31, 0.19); wedge.closePath();
-      put(planksB, new THREE.ExtrudeGeometry(wedge, { depth: 0.06, bevelEnabled: false }).translate(0, 0, -0.03), -9.0, bearer, z, 0, side > 0 ? 0 : PI, 0);
+      put(planksB, section.extrude(wedge, { depth: 0.06, bevelEnabled: false }).translate(0, 0, -0.03), -9.0, bearer, z, 0, side > 0 ? 0 : PI, 0);
     }
   }
   stand("drum", -9.0, bearer + drumRadius, -24.2, [PI / 2, PI / 2 + 0.5, 0], 0x1c6a64, { variant: 0 });
@@ -1144,7 +1145,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   }
   for (const [index, z] of [-22.04, -21.545, -21.05].entries()) stand("carton", stockX + jitter(0.012), shelfTop(0), z, yawed(EAST + jitter(0.05)), deal(BOARD), { variant: index === 1 ? 2 : 0 });
   stand("carton", stockX - 0.01, shelfTop(0) + tall("carton"), -21.97, yawed(EAST - 0.08), deal(BOARD), { variant: 0 });
-  stand("cartonOpen", stockX, shelfTop(0) + tall("carton"), -21.07, yawed(EAST + 0.1), deal(BOARD));
+  stand("cartonOpen", stockX, shelfTop(0) + tall("carton"), -21.35, yawed(EAST + 0.1), deal(BOARD));
   stand("cartonTall", stockX + 0.01, shelfTop(0), -20.62, yawed(EAST + 0.04), deal(BOARD));
   // Top level: sacks of flux laid two deep, and the light cartons.
   for (const [z, layers] of [[-23.84, 3], [-23.04, 2]]) for (let layer = 0; layer < layers; layer += 1) {
@@ -1265,7 +1266,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   {
     const ingot = new THREE.Shape();
     ingot.moveTo(-0.075, 0); ingot.lineTo(0.075, 0); ingot.lineTo(0.055, 0.085); ingot.lineTo(-0.055, 0.085); ingot.closePath();
-    const geometry = new THREE.ExtrudeGeometry(ingot, { depth: 0.62, bevelEnabled: true, bevelSize: 0.006, bevelThickness: 0.012, bevelSegments: 1 });
+    const geometry = section.extrude(ingot, { depth: 0.62, bevelEnabled: true, bevelSize: 0.006, bevelThickness: 0.012, bevelSegments: 1 });
     geometry.translate(0, 0, -0.31);
     geometry.rotateY(PI / 2);
     instances(geometry, ductMaterial, ingots, true, false);
@@ -1327,7 +1328,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
     const fork = new THREE.Shape();
     fork.moveTo(0, 0.64); fork.lineTo(0.045, 0.64); fork.lineTo(0.045, 0.085); fork.quadraticCurveTo(0.05, 0.045, 0.09, 0.045); fork.lineTo(1.08, 0.014); fork.lineTo(1.1, 0); fork.lineTo(0.03, 0); fork.quadraticCurveTo(0, 0, 0, 0.03); fork.closePath();
     for (const x of [-0.2, 0.2]) {
-      const geometry = new THREE.ExtrudeGeometry(fork, { depth: 0.1, bevelEnabled: false, curveSegments: 5 });
+      const geometry = section.extrude(fork, { depth: 0.1, bevelEnabled: false, curveSegments: 5 });
       geometry.translate(0, 0, -0.05);
       put(steelHit, geometry, x, 0.035, -0.86, 0, PI / 2, 0);
     }
