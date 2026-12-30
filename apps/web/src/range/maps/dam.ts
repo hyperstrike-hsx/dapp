@@ -1,3 +1,4 @@
+import { builtForm } from "../sections";
 import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
@@ -132,36 +133,40 @@ function faceQuad(x0: number, x1: number, y0: number, y1: number, proud = 0, met
 }
 /** A band between x0 and x1 that follows a side profile of [z, y] points given from the top down; it faces downstream and up. */
 function ribbon(profile: Array<[number, number]>, x0: number, x1: number, metres = 6, widen = 0) {
-  const position: number[] = [], uv: number[] = [], index: number[] = [];
-  let run = 0;
-  profile.forEach(([z, y], j) => {
-    if (j > 0) run += Math.hypot(z - profile[j - 1][0], y - profile[j - 1][1]);
-    const grow = widen * (j / (profile.length - 1));
-    position.push(x0 - grow, y, z, x1 + grow, y, z);
-    uv.push(0, run / metres, (x1 - x0) / metres, run / metres);
-    if (j > 0) { const a = (j - 1) * 2; index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+  return builtForm("dam/ribbon", [profile, x0, x1, metres, widen], () => {
+    const position: number[] = [], uv: number[] = [], index: number[] = [];
+    let run = 0;
+    profile.forEach(([z, y], j) => {
+      if (j > 0) run += Math.hypot(z - profile[j - 1][0], y - profile[j - 1][1]);
+      const grow = widen * (j / (profile.length - 1));
+      position.push(x0 - grow, y, z, x1 + grow, y, z);
+      uv.push(0, run / metres, (x1 - x0) / metres, run / metres);
+      if (j > 0) { const a = (j - 1) * 2; index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+    });
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geometry.setIndex(index);
+    geometry.computeVertexNormals();
+    return geometry;
   });
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
-  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  geometry.setIndex(index);
-  geometry.computeVertexNormals();
-  return geometry;
 }
 /** A slab `width` thick in x whose side view is the closed outline of [z, y] points. */
 function slab(outline: Array<[number, number]>, x0: number, width: number, metres = 6) {
-  const shape = new THREE.Shape();
-  outline.forEach(([z, y], i) => { if (i === 0) shape.moveTo(-z, y); else shape.lineTo(-z, y); });
-  shape.closePath();
-  const geometry = section.extrude(shape, { depth: width, bevelEnabled: false });
-  geometry.rotateY(Math.PI / 2);
-  geometry.translate(x0, 0, 0);
-  const position = geometry.attributes.position, normal = geometry.attributes.normal, uv = geometry.attributes.uv;
-  for (let i = 0; i < position.count; i += 1) {
-    if (Math.abs(normal.getX(i)) > 0.7) uv.setXY(i, position.getZ(i) / metres, position.getY(i) / metres);
-    else uv.setXY(i, position.getX(i) / metres, (position.getY(i) - position.getZ(i) * 0.5) / metres);
-  }
-  return geometry;
+  return builtForm("dam/slab", [outline, x0, width, metres], () => {
+    const shape = new THREE.Shape();
+    outline.forEach(([z, y], i) => { if (i === 0) shape.moveTo(-z, y); else shape.lineTo(-z, y); });
+    shape.closePath();
+    const geometry = section.extrude(shape, { depth: width, bevelEnabled: false });
+    geometry.rotateY(Math.PI / 2);
+    geometry.translate(x0, 0, 0);
+    const position = geometry.attributes.position, normal = geometry.attributes.normal, uv = geometry.attributes.uv;
+    for (let i = 0; i < position.count; i += 1) {
+      if (Math.abs(normal.getX(i)) > 0.7) uv.setXY(i, position.getZ(i) / metres, position.getY(i) / metres);
+      else uv.setXY(i, position.getX(i) / metres, (position.getY(i) - position.getZ(i) * 0.5) / metres);
+    }
+    return geometry;
+  });
 }
 /** A porcelain insulator standing on y = 0: a core with `sheds` skirts. */
 function insulator(height: number, radius: number, sheds: number) {

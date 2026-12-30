@@ -1,3 +1,4 @@
+import { builtForm } from "../sections";
 import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
@@ -81,24 +82,28 @@ const lathe = (profile: number[][], segments = 20) => section.lathe(profile.map(
 
 /** A moulding bent round a round-headed opening: stands on y = 0, centred on x, faces +z. */
 function archBand(width: number, spring: number, band: number, depth: number, sill = 0) {
-  const half = width / 2, shape = new THREE.Shape();
-  shape.moveTo(-half - band, sill); shape.lineTo(-half - band, spring);
-  shape.absarc(0, spring, half + band, Math.PI, 0, true);
-  shape.lineTo(half + band, sill); shape.lineTo(half, sill); shape.lineTo(half, spring);
-  shape.absarc(0, spring, half, 0, Math.PI, false);
-  shape.lineTo(-half, sill); shape.closePath();
-  return projectUv(section.extrude(shape, { depth, bevelEnabled: false, curveSegments: 10 }), 2.4);
+  return builtForm("vault/archBand", [width, spring, band, depth, sill], () => {
+    const half = width / 2, shape = new THREE.Shape();
+    shape.moveTo(-half - band, sill); shape.lineTo(-half - band, spring);
+    shape.absarc(0, spring, half + band, Math.PI, 0, true);
+    shape.lineTo(half + band, sill); shape.lineTo(half, sill); shape.lineTo(half, spring);
+    shape.absarc(0, spring, half, 0, Math.PI, false);
+    shape.lineTo(-half, sill); shape.closePath();
+    return projectUv(section.extrude(shape, { depth, bevelEnabled: false, curveSegments: 10 }), 2.4);
+  });
 }
 
 /** A flat pane filling a round-headed opening, with uv 0..1 over its bounding box. */
 function archPane(width: number, spring: number, sill = 0) {
-  const half = width / 2, shape = new THREE.Shape();
-  shape.moveTo(-half, sill); shape.lineTo(half, sill); shape.lineTo(half, spring);
-  shape.absarc(0, spring, half, 0, Math.PI, false);
-  shape.lineTo(-half, sill); shape.closePath();
-  const geometry = new THREE.ShapeGeometry(shape, 10), position = geometry.attributes.position, uv = geometry.attributes.uv;
-  for (let i = 0; i < position.count; i += 1) uv.setXY(i, (position.getX(i) + half) / width, (position.getY(i) - sill) / (spring + half - sill));
-  return geometry;
+  return builtForm("vault/archPane", [width, spring, sill], () => {
+    const half = width / 2, shape = new THREE.Shape();
+    shape.moveTo(-half, sill); shape.lineTo(half, sill); shape.lineTo(half, spring);
+    shape.absarc(0, spring, half, 0, Math.PI, false);
+    shape.lineTo(-half, sill); shape.closePath();
+    const geometry = new THREE.ShapeGeometry(shape, 10), position = geometry.attributes.position, uv = geometry.attributes.uv;
+    for (let i = 0; i < position.count; i += 1) uv.setXY(i, (position.getX(i) + half) / width, (position.getY(i) - sill) / (spring + half - sill));
+    return geometry;
+  });
 }
 
 // ---- Drawn surfaces -------------------------------------------------------------------------------

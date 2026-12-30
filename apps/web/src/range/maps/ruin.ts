@@ -1,3 +1,4 @@
+import { builtForm } from "../sections";
 import * as section from "../sections";
 import { architecture, masonryBlock } from "../architecture";
 import { joinery } from "../joinery";
@@ -116,19 +117,21 @@ function limb(points: V3[], radii: number[], sides = 7, steps = points.length * 
 
 /** A buttress root in its own frame: a thin fin running out along +x from the trunk's axis, highest against the trunk. */
 function buttress(reach: number, height: number, thick: number, steps = 8) {
-  const position: number[] = [], uv: number[] = [], index: number[] = [];
-  for (let i = 0; i <= steps; i += 1) {
-    const t = i / steps, x = reach * t, top = height * Math.pow(1 - t, 1.9) + 0.16 * (1 - t) + 0.05, half = thick * (1 - 0.55 * t) / 2;
-    const ring: Array<[number, number]> = [[-half * 1.7, -0.5], [-half, top * 0.5], [0, top], [half, top * 0.5], [half * 1.7, -0.5]];
-    ring.forEach(([z, y], k) => { position.push(x, y, z + Math.sin(t * 4.2) * thick * 0.5); uv.push(x / 1.7, k * 0.3 + y / 2.2); });
-  }
-  for (let i = 0; i < steps; i += 1) for (let k = 0; k < 4; k += 1) { const a = i * 5 + k; index.push(a, a + 5, a + 6, a, a + 6, a + 1); }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
-  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  geometry.setIndex(index);
-  geometry.computeVertexNormals();
-  return geometry;
+  return builtForm("ruin/buttress", [reach, height, thick, steps], () => {
+    const position: number[] = [], uv: number[] = [], index: number[] = [];
+    for (let i = 0; i <= steps; i += 1) {
+      const t = i / steps, x = reach * t, top = height * Math.pow(1 - t, 1.9) + 0.16 * (1 - t) + 0.05, half = thick * (1 - 0.55 * t) / 2;
+      const ring: Array<[number, number]> = [[-half * 1.7, -0.5], [-half, top * 0.5], [0, top], [half, top * 0.5], [half * 1.7, -0.5]];
+      ring.forEach(([z, y], k) => { position.push(x, y, z + Math.sin(t * 4.2) * thick * 0.5); uv.push(x / 1.7, k * 0.3 + y / 2.2); });
+    }
+    for (let i = 0; i < steps; i += 1) for (let k = 0; k < 4; k += 1) { const a = i * 5 + k; index.push(a, a + 5, a + 6, a, a + 6, a + 1); }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geometry.setIndex(index);
+    geometry.computeVertexNormals();
+    return geometry;
+  });
 }
 
 /** Atlas cells of the leaf sheet as [u0, v0, u1, v1]: two sprays for the canopy, one great leaf, one hanging creeper. */

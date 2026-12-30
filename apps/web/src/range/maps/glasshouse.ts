@@ -1,3 +1,4 @@
+import { builtForm } from "../sections";
 import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
@@ -78,53 +79,57 @@ const aisleY = (x: number) => EAVE + AISLE_B * Math.sqrt(Math.max(0, 1 - ((Math.
 
 /** A bar of rectangular section swept along a line in the xy plane: `depth` across the line, `width` along z. */
 function bar2d(points: P2[], depth: number, width: number, closed = false) {
-  const n = points.length, position: number[] = [], normal: number[] = [], uv: number[] = [], index: number[] = [], hw = width / 2, hd = depth / 2;
-  let along = 0;
-  for (let i = 0; i < n; i += 1) {
-    const p = points[i], a = points[closed ? (i - 1 + n) % n : Math.max(i - 1, 0)], b = points[closed ? (i + 1) % n : Math.min(i + 1, n - 1)];
-    let tx = b[0] - a[0], ty = b[1] - a[1];
-    const length = Math.hypot(tx, ty) || 1;
-    tx /= length; ty /= length;
-    const nx = -ty, ny = tx;
-    if (i > 0) along += Math.hypot(p[0] - points[i - 1][0], p[1] - points[i - 1][1]);
-    const ox = p[0] + nx * hd, oy = p[1] + ny * hd, ix = p[0] - nx * hd, iy = p[1] - ny * hd, u = along / 1.2;
-    position.push(ox, oy, -hw, ox, oy, hw, ix, iy, hw, ix, iy, -hw, ox, oy, hw, ix, iy, hw, ix, iy, -hw, ox, oy, -hw);
-    normal.push(nx, ny, 0, nx, ny, 0, -nx, -ny, 0, -nx, -ny, 0, 0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, -1);
-    uv.push(u, 0, u, 0.25, u, 0.5, u, 0.75, u, 0.25, u, 0.5, u, 0.75, u, 1);
-  }
-  const last = closed ? n : n - 1;
-  for (let i = 0; i < last; i += 1) for (let f = 0; f < 4; f += 1) {
-    const a = i * 8 + f * 2, b = ((i + 1) % n) * 8 + f * 2;
-    index.push(a, a + 1, b, a + 1, b + 1, b);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
-  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
-  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  geometry.setIndex(index);
-  return geometry;
+  return builtForm("glasshouse/bar2d", [points, depth, width, closed], () => {
+    const n = points.length, position: number[] = [], normal: number[] = [], uv: number[] = [], index: number[] = [], hw = width / 2, hd = depth / 2;
+    let along = 0;
+    for (let i = 0; i < n; i += 1) {
+      const p = points[i], a = points[closed ? (i - 1 + n) % n : Math.max(i - 1, 0)], b = points[closed ? (i + 1) % n : Math.min(i + 1, n - 1)];
+      let tx = b[0] - a[0], ty = b[1] - a[1];
+      const length = Math.hypot(tx, ty) || 1;
+      tx /= length; ty /= length;
+      const nx = -ty, ny = tx;
+      if (i > 0) along += Math.hypot(p[0] - points[i - 1][0], p[1] - points[i - 1][1]);
+      const ox = p[0] + nx * hd, oy = p[1] + ny * hd, ix = p[0] - nx * hd, iy = p[1] - ny * hd, u = along / 1.2;
+      position.push(ox, oy, -hw, ox, oy, hw, ix, iy, hw, ix, iy, -hw, ox, oy, hw, ix, iy, hw, ix, iy, -hw, ox, oy, -hw);
+      normal.push(nx, ny, 0, nx, ny, 0, -nx, -ny, 0, -nx, -ny, 0, 0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, -1);
+      uv.push(u, 0, u, 0.25, u, 0.5, u, 0.75, u, 0.25, u, 0.5, u, 0.75, u, 1);
+    }
+    const last = closed ? n : n - 1;
+    for (let i = 0; i < last; i += 1) for (let f = 0; f < 4; f += 1) {
+      const a = i * 8 + f * 2, b = ((i + 1) % n) * 8 + f * 2;
+      index.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+    geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
+    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geometry.setIndex(index);
+    return geometry;
+  });
 }
 const ring2d = (radius: number, depth: number, width: number, steps = 14) => bar2d(arc(0, 0, radius, 0, TAU, steps).slice(0, steps), depth, width, true);
 
 /** A sheet through a line in the xy plane, running from z0 to z1 (glass, cloth). One texture tile is `tile` metres. */
 function sheet2d(points: P2[], z0: number, z1: number, tile: P2) {
-  const n = points.length, position: number[] = [], normal: number[] = [], uv: number[] = [], index: number[] = [];
-  let along = 0;
-  for (let i = 0; i < n; i += 1) {
-    const p = points[i], a = points[Math.max(i - 1, 0)], b = points[Math.min(i + 1, n - 1)];
-    const tx = b[0] - a[0], ty = b[1] - a[1], length = Math.hypot(tx, ty) || 1;
-    if (i > 0) along += Math.hypot(p[0] - points[i - 1][0], p[1] - points[i - 1][1]);
-    position.push(p[0], p[1], z0, p[0], p[1], z1);
-    normal.push(-ty / length, tx / length, 0, -ty / length, tx / length, 0);
-    uv.push(z0 / tile[0], along / tile[1], z1 / tile[0], along / tile[1]);
-  }
-  for (let i = 0; i < n - 1; i += 1) { const a = i * 2; index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
-  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
-  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  geometry.setIndex(index);
-  return geometry;
+  return builtForm("glasshouse/sheet2d", [points, z0, z1, tile], () => {
+    const n = points.length, position: number[] = [], normal: number[] = [], uv: number[] = [], index: number[] = [];
+    let along = 0;
+    for (let i = 0; i < n; i += 1) {
+      const p = points[i], a = points[Math.max(i - 1, 0)], b = points[Math.min(i + 1, n - 1)];
+      const tx = b[0] - a[0], ty = b[1] - a[1], length = Math.hypot(tx, ty) || 1;
+      if (i > 0) along += Math.hypot(p[0] - points[i - 1][0], p[1] - points[i - 1][1]);
+      position.push(p[0], p[1], z0, p[0], p[1], z1);
+      normal.push(-ty / length, tx / length, 0, -ty / length, tx / length, 0);
+      uv.push(z0 / tile[0], along / tile[1], z1 / tile[0], along / tile[1]);
+    }
+    for (let i = 0; i < n - 1; i += 1) { const a = i * 2; index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+    geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
+    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geometry.setIndex(index);
+    return geometry;
+  });
 }
 
 /** Round tube swept along a polyline with parallel-transported frames. */

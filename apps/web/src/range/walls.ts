@@ -239,7 +239,7 @@ export const WALLS = {
 export type WallStyle = keyof typeof WALLS;
 
 /** A bakery for one renderer. `high` is the full-quality profile; relief is recorded only for it. */
-export function createWalls(renderer: THREE.WebGLRenderer, options: { high: boolean; anisotropy: number; track: <T extends { dispose: () => void }>(item: T) => T }) {
+export function createWalls(renderer: THREE.WebGLRenderer, options: { loadingManager?: THREE.LoadingManager; high: boolean; anisotropy: number; track: <T extends { dispose: () => void }>(item: T) => T }) {
   let rig: { scene: THREE.Scene; camera: THREE.Camera; material: THREE.RawShaderMaterial } | null = null;
   const prepare = () => {
     if (rig) return rig;
@@ -276,6 +276,25 @@ export function createWalls(renderer: THREE.WebGLRenderer, options: { high: bool
     const previous = renderer.getRenderTarget(), xr = renderer.xr.enabled, shadows = renderer.shadowMap.needsUpdate;
     renderer.xr.enabled = false;
     const [map, normalMap, orm] = [true, false, false].map((srgb, mode) => {
+      if (srgb && options.loadingManager && options.high && textureLimit() >= 4096 && renderer.capabilities.maxTextureSize >= 4096) {
+        const texture: THREE.Texture = options.track(new THREE.TextureLoader(options.loadingManager).load(
+          `/scenery/walls/${name}.webp`, undefined, undefined, () => {
+            const canvas = document.createElement("canvas");
+            canvas.width = canvas.height = 1;
+            const ctx = canvas.getContext("2d")!;
+            ctx.fillStyle = "#" + new THREE.Color(style.c[0]).getHexString();
+            ctx.fillRect(0, 0, 1, 1);
+            texture.image = canvas;
+            texture.needsUpdate = true;
+          }));
+        texture.flipY = false;
+        texture.name = `wall-${name}-colour`;
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+        texture.anisotropy = options.anisotropy;
+        texture.repeat.set(metres === undefined ? 1 : metres / style.span, metresY === undefined ? 1 : metresY / style.span);
+        return texture;
+      }
       const target = options.track(new THREE.WebGLRenderTarget(size, size, {
         depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter,
         wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: options.anisotropy, colorSpace: srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace,

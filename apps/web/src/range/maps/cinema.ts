@@ -1,3 +1,4 @@
+import { builtForm } from "../sections";
 import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
@@ -1178,20 +1179,22 @@ export function buildCinema(options: RangeOptions, kit = createKit(options)): Ra
   const BOX_HOLE = { sill: 1.5, head: 3.92, half: 1.9 };
   const boxHole = (z: number): Hole => [z - BOX_HOLE.half, z + BOX_HOLE.half, BOX_HOLE.sill, BOX_HOLE.head];
   const sideWall = (holes: Hole[]) => {
-    const shape = new THREE.Shape();
-    shape.moveTo(PROS_Z - 1, 0); shape.lineTo(BACK_Z + 0.6, 0); shape.lineTo(BACK_Z + 0.6, HIGH);
-    for (let k = 12; k >= 0; k -= 1) shape.lineTo(-0.6 + k * 0.55, balconyY(-0.6 + k * 0.55));
-    shape.lineTo(PROS_Z - 1, LOW); shape.closePath();
-    for (const [z0, z1, y0, y1] of holes) {
-      const hole = new THREE.Path();
-      hole.moveTo(z0, y0); hole.lineTo(z0, y1); hole.lineTo(z1, y1); hole.lineTo(z1, y0); hole.closePath();
-      shape.holes.push(hole);
-    }
-    const geometry = section.extrude(shape, { depth: 0.6, bevelEnabled: false });
-    geometry.rotateY(-Math.PI / 2);
-    geometry.translate(-WALL_X, 0, 0);
-    return projectUv(geometry, 1.3);
-  };
+  return builtForm("cinema/sideWall", [holes], () => {
+      const shape = new THREE.Shape();
+      shape.moveTo(PROS_Z - 1, 0); shape.lineTo(BACK_Z + 0.6, 0); shape.lineTo(BACK_Z + 0.6, HIGH);
+      for (let k = 12; k >= 0; k -= 1) shape.lineTo(-0.6 + k * 0.55, balconyY(-0.6 + k * 0.55));
+      shape.lineTo(PROS_Z - 1, LOW); shape.closePath();
+      for (const [z0, z1, y0, y1] of holes) {
+        const hole = new THREE.Path();
+        hole.moveTo(z0, y0); hole.lineTo(z0, y1); hole.lineTo(z1, y1); hole.lineTo(z1, y0); hole.closePath();
+        shape.holes.push(hole);
+      }
+      const geometry = section.extrude(shape, { depth: 0.6, bevelEnabled: false });
+      geometry.rotateY(-Math.PI / 2);
+      geometry.translate(-WALL_X, 0, 0);
+      return projectUv(geometry, 1.3);
+  });
+};
   const BOXES: Record<number, number[]> = { [-1]: [0.7, -22.9], [1]: [0.7] };
   for (const side of sides) {
     const add = sideFrame(side);

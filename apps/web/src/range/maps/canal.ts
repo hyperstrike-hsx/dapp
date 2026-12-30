@@ -1,3 +1,4 @@
+import { builtForm } from "../sections";
 import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
@@ -109,27 +110,29 @@ function openBox(w: number, h: number, d: number, metres = 2) {
 
 /** A pitched roof standing on y = 0: two slopes and two gable ends, tiles coursed up the slope. */
 function ridgePrism(span: number, height: number, length: number, axis: "x" | "z", metres = 1.6) {
-  const a = span / 2, l = length / 2, slope = Math.hypot(a, height), u = length / metres, v = slope / metres;
-  const positions: number[] = [], normals: number[] = [], uvs: number[] = [], index: number[] = [];
-  const face = (points: V3[], normal: V3, uv: number[][]) => {
-    const start = positions.length / 3;
-    points.forEach((point, i) => { positions.push(...point); normals.push(...normal); uvs.push(uv[i][0], uv[i][1]); });
-    for (let i = 2; i < points.length; i += 1) index.push(start, start + i - 1, start + i);
-  };
-  face([[a, 0, l], [a, 0, -l], [0, height, -l], [0, height, l]], [height / slope, a / slope, 0], [[u, 0], [0, 0], [0, v], [u, v]]);
-  face([[-a, 0, -l], [-a, 0, l], [0, height, l], [0, height, -l]], [-height / slope, a / slope, 0], [[u, 0], [0, 0], [0, v], [u, v]]);
-  face([[-a, 0, l], [a, 0, l], [0, height, l]], [0, 0, 1], [[0, 0], [span / metres, 0], [a / metres, height / metres]]);
-  face([[a, 0, -l], [-a, 0, -l], [0, height, -l]], [0, 0, -1], [[0, 0], [span / metres, 0], [a / metres, height / metres]]);
-  // The eaves project past the masonry. Close the soffit with a downward
-  // face so the sky cannot show through the back of the tiled slopes.
-  face([[-a, 0, -l], [a, 0, -l], [a, 0, l], [-a, 0, l]], [0, -1, 0], [[0, 0], [span / metres, 0], [span / metres, u], [0, u]]);
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
-  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(index);
-  if (axis === "x") geometry.rotateY(Math.PI / 2);
-  return geometry;
+  return builtForm("canal/ridgePrism", [span, height, length, axis, metres], () => {
+    const a = span / 2, l = length / 2, slope = Math.hypot(a, height), u = length / metres, v = slope / metres;
+    const positions: number[] = [], normals: number[] = [], uvs: number[] = [], index: number[] = [];
+    const face = (points: V3[], normal: V3, uv: number[][]) => {
+      const start = positions.length / 3;
+      points.forEach((point, i) => { positions.push(...point); normals.push(...normal); uvs.push(uv[i][0], uv[i][1]); });
+      for (let i = 2; i < points.length; i += 1) index.push(start, start + i - 1, start + i);
+    };
+    face([[a, 0, l], [a, 0, -l], [0, height, -l], [0, height, l]], [height / slope, a / slope, 0], [[u, 0], [0, 0], [0, v], [u, v]]);
+    face([[-a, 0, -l], [-a, 0, l], [0, height, l], [0, height, -l]], [-height / slope, a / slope, 0], [[u, 0], [0, 0], [0, v], [u, v]]);
+    face([[-a, 0, l], [a, 0, l], [0, height, l]], [0, 0, 1], [[0, 0], [span / metres, 0], [a / metres, height / metres]]);
+    face([[a, 0, -l], [-a, 0, -l], [0, height, -l]], [0, 0, -1], [[0, 0], [span / metres, 0], [a / metres, height / metres]]);
+    // The eaves project past the masonry. Close the soffit with a downward
+    // face so the sky cannot show through the back of the tiled slopes.
+    face([[-a, 0, -l], [a, 0, -l], [a, 0, l], [-a, 0, l]], [0, -1, 0], [[0, 0], [span / metres, 0], [span / metres, u], [0, u]]);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+    geometry.setIndex(index);
+    if (axis === "x") geometry.rotateY(Math.PI / 2);
+    return geometry;
+  });
 }
 
 /** Repeats a geometry's texture `u` by `v` times. */
@@ -163,23 +166,25 @@ type Hole = { x: number; y: number; w: number; h: number; arch?: number; fill: F
  * every hole is a true opening with reveals, square-headed or under a segmental arch of the given rise.
  */
 function facade(outline: Array<[number, number]>, holes: Hole[], thickness: number, metres: number) {
-  const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));
-  for (const hole of holes) {
-    const path = new THREE.Path(), x0 = hole.x - hole.w / 2, x1 = hole.x + hole.w / 2, rise = Math.min(hole.arch ?? 0, hole.w / 2), top = hole.y + hole.h;
-    path.moveTo(x0, hole.y);
-    path.lineTo(x0, top - rise);
-    if (rise > 0.01) {
-      const radius = (hole.w * hole.w / 4 + rise * rise) / (2 * rise), angle = Math.atan2(radius - rise, hole.w / 2);
-      path.absarc(hole.x, top - radius, radius, Math.PI - angle, angle, true);
+  return builtForm("canal/facade", [outline, holes, thickness, metres], () => {
+    const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));
+    for (const hole of holes) {
+      const path = new THREE.Path(), x0 = hole.x - hole.w / 2, x1 = hole.x + hole.w / 2, rise = Math.min(hole.arch ?? 0, hole.w / 2), top = hole.y + hole.h;
+      path.moveTo(x0, hole.y);
+      path.lineTo(x0, top - rise);
+      if (rise > 0.01) {
+        const radius = (hole.w * hole.w / 4 + rise * rise) / (2 * rise), angle = Math.atan2(radius - rise, hole.w / 2);
+        path.absarc(hole.x, top - radius, radius, Math.PI - angle, angle, true);
+      }
+      path.lineTo(x1, top - rise);
+      path.lineTo(x1, hole.y);
+      path.closePath();
+      shape.holes.push(path);
     }
-    path.lineTo(x1, top - rise);
-    path.lineTo(x1, hole.y);
-    path.closePath();
-    shape.holes.push(path);
-  }
-  const geometry = section.extrude(shape, { depth: thickness, bevelEnabled: false, curveSegments: 10 });
-  geometry.translate(0, 0, -thickness);
-  return projectUv(geometry, metres);
+    const geometry = section.extrude(shape, { depth: thickness, bevelEnabled: false, curveSegments: 10 });
+    geometry.translate(0, 0, -thickness);
+    return projectUv(geometry, metres);
+  });
 }
 
 type Gable = "point" | "step" | "bell" | "neck" | "eaves";
@@ -219,20 +224,22 @@ function gableOutline(kind: Gable, w: number, base: number, eaves: number, rise:
 
 /** One leaf of a window shutter, louvred or boarded, centred on the origin and facing +z. */
 function shutterLeaf(w: number, h: number, louvred: boolean) {
-  const parts: THREE.BufferGeometry[] = [], stile = 0.05, t = 0.034;
-  if (!louvred) {
-    parts.push(bar(w, h, t * 0.7));
-    for (const y of [-h * 0.32, h * 0.32]) parts.push(bar(w, 0.07, t).translate(0, y, 0.008));
-  } else {
-    for (const x of [-w / 2 + stile / 2, w / 2 - stile / 2]) parts.push(bar(stile, h, t).translate(x, 0, 0));
-    for (const y of [-h / 2 + 0.035, 0, h / 2 - 0.035]) parts.push(bar(w - stile * 2, 0.07, t).translate(0, y, 0));
-    const n = Math.max(3, Math.round((h / 2 - 0.1) / 0.052));
-    for (const side of [-1, 1]) for (let i = 0; i < n; i += 1) parts.push(bar(w - stile * 2, 0.008, 0.046).rotateX(0.72).translate(0, side * (0.07 + (i + 0.5) * (h / 2 - 0.105) / n), 0));
-    parts.push(bar(w - stile * 2, h - 0.1, 0.004).translate(0, 0, -0.013));
-  }
-  const merged = mergeGeometries(parts)!;
-  parts.forEach((part) => part.dispose());
-  return merged;
+  return builtForm("canal/shutterLeaf", [w, h, louvred], () => {
+    const parts: THREE.BufferGeometry[] = [], stile = 0.05, t = 0.034;
+    if (!louvred) {
+      parts.push(bar(w, h, t * 0.7));
+      for (const y of [-h * 0.32, h * 0.32]) parts.push(bar(w, 0.07, t).translate(0, y, 0.008));
+    } else {
+      for (const x of [-w / 2 + stile / 2, w / 2 - stile / 2]) parts.push(bar(stile, h, t).translate(x, 0, 0));
+      for (const y of [-h / 2 + 0.035, 0, h / 2 - 0.035]) parts.push(bar(w - stile * 2, 0.07, t).translate(0, y, 0));
+      const n = Math.max(3, Math.round((h / 2 - 0.1) / 0.052));
+      for (const side of [-1, 1]) for (let i = 0; i < n; i += 1) parts.push(bar(w - stile * 2, 0.008, 0.046).rotateX(0.72).translate(0, side * (0.07 + (i + 0.5) * (h / 2 - 0.105) / n), 0));
+      parts.push(bar(w - stile * 2, h - 0.1, 0.004).translate(0, 0, -0.013));
+    }
+    const merged = mergeGeometries(parts)!;
+    parts.forEach((part) => part.dispose());
+    return merged;
+  });
 }
 
 /**
@@ -2159,8 +2166,10 @@ export function buildCanal(options: RangeOptions, kit = createKit(options)): Ran
   }
   /** A belfry opening: a dark, round-headed slot. */
   function facadeLouvre() {
-    const shape = new THREE.Shape();
-    shape.moveTo(-0.6, -2); shape.lineTo(0.6, -2); shape.lineTo(0.6, 1.6); shape.absarc(0, 1.6, 0.6, 0, Math.PI, false); shape.lineTo(-0.6, -2);
-    return new THREE.ShapeGeometry(shape, 8);
-  }
+  return builtForm("canal/facadeLouvre", [], () => {
+      const shape = new THREE.Shape();
+      shape.moveTo(-0.6, -2); shape.lineTo(0.6, -2); shape.lineTo(0.6, 1.6); shape.absarc(0, 1.6, 0.6, 0, Math.PI, false); shape.lineTo(-0.6, -2);
+      return new THREE.ShapeGeometry(shape, 8);
+  });
+}
 }

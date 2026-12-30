@@ -1,3 +1,4 @@
+import { builtForm } from "../sections";
 import * as bakedSection from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
@@ -590,12 +591,14 @@ function roundRect(path: THREE.Path, x0: number, y0: number, x1: number, y1: num
 
 /** A rectangular frame in the XY plane, extruded from z = 0 to `depth`. */
 function frameGeometry(width: number, height: number, border: number, depth: number, radius = 0.01, bevel = 0) {
-  const shape = new THREE.Shape();
-  roundRect(shape, -width / 2, -height / 2, width / 2, height / 2, radius + border * 0.4);
-  const hole = new THREE.Path();
-  roundRect(hole, -width / 2 + border, -height / 2 + border, width / 2 - border, height / 2 - border, radius);
-  shape.holes.push(hole);
-  return bakedSection.extrude(shape, { depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1, curveSegments: 4 });
+  return builtForm("metro/frameGeometry", [width, height, border, depth, radius, bevel], () => {
+    const shape = new THREE.Shape();
+    roundRect(shape, -width / 2, -height / 2, width / 2, height / 2, radius + border * 0.4);
+    const hole = new THREE.Path();
+    roundRect(hole, -width / 2 + border, -height / 2 + border, width / 2 - border, height / 2 - border, radius);
+    shape.holes.push(hole);
+    return bakedSection.extrude(shape, { depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1, curveSegments: 4 });
+  });
 }
 
 /** A door leaf standing on y = 0 in the XY plane with one glazed opening. */
@@ -685,34 +688,38 @@ function weather<T extends THREE.MeshStandardMaterial>(material: T, amount: numb
 
 /** The vault skin between two stations along z, seen from below. */
 function vaultGeometry(z0: number, z1: number, metres: number, segments = 72) {
-  const positions: number[] = [], uvs: number[] = [], indices: number[] = [];
-  let s = 0, px = HALF, py = SPRING;
-  for (let i = 0; i <= segments; i += 1) {
-    const t = (i / segments) * Math.PI, x = HALF * Math.cos(t), y = SPRING + RISE * Math.sin(t);
-    s += Math.hypot(x - px, y - py); px = x; py = y;
-    positions.push(x, y, z0, x, y, z1);
-    uvs.push(s / metres, z0 / metres, s / metres, z1 / metres);
-    if (i < segments) { const a = i * 2; indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  return geometry;
+  return builtForm("metro/vaultGeometry", [z0, z1, metres, segments], () => {
+    const positions: number[] = [], uvs: number[] = [], indices: number[] = [];
+    let s = 0, px = HALF, py = SPRING;
+    for (let i = 0; i <= segments; i += 1) {
+      const t = (i / segments) * Math.PI, x = HALF * Math.cos(t), y = SPRING + RISE * Math.sin(t);
+      s += Math.hypot(x - px, y - py); px = x; py = y;
+      positions.push(x, y, z0, x, y, z1);
+      uvs.push(s / metres, z0 / metres, s / metres, z1 / metres);
+      if (i < segments) { const a = i * 2; indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    return geometry;
+  });
 }
 
 /** A transverse rib following the vault, hanging `depth` below the skin; origin at the springing line. */
 function ribGeometry(depth: number, width: number) {
-  const shape = new THREE.Shape();
-  shape.moveTo(HALF + 0.06, 0);
-  shape.absellipse(0, 0, HALF + 0.06, RISE + 0.06, 0, Math.PI, false);
-  shape.lineTo(-(HALF - depth), 0);
-  shape.absellipse(0, 0, HALF - depth, RISE - depth, Math.PI, 0, true);
-  shape.closePath();
-  const geometry = bakedSection.extrude(shape, { depth: width, bevelEnabled: false, curveSegments: 56 });
-  geometry.translate(0, 0, -width / 2);
-  return projectUv(geometry, 3);
+  return builtForm("metro/ribGeometry", [depth, width], () => {
+    const shape = new THREE.Shape();
+    shape.moveTo(HALF + 0.06, 0);
+    shape.absellipse(0, 0, HALF + 0.06, RISE + 0.06, 0, Math.PI, false);
+    shape.lineTo(-(HALF - depth), 0);
+    shape.absellipse(0, 0, HALF - depth, RISE - depth, Math.PI, 0, true);
+    shape.closePath();
+    const geometry = bakedSection.extrude(shape, { depth: width, bevelEnabled: false, curveSegments: 56 });
+    geometry.translate(0, 0, -width / 2);
+    return projectUv(geometry, 3);
+  });
 }
 
 export function buildMetro(options: RangeOptions, kit = createKit(options)): RangeEnvironment {
@@ -1361,21 +1368,23 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
   ];
   /** A body-side panel on the plane |x| = face, pierced by the openings that fall inside it. */
   const sideWall = (z0: number, z1: number, y0: number, y1: number, thickness: number, side: number, face: number, metres: number) => {
-    const s = (z: number) => (side < 0 ? -z : z);
-    const shape = new THREE.Shape();
-    const a = Math.min(s(z0), s(z1)), b = Math.max(s(z0), s(z1));
-    shape.moveTo(a, y0); shape.lineTo(b, y0); shape.lineTo(b, y1); shape.lineTo(a, y1); shape.closePath();
-    for (const hole of sideHoles) {
-      if (hole.z1 <= z0 || hole.z0 >= z1) continue;
-      const path = new THREE.Path();
-      roundRect(path, Math.min(s(hole.z0), s(hole.z1)), hole.y0, Math.max(s(hole.z0), s(hole.z1)), hole.y1, hole.r);
-      shape.holes.push(path);
-    }
-    const geometry = bakedSection.extrude(shape, { depth: thickness, bevelEnabled: false, curveSegments: 5 });
-    geometry.rotateY(side < 0 ? quarter : -quarter);
-    geometry.translate(side * face, 0, 0);
-    return projectUv(geometry, metres);
-  };
+  return builtForm("metro/sideWall", [z0, z1, y0, y1, thickness, side, face, metres], () => {
+      const s = (z: number) => (side < 0 ? -z : z);
+      const shape = new THREE.Shape();
+      const a = Math.min(s(z0), s(z1)), b = Math.max(s(z0), s(z1));
+      shape.moveTo(a, y0); shape.lineTo(b, y0); shape.lineTo(b, y1); shape.lineTo(a, y1); shape.closePath();
+      for (const hole of sideHoles) {
+        if (hole.z1 <= z0 || hole.z0 >= z1) continue;
+        const path = new THREE.Path();
+        roundRect(path, Math.min(s(hole.z0), s(hole.z1)), hole.y0, Math.max(s(hole.z0), s(hole.z1)), hole.y1, hole.r);
+        shape.holes.push(path);
+      }
+      const geometry = bakedSection.extrude(shape, { depth: thickness, bevelEnabled: false, curveSegments: 5 });
+      geometry.rotateY(side < 0 ? quarter : -quarter);
+      geometry.translate(side * face, 0, 0);
+      return projectUv(geometry, metres);
+  });
+};
   /** Turn for something built in the XY plane (growing along +z) so it grows inward from a body side. */
   const inward = (side: number): V3 => [0, -side * quarter, 0];
   const outwardTurn = (side: number): V3 => [0, side * quarter, 0];

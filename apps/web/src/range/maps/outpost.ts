@@ -1,3 +1,4 @@
+import { builtForm } from "../sections";
 import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
@@ -476,27 +477,29 @@ function dishGeometry(radius: number) {
 
 /** Snow curled over an eave by the wind: runs along z, overhangs toward +x, sits on y = 0. */
 function corniceGeometry(length: number, seed: number) {
-  const shape = new THREE.Shape();
-  shape.moveTo(-0.75, 0); shape.lineTo(-0.75, 0.3);
-  shape.splineThru([[-0.3, 0.4], [0.08, 0.4], [0.3, 0.27], [0.37, 0.08], [0.3, -0.07], [0.2, -0.1]].map(([x, y]) => new THREE.Vector2(x, y)));
-  shape.lineTo(0.1, -0.02); shape.lineTo(0, 0); shape.closePath();
-  const extruded = section.extrude(shape, { depth: length, steps: Math.max(4, Math.round(length / 0.45)), bevelEnabled: false, curveSegments: 8 });
-  extruded.translate(0, 0, -length / 2);
-  extruded.deleteAttribute("normal"); extruded.deleteAttribute("uv");
-  const geometry = mergeVertices(extruded, 1e-4);
-  const position = geometry.attributes.position, uvs = new Float32Array(position.count * 2);
-  for (let i = 0; i < position.count; i += 1) {
-    let x = position.getX(i), y = position.getY(i);
-    const z = position.getZ(i);
-    const reach = fbm2(z * 0.7 + seed, seed * 3.1, seed, 3), lump = fbm2(z * 1.9 + seed * 2, 1.7, seed + 5, 2);
-    if (x > 0) x *= 0.35 + 1.3 * reach;
-    if (y < 0) y *= 0.3 + 1.7 * lump; else if (y > 0.2) y += (lump - 0.5) * 0.16;
-    position.setXY(i, x, y);
-    uvs[i * 2] = z / 2.5; uvs[i * 2 + 1] = (x + y) / 2.5;
-  }
-  geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
-  geometry.computeVertexNormals();
-  return geometry;
+  return builtForm("outpost/corniceGeometry", [length, seed], () => {
+    const shape = new THREE.Shape();
+    shape.moveTo(-0.75, 0); shape.lineTo(-0.75, 0.3);
+    shape.splineThru([[-0.3, 0.4], [0.08, 0.4], [0.3, 0.27], [0.37, 0.08], [0.3, -0.07], [0.2, -0.1]].map(([x, y]) => new THREE.Vector2(x, y)));
+    shape.lineTo(0.1, -0.02); shape.lineTo(0, 0); shape.closePath();
+    const extruded = section.extrude(shape, { depth: length, steps: Math.max(4, Math.round(length / 0.45)), bevelEnabled: false, curveSegments: 8 });
+    extruded.translate(0, 0, -length / 2);
+    extruded.deleteAttribute("normal"); extruded.deleteAttribute("uv");
+    const geometry = mergeVertices(extruded, 1e-4);
+    const position = geometry.attributes.position, uvs = new Float32Array(position.count * 2);
+    for (let i = 0; i < position.count; i += 1) {
+      let x = position.getX(i), y = position.getY(i);
+      const z = position.getZ(i);
+      const reach = fbm2(z * 0.7 + seed, seed * 3.1, seed, 3), lump = fbm2(z * 1.9 + seed * 2, 1.7, seed + 5, 2);
+      if (x > 0) x *= 0.35 + 1.3 * reach;
+      if (y < 0) y *= 0.3 + 1.7 * lump; else if (y > 0.2) y += (lump - 0.5) * 0.16;
+      position.setXY(i, x, y);
+      uvs[i * 2] = z / 2.5; uvs[i * 2 + 1] = (x + y) / 2.5;
+    }
+    geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+    geometry.computeVertexNormals();
+    return geometry;
+  });
 }
 
 /** A lump of ploughed snow, unit size. */

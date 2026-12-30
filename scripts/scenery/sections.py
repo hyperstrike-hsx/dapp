@@ -1,13 +1,14 @@
 """Bake the measured cross sections from capture.cjs into per-range mesh packs.
 Positions and UVs are stored in 10-micron units. Blender axes are local here.
 """
-import json,bpy,bmesh
+import json,bpy,bmesh,sys,gzip
 from pathlib import Path
 from mathutils import Vector
 
 ROOT=Path(__file__).resolve().parents[2]
-src=json.loads((ROOT/'output/sections.json').read_text())
-dest=ROOT/'apps/web/public/scenery/sections'
+forms='--forms' in sys.argv
+src=json.loads((ROOT/('output/forms.json' if forms else 'output/sections.json')).read_text())
+dest=ROOT/'apps/web/public/scenery'/('forms' if forms else 'sections')
 dest.mkdir(exist_ok=True)
 def chunks(a,n):
     return [a[i:i+n] for i in range(0,len(a),n)]
@@ -17,7 +18,7 @@ def bake(name,d):
     coords=chunks(d['p'],3)
     indexed=bool(d['i'])
     faces=chunks(d['i'] or list(range(len(coords))),3)
-    if indexed:
+    if indexed and not forms:
         # Revolve each profile at a finer angular resolution. Preserve the
         # duplicated texture seam and the end angles on partial revolutions.
         stride=next(i for i in range(1,len(coords)) if d['uv'][i*2]!=d['uv'][0])
@@ -52,7 +53,18 @@ def bake(name,d):
             mesh.polygons[j].material_index=group['materialIndex']
     bm=bmesh.new()
     bm.from_mesh(mesh)
-    if not indexed:
+    def packed(seq): return [round(v*1e5) for v in seq]
+    if forms and d.get('c'):
+        # Keep the original shadow weights on individual painted shutter blades.
+        assert len(d['c'])==len(coords)*3
+        cols=mesh.color_attributes.new(name="Patina",type="FLOAT_COLOR",domain="POINT")
+        for i,col in enumerate(cols.data):
+            col.color=(*d['c'][i*3:i*3+3],1.)
+        bm.free()
+        result=[packed(v for pt in mesh.vertices for v in pt.co),packed(d['uv']),d['i'] or list(range(len(coords))),[],indexed,packed(v for col in cols.data for v in col.color[:3])]
+        bpy.data.meshes.remove(mesh)
+        return result
+    if not indexed or forms:
         bmesh.ops.remove_doubles(bm,verts=list(bm.verts),dist=.000002)
         # Bevel only hard exposed edges. Arc facets and existing roundovers
         # stay smooth. Cap the radius on shallow reveals and thin flashing.
@@ -68,11 +80,10 @@ def bake(name,d):
     mesh.update()
     # Store seams, material groups and winding explicitly. Shared positions
     # are expanded for the nonindexed builders only when installed.
-    def packed(values):return [round(x*100000) for x in values]
     p=[];t=[];indices=[];groups=[]
     layer=mesh.uv_layers.active.data
     slots={}
-    if indexed:
+    if indexed and not forms:
         p=packed(v for pt in mesh.vertices for v in pt.co)
         t=packed(d['uv'])
     for face in sorted(mesh.polygons,key=lambda f:f.material_index):
@@ -80,10 +91,10 @@ def bake(name,d):
             groups.append([len(indices),0,face.material_index])
         for i in face.loop_indices:
             j=mesh.loops[i].vertex_index
-            if indexed: indices.append(j)
+            if indexed and not forms: indices.append(j)
             else:
                 u=packed(layer[i].uv)
-                key=(j,*u)
+                key=(j,*u,*(packed(face.normal) if forms and indexed else []))
                 if key not in slots:
                     slots[key]=len(slots)
                     p.extend(packed(mesh.vertices[j].co))
@@ -104,6 +115,9 @@ def bake(name,d):
 
 parts={k:bake(k,d) for k,d in src['parts'].items()}
 for name,keys in src['maps'].items():
-    if keys:
+    if keys and forms:
+        content=json.dumps({k:parts[k] for k in keys},separators=(',',':')).encode()
+        (dest/(name+'.json.gz')).write_bytes(gzip.compress(content,mtime=0))
+    elif keys:
         (dest/(name+'.json')).write_text(json.dumps({k:parts[k] for k in keys},separators=(',',':'))+'\n')
 print(len(parts),'sections')

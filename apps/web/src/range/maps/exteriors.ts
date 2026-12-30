@@ -49,7 +49,7 @@ export function exterior(
       );
 
       if (name === "lagoon-club") {
-        const positions = [-2.35, -11.6, -22.35].flatMap((z) =>
+        const positions = [1.95, -2.35, -22.35].flatMap((z) =>
           o.name === "Chaise"
             ? [-0.88, 0.88].map((dz) => ({
                 position: [-7.15, 0, z + dz] as T.Vector3Tuple,

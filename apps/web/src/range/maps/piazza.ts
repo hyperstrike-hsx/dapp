@@ -1,3 +1,4 @@
+import { builtForm } from "../sections";
 import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
@@ -204,20 +205,22 @@ function ashlarTextures() {
  * overlap the way real ones do and nothing shows through between them.
  */
 function shutterGeometry(w: number, h: number) {
-  const stile = 0.058, t = 0.044, top = 0.075, mid = 0.07, foot = 0.1, inner = w - stile * 2, parts: THREE.BufferGeometry[] = [];
-  for (const side of [-1, 1]) parts.push(tinted(box(stile, h, t, side * (w / 2 - stile / 2), 0, 0), 1));
-  parts.push(tinted(box(inner, top, t, 0, h / 2 - top / 2, 0), 1), tinted(box(inner, mid, t, 0, 0, 0), 1), tinted(box(inner, foot, t, 0, -h / 2 + foot / 2, 0), 1));
-  for (const [y0, y1] of [[-h / 2 + foot, -mid / 2], [mid / 2, h / 2 - top]]) {
-    const span = y1 - y0, count = Math.max(5, Math.round(span / 0.047));
-    parts.push(tinted(new THREE.PlaneGeometry(inner, span).translate(0, (y0 + y1) / 2, 0), 0.07));
-    for (let i = 0; i < count; i += 1) {
-      const blade = new THREE.PlaneGeometry(inner, 0.07);
-      blade.rotateX(-0.6);
-      blade.translate(0, y0 + (i + 0.5) * span / count, 0);
-      parts.push(tinted(blade, i % 2 ? 0.94 : 1));
+  return builtForm("piazza/shutterGeometry", [w, h], () => {
+    const stile = 0.058, t = 0.044, top = 0.075, mid = 0.07, foot = 0.1, inner = w - stile * 2, parts: THREE.BufferGeometry[] = [];
+    for (const side of [-1, 1]) parts.push(tinted(box(stile, h, t, side * (w / 2 - stile / 2), 0, 0), 1));
+    parts.push(tinted(box(inner, top, t, 0, h / 2 - top / 2, 0), 1), tinted(box(inner, mid, t, 0, 0, 0), 1), tinted(box(inner, foot, t, 0, -h / 2 + foot / 2, 0), 1));
+    for (const [y0, y1] of [[-h / 2 + foot, -mid / 2], [mid / 2, h / 2 - top]]) {
+      const span = y1 - y0, count = Math.max(5, Math.round(span / 0.047));
+      parts.push(tinted(new THREE.PlaneGeometry(inner, span).translate(0, (y0 + y1) / 2, 0), 0.07));
+      for (let i = 0; i < count; i += 1) {
+        const blade = new THREE.PlaneGeometry(inner, 0.07);
+        blade.rotateX(-0.6);
+        blade.translate(0, y0 + (i + 0.5) * span / count, 0);
+        parts.push(tinted(blade, i % 2 ? 0.94 : 1));
+      }
     }
-  }
-  return projectUv(merge(parts), 0.9);
+    return projectUv(merge(parts), 0.9);
+  });
 }
 
 /** The same leaf for houses too far away to show a louvre: a framed board with its slatted panels as two darker faces. */

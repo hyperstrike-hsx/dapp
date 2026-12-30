@@ -57,11 +57,6 @@ export function mounts(s: SetDress, outdoor: boolean, tropical: boolean) {
     for (const y of [0.76, 3.4, 6.9]) box(band, x, y, 9.77, 0.27, 0.25, 0.16);
   }
   for (const y of [0.5, 7.16]) box(post, 0, y, 9.79, 12.88, 0.18, 0.27);
-  // Continuous fascia behind the wordmark, carried by the steel market rack.
-  box(band, 0, 5.44, -26.12, 12, 0.98, 0.18);
-  for (const x of [-5.83, -3, 0, 3, 5.83])
-    box(post, x, 5.39, -26.29, 0.125, 1.23, 0.22);
-  box(post, 0, 5.98, -26.11, 12.24, 0.14, 0.5);
   if (tropical) {
     // Timber jetty on the seaward side of the control room. The inner edge
     // stays beyond the shooting lanes, the piles enter the sea floor.

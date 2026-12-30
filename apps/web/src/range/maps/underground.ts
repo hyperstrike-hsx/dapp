@@ -264,8 +264,8 @@ export function ward(s: SetDress, light: Light) {
         box(steel, side * 6.66, 5.67, z + dz, 5.98, 0.13, 0.097);
       }
     }
-    box(duct, side * 2.35, 5.69, -11, 0.79, 0.63, 37.5);
-    for (let j = 0; j < 19; j++)
+    box(duct, side * 2.35, 5.69, -8, 0.79, 0.63, 31.5);
+    for (let j = 0; j < 16; j++)
       box(steel, side * 2.35, 5.69, 7 - j * 2, 0.86, 0.72, 0.065);
     const drape = new T.PlaneGeometry(1, 1, 64, 5),
       pos = drape.attributes.position;
@@ -323,6 +323,7 @@ export function ward(s: SetDress, light: Light) {
   for (let i = 0; i < 11; i++) {
     const z = 7.24 - i * 3.68;
     box(plaster, 0, 6.45, z, 20, 0.65, 0.38);
+    if (z < -24) continue;
     for (const x of [-4, 0, 4]) {
       for (const dx of [-0.65, 0.65])
         box(steel, x + dx, 5.92, z, 0.026, 1.22, 0.026);

@@ -1,3 +1,4 @@
+import { builtForm } from "../sections";
 import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
@@ -1027,14 +1028,16 @@ export function buildReactor(options: RangeOptions, kit = createKit(options)): R
   const gratingMaterial = practical(new THREE.MeshStandardMaterial({ map: grating, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.7, envMapIntensity: 0.9 }));
   /** Flat grating panel, 0.2 m to the texture tile, bearing bars spanning the short way. */
   const gratingPanel = (width: number, length: number) => {
-    const geometry = new THREE.PlaneGeometry(width, length).rotateX(-Math.PI / 2);
-    const uv = geometry.attributes.uv, position = geometry.attributes.position, alongZ = length > width;
-    for (let i = 0; i < uv.count; i += 1) {
-      const x = position.getX(i) / 0.2, z = position.getZ(i) / 0.2;
-      uv.setXY(i, alongZ ? z : x, alongZ ? x : z);
-    }
-    return geometry;
-  };
+  return builtForm("reactor/gratingPanel", [width, length], () => {
+      const geometry = new THREE.PlaneGeometry(width, length).rotateX(-Math.PI / 2);
+      const uv = geometry.attributes.uv, position = geometry.attributes.position, alongZ = length > width;
+      for (let i = 0; i < uv.count; i += 1) {
+        const x = position.getX(i) / 0.2, z = position.getZ(i) / 0.2;
+        uv.setXY(i, alongZ ? z : x, alongZ ? x : z);
+      }
+      return geometry;
+  });
+};
   instances(gratingPanel(1.4, walkRun), gratingMaterial, sides.map((side) => at(side * 8.85, deckY, walkMid)), false);
   // Stringers carry the grating on their top flange, three centimetres under the walking surface.
   instances(structuralBox(0.07, 0.2, walkRun, 1.4), metals.structural, sides.flatMap((side) => [8.17, 9.5].map((x) => at(side * x, deckY - 0.13, walkMid))), false);

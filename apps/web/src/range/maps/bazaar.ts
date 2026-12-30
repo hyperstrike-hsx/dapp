@@ -1,3 +1,4 @@
+import { builtForm } from "../sections";
 import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
@@ -699,63 +700,71 @@ const TURNED = {
 
 /** Carved bracket: a scrolled knee standing out from a wall along +z, hanging below its top edge. */
 function bracketGeometry(reach = 0.24, drop = 0.26, thick = 0.035) {
-  const shape = new THREE.Shape();
-  shape.moveTo(0, 0); shape.lineTo(reach, 0); shape.lineTo(reach, -0.03);
-  shape.bezierCurveTo(reach * 0.55, -0.04, reach * 0.5, -drop * 0.45, reach * 0.3, -drop * 0.55);
-  shape.bezierCurveTo(reach * 0.2, -drop * 0.62, 0.05, -drop * 0.7, 0.03, -drop);
-  shape.lineTo(0, -drop); shape.closePath();
-  const eye = new THREE.Path();
-  eye.absarc(reach * 0.2, -drop * 0.24, Math.min(reach, drop) * 0.1, 0, Math.PI * 2, true);
-  shape.holes.push(eye);
-  const geometry = section.extrude(shape, { depth: thick, bevelEnabled: false, curveSegments: 6 });
-  geometry.translate(0, 0, -thick / 2);
-  geometry.rotateY(-Math.PI / 2);
-  return projectUv(geometry, 1.3);
+  return builtForm("bazaar/bracketGeometry", [reach, drop, thick], () => {
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0); shape.lineTo(reach, 0); shape.lineTo(reach, -0.03);
+    shape.bezierCurveTo(reach * 0.55, -0.04, reach * 0.5, -drop * 0.45, reach * 0.3, -drop * 0.55);
+    shape.bezierCurveTo(reach * 0.2, -drop * 0.62, 0.05, -drop * 0.7, 0.03, -drop);
+    shape.lineTo(0, -drop); shape.closePath();
+    const eye = new THREE.Path();
+    eye.absarc(reach * 0.2, -drop * 0.24, Math.min(reach, drop) * 0.1, 0, Math.PI * 2, true);
+    shape.holes.push(eye);
+    const geometry = section.extrude(shape, { depth: thick, bevelEnabled: false, curveSegments: 6 });
+    geometry.translate(0, 0, -thick / 2);
+    geometry.rotateY(-Math.PI / 2);
+    return projectUv(geometry, 1.3);
+  });
 }
 
 /** Fretwork valance hanging from y = 0: a scalloped lower edge, pierced with rounds and lozenges. */
 function fretGeometry(width: number, height: number) {
-  const count = Math.max(2, Math.round(width / 0.21)), step = width / count, base = -height + step / 2;
-  const shape = new THREE.Shape();
-  shape.moveTo(-width / 2, 0); shape.lineTo(width / 2, 0); shape.lineTo(width / 2, base);
-  for (let i = count - 1; i >= 0; i -= 1) shape.absarc(-width / 2 + (i + 0.5) * step, base, step / 2, 0, Math.PI, true);
-  shape.closePath();
-  for (let i = 0; i < count; i += 1) {
-    const x = -width / 2 + (i + 0.5) * step;
-    const round = new THREE.Path(); round.absarc(x, base, step * 0.22, 0, Math.PI * 2, true); shape.holes.push(round);
-    if (i > 0) {
-      const lozenge = new THREE.Path(), lx = x - step / 2, ly = base * 0.42;
-      lozenge.moveTo(lx, ly + 0.028); lozenge.lineTo(lx + 0.018, ly); lozenge.lineTo(lx, ly - 0.028); lozenge.lineTo(lx - 0.018, ly); lozenge.closePath();
-      shape.holes.push(lozenge);
+  return builtForm("bazaar/fretGeometry", [width, height], () => {
+    const count = Math.max(2, Math.round(width / 0.21)), step = width / count, base = -height + step / 2;
+    const shape = new THREE.Shape();
+    shape.moveTo(-width / 2, 0); shape.lineTo(width / 2, 0); shape.lineTo(width / 2, base);
+    for (let i = count - 1; i >= 0; i -= 1) shape.absarc(-width / 2 + (i + 0.5) * step, base, step / 2, 0, Math.PI, true);
+    shape.closePath();
+    for (let i = 0; i < count; i += 1) {
+      const x = -width / 2 + (i + 0.5) * step;
+      const round = new THREE.Path(); round.absarc(x, base, step * 0.22, 0, Math.PI * 2, true); shape.holes.push(round);
+      if (i > 0) {
+        const lozenge = new THREE.Path(), lx = x - step / 2, ly = base * 0.42;
+        lozenge.moveTo(lx, ly + 0.028); lozenge.lineTo(lx + 0.018, ly); lozenge.lineTo(lx, ly - 0.028); lozenge.lineTo(lx - 0.018, ly); lozenge.closePath();
+        shape.holes.push(lozenge);
+      }
     }
-  }
-  const geometry = section.extrude(shape, { depth: 0.018, bevelEnabled: false, curveSegments: 5 });
-  return projectUv(geometry, 1.3);
+    const geometry = section.extrude(shape, { depth: 0.018, bevelEnabled: false, curveSegments: 5 });
+    return projectUv(geometry, 1.3);
+  });
 }
 
 /** One louvred shutter leaf, 0.52 m by 1.5 m, centred. */
 function shutterGeometry() {
-  const parts: THREE.BufferGeometry[] = [
-    box(0.055, 1.5, 0.04, -0.2325, 0, 0), box(0.055, 1.5, 0.04, 0.2325, 0, 0),
-    box(0.41, 0.075, 0.04, 0, 0.7125, 0), box(0.41, 0.075, 0.04, 0, -0.7125, 0), box(0.41, 0.06, 0.04, 0, 0, 0),
-    box(0.02, 1.36, 0.012, 0, 0, 0.026),
-  ];
-  for (const half of [-1, 1]) for (let i = 0; i < 8; i += 1) {
-    parts.push(structuralBox(0.41, 0.012, 0.055, 1.3).rotateX(0.62).translate(0, half * (0.07 + i * 0.082), 0));
-  }
-  return merge(parts);
+  return builtForm("bazaar/shutterGeometry", [], () => {
+    const parts: THREE.BufferGeometry[] = [
+      box(0.055, 1.5, 0.04, -0.2325, 0, 0), box(0.055, 1.5, 0.04, 0.2325, 0, 0),
+      box(0.41, 0.075, 0.04, 0, 0.7125, 0), box(0.41, 0.075, 0.04, 0, -0.7125, 0), box(0.41, 0.06, 0.04, 0, 0, 0),
+      box(0.02, 1.36, 0.012, 0, 0, 0.026),
+    ];
+    for (const half of [-1, 1]) for (let i = 0; i < 8; i += 1) {
+      parts.push(structuralBox(0.41, 0.012, 0.055, 1.3).rotateX(0.62).translate(0, half * (0.07 + i * 0.082), 0));
+    }
+    return merge(parts);
+  });
 }
 
 /** A flat panel of crossed diagonal laths in the XZ plane, cut to a rectangle. */
 function latticePanelGeometry(width: number, depth: number, spacing: number, lath: number, thick: number) {
-  const parts: THREE.BufferGeometry[] = [], reach = (width + depth) / 2;
-  for (const sign of [-1, 1]) for (let c = -reach; c <= reach; c += spacing * Math.SQRT2) {
-    const from = Math.max(-depth / 2, sign > 0 ? -width / 2 - c : c - width / 2), to = Math.min(depth / 2, sign > 0 ? width / 2 - c : c + width / 2);
-    if (to - from < 0.1) continue;
-    const z = (from + to) / 2;
-    parts.push(new THREE.BoxGeometry((to - from) * Math.SQRT2, thick, lath).rotateY(-sign * Math.PI / 4).translate(c + sign * z, sign * thick * 0.5, z));
-  }
-  return merge(parts);
+  return builtForm("bazaar/latticePanelGeometry", [width, depth, spacing, lath, thick], () => {
+    const parts: THREE.BufferGeometry[] = [], reach = (width + depth) / 2;
+    for (const sign of [-1, 1]) for (let c = -reach; c <= reach; c += spacing * Math.SQRT2) {
+      const from = Math.max(-depth / 2, sign > 0 ? -width / 2 - c : c - width / 2), to = Math.min(depth / 2, sign > 0 ? width / 2 - c : c + width / 2);
+      if (to - from < 0.1) continue;
+      const z = (from + to) / 2;
+      parts.push(new THREE.BoxGeometry((to - from) * Math.SQRT2, thick, lath).rotateY(-sign * Math.PI / 4).translate(c + sign * z, sign * thick * 0.5, z));
+    }
+    return merge(parts);
+  });
 }
 
 /**
@@ -1147,17 +1156,19 @@ function lanternGlassTexture() {
 
 /** Wrought bracket standing out from a wall along +z: plate, arm, two scrolls, a stay and a hook at the end. */
 function bracketIronGeometry() {
-  const scroll = (radius: number, y: number, z: number, start: number, sweep: number) => new THREE.TorusGeometry(radius, 0.007, 4, 12, sweep).rotateZ(start).rotateY(-Math.PI / 2).translate(0, y, z);
-  return merge([
-    new THREE.BoxGeometry(0.055, 0.34, 0.012).translate(0, -0.09, 0.006),
-    new THREE.BoxGeometry(0.016, 0.018, 0.34).translate(0, 0, 0.17),
-    scroll(0.085, -0.095, 0.1, -Math.PI / 2, Math.PI * 1.5),
-    scroll(0.042, -0.052, 0.236, Math.PI / 2, Math.PI * 1.5),
-    rod([0, -0.24, 0.012], [0, -0.165, 0.062], 0.007, 5),
-    new THREE.TorusGeometry(0.016, 0.005, 4, 8, Math.PI * 1.4).rotateZ(Math.PI * 0.8).rotateY(-Math.PI / 2).translate(0, -0.024, 0.3),
-    new THREE.ConeGeometry(0.012, 0.03, 4).rotateX(Math.PI / 2).translate(0, 0, 0.352),
-    ...[-0.2, 0.03].map((y) => new THREE.SphereGeometry(0.009, 5, 3).translate(0, y, 0.014)),
-  ]);
+  return builtForm("bazaar/bracketIronGeometry", [], () => {
+    const scroll = (radius: number, y: number, z: number, start: number, sweep: number) => new THREE.TorusGeometry(radius, 0.007, 4, 12, sweep).rotateZ(start).rotateY(-Math.PI / 2).translate(0, y, z);
+    return merge([
+      new THREE.BoxGeometry(0.055, 0.34, 0.012).translate(0, -0.09, 0.006),
+      new THREE.BoxGeometry(0.016, 0.018, 0.34).translate(0, 0, 0.17),
+      scroll(0.085, -0.095, 0.1, -Math.PI / 2, Math.PI * 1.5),
+      scroll(0.042, -0.052, 0.236, Math.PI / 2, Math.PI * 1.5),
+      rod([0, -0.24, 0.012], [0, -0.165, 0.062], 0.007, 5),
+      new THREE.TorusGeometry(0.016, 0.005, 4, 8, Math.PI * 1.4).rotateZ(Math.PI * 0.8).rotateY(-Math.PI / 2).translate(0, -0.024, 0.3),
+      new THREE.ConeGeometry(0.012, 0.03, 4).rotateX(Math.PI / 2).translate(0, 0, 0.352),
+      ...[-0.2, 0.03].map((y) => new THREE.SphereGeometry(0.009, 5, 3).translate(0, y, 0.014)),
+    ]);
+  });
 }
 
 /** A length of cloth hanging from a pole along its top edge, facing -z: gathered folds that open toward an uneven hem. */
@@ -2805,7 +2816,7 @@ export function buildBazaar(options: RangeOptions, kit = createKit(options)): Ra
   put("crateSlat", packed);
   for (const x of [-0.14, 0.14]) put("jarCeramic", L(packed, x, 0.013, 0.01, spin(), 0.9));
   // Rolled rugs lean only where the wall is bare: clear of the posts, the tiled panels and the range signs.
-  roll(-13.6, -WALL, 0.13 + random() * 0.05, "x", 1);
+  roll(-14.46, -WALL, 0.13 + random() * 0.05, "x", 1);
   put("amphora", M(-9.04, 0, -7.36, spin())); put("urn", M(-8.98, 0, -6.74, Math.PI / 2 + 0.3, 0.84));
   rugPile(-9.02, -25.3, 9, Math.PI / 2, 0, 0.9, 0.82);
   // Right wall: copper on the flags, sacks stacked by the furnace, the spice merchant's row further down.
@@ -2864,7 +2875,7 @@ export function buildBazaar(options: RangeOptions, kit = createKit(options)): Ra
   kit.mirrorHidden.push(emberLight);
 
   // A bicycle leant on the wall and a sack truck with its load.
-  bicycle(new THREE.Matrix4().compose(new THREE.Vector3(-9.02, 0.02, -13.3), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.2, Math.PI / 2, 0, "YXZ")), new THREE.Vector3(1, 1, 1)), 0x2f5f4a);
+  bicycle(new THREE.Matrix4().compose(new THREE.Vector3(-9.02, 0, -13.3), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.2, Math.PI / 2, 0, "YXZ")), new THREE.Vector3(1, 1, 1)), 0x2f5f4a);
   barrow(M(9.24, 0, -14.25, -Math.PI / 2));
   for (let layer = 0; layer < 3; layer += 1) put("sackLying", M(9.0 + layer * 0.03, 0.078 + layer * 0.19, -14.25 + (layer % 2) * 0.04, Math.PI / 2 + (pick() - 0.5) * 0.2));
 

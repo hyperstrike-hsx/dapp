@@ -124,3 +124,41 @@ it("accepts compressed and HTTP-decoded skyline responses", async () => {
   expect(compressed.length).toBe(decoded.length);
   expect(compressed.every((value, i) => value === decoded[i])).toBe(true);
 });
+
+it("loads Blender assemblies with valid UVs, paint and triangle references", async () => {
+  const { formRanges } = await import("./sections");
+  let total = 0;
+  for (const id of formRanges) {
+    const bytes = readFileSync(new URL("../forms/" + id + ".json.gz", dir));
+    const pack: Pack = JSON.parse(gunzipSync(bytes).toString());
+    for (const [key, [p, uv, indices, groups, , colour]] of Object.entries(
+      pack,
+    )) {
+      expect(key.startsWith(id + "/"), key).toBe(true);
+      expect(p.length / 3).toBe(uv.length / 2);
+      expect(
+        p.every(Number.isSafeInteger) && uv.every(Number.isSafeInteger),
+      ).toBe(true);
+      if (colour) expect(colour.length).toBe(p.length);
+      expect(indices.length % 3).toBe(0);
+      expect(
+        indices.every(
+          (j) => Number.isSafeInteger(j) && j >= 0 && j < p.length / 3,
+        ),
+      ).toBe(true);
+      for (const [start, count] of groups)
+        expect(start + count).toBeLessThanOrEqual(indices.length);
+      total++;
+    }
+  }
+  expect(total).toBeGreaterThanOrEqual(343);
+});
+it("provides a native 4K colour bake for each wall definition", async () => {
+  const { WALLS } = await import("./walls");
+  for (const name of Object.keys(WALLS)) {
+    const file = readFileSync(new URL("../walls/" + name + ".webp", dir));
+    expect(file.toString("ascii", 8, 16)).toBe("WEBPVP8X");
+    for (const offset of [24, 27])
+      expect(file.readUIntLE(offset, 3) + 1, name).toBe(4096);
+  }
+});

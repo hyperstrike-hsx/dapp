@@ -150,6 +150,9 @@ function finish(
 // Preserve the baked pivot and scale all axes for instanced fittings.
 export function fittedPart(
   key:
+    | "barrier"
+    | "firebox"
+    | "flue"
     | "divider"
     | "mullion"
     | "deck"

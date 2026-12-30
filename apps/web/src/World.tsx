@@ -40,6 +40,7 @@ import { directions } from "./range/maps/venue";
 import { workshop, type RoomAction } from "./range/maps/workshop";
 import { addLandmarks } from "./range/maps/landmarks";
 import { loadDistrict } from "./range/skyline";
+import { profile } from "./range/architecture";
 import { loadSections, withSections, type Pack } from "./range/sections";
 import { buildMap } from "./range/maps";
 import { batchVisibility } from "./range/batchVisibility";
@@ -687,7 +688,6 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     const shootableObjects = range.shootable;
     const furnaceMeshes = range.furnaceMeshes;
     const environmentTextures: THREE.Texture[] = [];
-    const textureLoader = new THREE.TextureLoader(loadingManager);
 
     // The scene pass is multisampled on HIGH (see MultisampledRenderPass); `?msaa=N` overrides for testing.
     const requestedSamples = Number(new URLSearchParams(window.location.search).get("msaa") ?? NaN);
@@ -907,19 +907,11 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       new THREE.PlaneGeometry(12, 2.5),
       new THREE.MeshBasicMaterial({ map: wordmarkTexture(), transparent: true, toneMapped: false }),
     );
-    wordmark.position.set(0, 5.25, -25.92);
-    wordmark.scale.setScalar(0.82);
+    wordmark.position.set(0, 4.98, -25.78);
+    wordmark.scale.setScalar(0.72);
     scene.add(wordmark);
 
-    const brandTexture = textureLoader.load("/brand/hyperstrike-mark.png");
-    brandTexture.colorSpace = THREE.SRGBColorSpace;
-    const brandMark = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.7, 3.7),
-      new THREE.MeshBasicMaterial({ map: brandTexture, transparent: true, opacity: 0.34, depthWrite: false, toneMapped: false }),
-    );
-    brandMark.position.set(0, 5.2, -28.3);
-    brandMark.scale.setScalar(0.44);
-    scene.add(brandMark);
+
 
     // A station stands for an index. The markets on that index take turns on its display.
     const stations: IndexMarket[][] = [];
@@ -989,8 +981,8 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       [1.73,-riserHeight+.16],[1.63,-riserHeight+.17],[1.63,-.18],
       [1.76,-.17],[1.87,-.08],[1.87,0],
     ].map(([x,y])=>new THREE.Vector2(x,y)),56),1.3) : null;
-    const screenShell = new RoundedBoxGeometry(3.56, 2.19, 0.2, 3, 0.035);
-    const voteShell = new RoundedBoxGeometry(1.5, 0.61, 0.06, 2, 0.015);
+    const screenShell = profile("display", 3.56, 2.19, 0.2, 1.3);
+    const voteShell = profile("switch", 1.5, 0.61, 0.06, 0.65);
 
     const installHardware = stationHardware(range.materials);
     const withQuote=(market:IndexMarket)=>{
@@ -1100,7 +1092,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       if (list.length > 1) {
         const backing = solid(new THREE.CylinderGeometry(0.33, 0.33, 0.07, 40), darkMetal, 1.93, 1.3, 0.16, group);
         backing.rotation.x = Math.PI / 2;
-        solid(new THREE.BoxGeometry(0.2, 0.05, 0.05), brushed, 1.62, 1.3, 0.14, group);
+        solid(profile("backplane", 0.62, 0.15, 0.115, 0.6), brushed, 1.69, 1.3, 0.068, group);
       }
       group.add(dial);
       dialMeshes.push(dial);
@@ -1174,7 +1166,9 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     const lcdMaterials: THREE.MeshPhysicalMaterial[] = [];
     const controlCenter = new THREE.Group();
     controlCenter.position.set(0, 0, -25.7);
-    const controlRack = solid(new RoundedBoxGeometry(17.2, 5.2, 0.62, 3, 0.05), machine, 0, 2.7, -0.7, controlCenter);
+    const controlRack = solid(profile("backplane", 17.2, 5.3, 0.62, 1.6), machine, 0, 2.65, -0.7, controlCenter);
+    const marquee = solid(profile("marquee", 8.6, 1.34, 0.30, 1.3), darkMetal, 0, 5.17, -0.24, controlCenter);
+    shootableObjects.push(marquee);
     const consoleDesk = solid(new RoundedBoxGeometry(16.4, 1.05, 2.25, 3, 0.06), machine, 0, 0.55, 0.2, controlCenter);
     solid(new RoundedBoxGeometry(16.6, 0.07, 2.4, 2, 0.02), darkMetal, 0, 1.09, 0.2, controlCenter);
     solid(new THREE.BoxGeometry(16.5, 0.12, 2.3), darkMetal, 0, 0.06, 0.2, controlCenter);
@@ -1183,7 +1177,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       [-5.75, 3.65], [-2.88, 3.65], [0, 3.65], [2.88, 3.65], [5.75, 3.65],
       [-4.35, 1.85], [-1.45, 1.85], [1.45, 1.85], [4.35, 1.85],
     ] as Array<[number, number]>;
-    const lcdShell = new RoundedBoxGeometry(2.72, 1.58, 0.22, 3, 0.03);
+    const lcdShell = profile("display", 2.72, 1.58, 0.22, 1.3);
     // The top row is the indexes, one screen each, in the order they stand on the floor. Below
     // them: the total, then the three latest calls.
     const tickers = stations.map((list) => list[0].name);
@@ -2796,7 +2790,6 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
           materials.forEach((material) => material.dispose());
         }
       });
-      brandTexture.dispose();
       skinTextures.forEach((texture) => texture.dispose());
       voteTextures.forEach((texture) => texture.dispose());
       environmentTextures.forEach((texture) => texture.dispose());

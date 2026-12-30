@@ -30,7 +30,14 @@ export function lathe(
 ): T.BufferGeometry {
   return resolve(key(args), () => new T.LatheGeometry(...args));
 }
-type Part = [number[], number[], number[], [number, number, number][], boolean];
+type Part = [
+  number[],
+  number[],
+  number[],
+  [number, number, number][],
+  boolean,
+  number[]?,
+];
 export type Pack = Record<string, Part>;
 let library: Pack | undefined;
 
@@ -50,9 +57,48 @@ export async function loadSections(
 ): Promise<Pack> {
   if (["office", "hospital", "atoll", "jungle", "eclipse"].includes(id))
     return {};
-  const response = await fetch("/scenery/sections/" + id + ".json", { signal });
-  if (!response.ok) throw Error("Unavailable shape pack " + id);
-  return response.json();
+  const [sections, forms] = await Promise.all([
+    fetch("/scenery/sections/" + id + ".json", { signal }).then((response) => {
+      if (!response.ok) throw Error("Unavailable shape pack " + id);
+      return response.json();
+    }),
+    loadForms(id, signal).catch((error) => {
+      if (signal.aborted) throw error;
+      return {};
+    }),
+  ]);
+  return Object.assign(sections, forms);
+}
+export const formRanges = [
+  "bazaar",
+  "canal",
+  "cinema",
+  "courtyard",
+  "dam",
+  "glasshouse",
+  "hangar",
+  "metro",
+  "outpost",
+  "piazza",
+  "reactor",
+  "ruin",
+  "vault",
+  "yard",
+];
+async function loadForms(id: string, signal: AbortSignal): Promise<Pack> {
+  if (!formRanges.includes(id)) return {};
+  const response = await fetch("/scenery/forms/" + id + ".json.gz", { signal });
+  if (!response.ok) return {};
+  const bytes = await response.arrayBuffer();
+  const header = new Uint8Array(bytes);
+  // Some static hosts already serve the file with Content-Encoding: gzip.
+  if (header[0] === 31 && header[1] === 139) {
+    const stream = new Blob([bytes])
+      .stream()
+      .pipeThrough(new DecompressionStream("gzip"));
+    return new Response(stream).json();
+  }
+  return JSON.parse(new TextDecoder().decode(bytes));
 }
 function resolve(id: string, make: () => T.BufferGeometry) {
   const part = library?.[id];
@@ -66,7 +112,7 @@ function resolve(id: string, make: () => T.BufferGeometry) {
       ).__captureSection?.(id, g);
     return g;
   }
-  const [p, uv, indices, groups, indexed] = part;
+  const [p, uv, indices, groups, indexed, colour] = part;
   const g = new T.BufferGeometry();
   g.name = "Blender / " + id;
   function attribute(src: number[], stride: number) {
@@ -80,8 +126,20 @@ function resolve(id: string, make: () => T.BufferGeometry) {
   }
   g.setAttribute("position", attribute(p, 3));
   g.setAttribute("uv", attribute(uv, 2));
+  if (colour) g.setAttribute("color", attribute(colour, 3));
   if (indexed) g.setIndex(indices);
   for (const group of groups) g.addGroup(...group);
   g.computeVertexNormals();
   return g;
+}
+
+// Building subassemblies are measured before world transforms or instancing.
+// The offline pass retains the builder's attribute layout and material slots.
+export function builtForm(
+  name: string,
+  dimensions: unknown[],
+  make: () => T.BufferGeometry,
+) {
+  const id = name + "/" + key(dimensions);
+  return resolve(id, make);
 }

@@ -1,4 +1,4 @@
-import { fittedPart } from "../architecture";
+import { fittedPart, profile } from "../architecture";
 import { joinery } from "../joinery";
 import * as T from "three";
 import { canvasTexture } from "../kit";
@@ -325,6 +325,14 @@ export function orbital(s: SetDress, fill: HorizonLight, device: Hardware) {
       emissive: 0x626ec8,
     }),
   );
+  function arrayPanel(width: number, height: number, depth: number) {
+    const panel = profile("array", width, height, depth, 1);
+    const {position, uv} = panel.attributes;
+    for (let i = 0; i < position.count; i++) {
+      uv.setXY(i, position.getX(i) / width + 0.5, position.getY(i) / height + 0.5);
+    }
+    return panel;
+  }
   const wings: T.Mesh[] = [];
   for (const side of [-1, 1])
     for (let i = 0; i < 3; i++) {
@@ -335,7 +343,7 @@ export function orbital(s: SetDress, fill: HorizonLight, device: Hardware) {
         box(ceramic, side * 11.18, 3, z + sign * 0.61, 1.47, 1.03, 1.42);
         const wing = distant(
           s,
-          new T.BoxGeometry(15, 4, 0.12),
+          arrayPanel(15, 4, 0.12),
           solar,
           side * 26,
           3,
@@ -362,9 +370,9 @@ export function orbital(s: SetDress, fill: HorizonLight, device: Hardware) {
   unit(new T.CylinderGeometry(1.1, 1.1, 4, 20), ceramic, 0, 0, 0);
   unit(new T.CylinderGeometry(2, 0.37, 1.2, 24, 1, true), edge, 0, 2.51, 0);
   unit(new T.SphereGeometry(0.23), amber, 0, 3.6, 0);
-  unit(new T.BoxGeometry(20, 0.21, 0.28), alloy, 0, 0, 0);
+  unit(profile("stringer", 20, 0.21, 0.28, 1), alloy, 0, 0, 0);
   for (const d of [-1, 1])
-    unit(new T.BoxGeometry(8, 2.4, 0.18), solar, d * 6, 0, 0);
+    unit(arrayPanel(8, 2.4, 0.18), solar, d * 6, 0, 0);
   let tilt = false,
     red = false,
     called = false;

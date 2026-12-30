@@ -1,4 +1,4 @@
-import { profile, structuralMember } from "./architecture";
+import { fittedPart, profile, structuralMember } from "./architecture";
 import { masonry, wallKey } from "./masonry";
 import {looseGround} from "./looseGround";
 import { indexRoundedGrid } from "./roundedGrid";
@@ -144,16 +144,7 @@ export function iBeam(width: number, depth: number, height: number) {
 
 /** Precast "Jersey" traffic barrier, long axis on X. */
 export function jerseyBarrier(length: number) {
-  const shape = new THREE.Shape();
-  shape.moveTo(-0.3, 0); shape.lineTo(0.3, 0); shape.lineTo(0.3, 0.09); shape.lineTo(0.165, 0.32);
-  shape.lineTo(0.1, 1.0); shape.lineTo(0.075, 1.04); shape.lineTo(-0.075, 1.04); shape.lineTo(-0.1, 1.0);
-  shape.lineTo(-0.165, 0.32); shape.lineTo(-0.3, 0.09);
-  shape.closePath();
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: length, bevelEnabled: true, bevelSize: 0.018, bevelThickness: 0.018, bevelSegments: 2 });
-  geometry.translate(0, 0, -length / 2);
-  geometry.rotateY(Math.PI / 2);
-  geometry.computeVertexNormals();
-  return projectUv(geometry, 2.2);
+  return fittedPart("barrier", length, 1, 1, 2.2).toNonIndexed();
 }
 
 /** Shipping crate: boarded core with proud edge battens and a diagonal brace per side. */
@@ -360,7 +351,7 @@ export function createKit(options: RangeOptions) {
   };
 
   /** Baked wall finishes (see `walls.ts`): `wall("redStock", 2.8)` for a material mapped at 2.8 m. */
-  const wall = createWalls(renderer, { high, anisotropy, track });
+  const wall = createWalls(renderer, { high, anisotropy, track, loadingManager });
   // Relief goes on whatever can take it, and is looked for again as heights arrive and things are added.
   // `?relief=0` draws everything flat, to see what the relief costs and adds.
   const deep = high && !(typeof window !== "undefined" && /[?&]relief=0\b/.test(window.location.search));
@@ -483,22 +474,15 @@ export function createKit(options: RangeOptions) {
       group.add(mesh);
       return mesh;
     };
-    part(softBox(3.3, 3.5, 1.15, 0.05, 1.6), materials.machine, 0, 1.75, 0);
-    part(softBox(3.6, 0.22, 1.4, 0.03, 1.6), materials.darkMetal, 0, 0.11, 0.05);
-    part(softBox(3.5, 0.16, 1.3, 0.03, 1.6), materials.darkMetal, 0, 3.56, 0.02);
+    part(profile("kiln", 3.3, 3.28, 1.15, 1.6), materials.machine, 0, 1.86, 0);
+    part(profile("stringer", 3.6, 0.22, 1.4, 1.6), materials.darkMetal, 0, 0.11, 0.05);
+    part(profile("bullnose", 3.5, 0.16, 1.3, 1.6), materials.darkMetal, 0, 3.56, 0.02);
     // Flue rising to the roof with a collar.
-    part(new THREE.CylinderGeometry(0.3, 0.3, flue, 20), materials.duct, -1.05, 3.6 + flue / 2, -0.1);
+    part(fittedPart("flue", 1, flue, 1, 1.6), materials.duct, -1.05, 3.6 + flue / 2, -0.1);
     part(new THREE.CylinderGeometry(0.36, 0.36, 0.1, 20), materials.structural, -1.05, 3.7, -0.1);
     const fire = new THREE.ShaderMaterial({ ...FIRE_SHADER, uniforms: { time: { value: 0 } }, toneMapped: false });
     part(new THREE.PlaneGeometry(2.42, 1.86), fire, 0, 1.68, 0.59, true).castShadow = false;
-    const doorFrame = new THREE.Shape();
-    doorFrame.moveTo(-1.425, -1.175); doorFrame.lineTo(1.425, -1.175); doorFrame.lineTo(1.425, 1.175); doorFrame.lineTo(-1.425, 1.175); doorFrame.closePath();
-    const doorHole = new THREE.Path();
-    doorHole.moveTo(-1.12, -0.81); doorHole.lineTo(-1.12, 0.81); doorHole.lineTo(1.12, 0.81); doorHole.lineTo(1.12, -0.81); doorHole.closePath();
-    doorFrame.holes.push(doorHole);
-    const doorGeometry = new THREE.ExtrudeGeometry(doorFrame, { depth: 0.2, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 2 });
-    doorGeometry.translate(0, 0, -0.1);
-    part(projectUv(doorGeometry, 1.2), materials.darkMetal, 0, 1.68, 0.71, true);
+    part(fittedPart("firebox", 1, 1, 1, 1.2), materials.darkMetal, 0, 1.68, 0.71, true);
     for (const x of [-0.82, -0.41, 0, 0.41, 0.82]) part(softBox(0.075, 1.72, 0.08, 0.012, 1), materials.darkMetal, x, 1.68, 0.8);
     const bolt = new THREE.CylinderGeometry(0.034, 0.034, 0.05, 6);
     bolt.rotateX(Math.PI / 2);

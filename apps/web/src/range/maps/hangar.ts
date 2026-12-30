@@ -1,3 +1,4 @@
+import { builtForm } from "../sections";
 import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
@@ -77,34 +78,38 @@ const roofSlope = (x: number) => Math.atan(-(x - XC) / Math.sqrt(RADIUS * RADIUS
 
 /** A strip of the roof shell between two z lines, following the arc from x0 to x1. */
 function roofBand(z0: number, z1: number, x0: number, x1: number, segments: number, lift = 0) {
-  const positions: number[] = [], uvs: number[] = [], index: number[] = [];
-  for (let i = 0; i <= segments; i += 1) {
-    const x = x0 + (x1 - x0) * (i / segments), y = roofY(x) + lift;
-    positions.push(x, y, z0, x, y, z1);
-    uvs.push(z0 / 1.7, x / 1.7, z1 / 1.7, x / 1.7);
-    if (i < segments) { const a = i * 2; index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(index);
-  geometry.computeVertexNormals();
-  return geometry;
+  return builtForm("hangar/roofBand", [z0, z1, x0, x1, segments, lift], () => {
+    const positions: number[] = [], uvs: number[] = [], index: number[] = [];
+    for (let i = 0; i <= segments; i += 1) {
+      const x = x0 + (x1 - x0) * (i / segments), y = roofY(x) + lift;
+      positions.push(x, y, z0, x, y, z1);
+      uvs.push(z0 / 1.7, x / 1.7, z1 / 1.7, x / 1.7);
+      if (i < segments) { const a = i * 2; index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+    geometry.setIndex(index);
+    geometry.computeVertexNormals();
+    return geometry;
+  });
 }
 
 /** End wall filling the section under the arc, from `base` up, standing at z = 0..thickness. */
 function gableGeometry(base: number, thickness: number, openings: Array<[number, number, number, number]> = []) {
-  const shape = new THREE.Shape();
-  const left = HALL.x0 - 0.6, right = HALL.x1 + 0.6;
-  shape.moveTo(left, base); shape.lineTo(right, base);
-  for (let i = 0; i <= 36; i += 1) { const x = right + (left - right) * (i / 36); shape.lineTo(x, roofY(x) + 0.05); }
-  shape.closePath();
-  for (const [x0, x1, y0, y1] of openings) {
-    const hole = new THREE.Path();
-    hole.moveTo(x0, y0); hole.lineTo(x0, y1); hole.lineTo(x1, y1); hole.lineTo(x1, y0); hole.closePath();
-    shape.holes.push(hole);
-  }
-  return projectUv(section.extrude(shape, { depth: thickness, bevelEnabled: false }), 2.4);
+  return builtForm("hangar/gableGeometry", [base, thickness, openings], () => {
+    const shape = new THREE.Shape();
+    const left = HALL.x0 - 0.6, right = HALL.x1 + 0.6;
+    shape.moveTo(left, base); shape.lineTo(right, base);
+    for (let i = 0; i <= 36; i += 1) { const x = right + (left - right) * (i / 36); shape.lineTo(x, roofY(x) + 0.05); }
+    shape.closePath();
+    for (const [x0, x1, y0, y1] of openings) {
+      const hole = new THREE.Path();
+      hole.moveTo(x0, y0); hole.lineTo(x0, y1); hole.lineTo(x1, y1); hole.lineTo(x1, y0); hole.closePath();
+      shape.holes.push(hole);
+    }
+    return projectUv(section.extrude(shape, { depth: thickness, bevelEnabled: false }), 2.4);
+  });
 }
 
 /** Skin stretched over a row of matching closed sections; `u` per section and `v` per ring point override the default unwrap. */

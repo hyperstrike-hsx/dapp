@@ -83,6 +83,9 @@ To rebuild from the repository root, start the web Vite server on 127.0.0.1 port
 mkdir -p output
 node scripts/scenery/capture.cjs
 output/sculpt/bin/python scripts/scenery/sections.py
+FORMS=1 node scripts/scenery/capture.cjs
+output/sculpt/bin/python scripts/scenery/sections.py --forms
+node scripts/scenery/wall-colour.cjs
 output/sculpt/bin/python scripts/scenery/bays.py
 output/sculpt/bin/python scripts/scenery/grain.py
 node --import tsx scripts/scenery/inventory.mts
@@ -90,7 +93,14 @@ node --import tsx scripts/scenery/inventory.mts
 
 The section key covers the measured outline, holes and extrusion settings or the lathe profile and angles. Regenerate after changing these. Missing sections use the original builder to keep maps accessible during edits or interrupted downloads. The 4K grain export requires basisu on PATH. The generator synthesizes at final resolution, then filters down for touch.
 
+The second capture visits both quality settings. It exports building assemblies keyed by builder name and dimensions, including openings, shutters, buttresses, roof sections and grilles. Blender preserves mounting bounds and UV seams. The compressed packs in `public/scenery/forms` supplement individual lathe and extrusion sections. To rebuild one map after a full capture, run `FORMS=1 MERGE=1 node scripts/scenery/capture.cjs piazza` before the Blender forms pass. Keep `formRanges` in sync when adding a map. The original builders remain as the authoring source and offline fallback.
+
+The wall export draws each material directly into a 4096 × 4096 sRGB target. The WebP keeps the original bottom-first row order, so the colour loader must leave flipY off. High uses these colour maps on devices with enough texture capacity. Touch and Performance keep the smaller shader bakes. Normal, height and packed surface channels stay at the original material resolution. Regenerate colour when changing a shader, palette or seed. Pass individual wall names after the command to select a subset.
+
 ## Placement review
+
+Run `node scripts/scenery/walk.cjs` to capture five fixed camera views per range in `output/walk`. Append map IDs to limit the run, or set `TOUCH=1` for mobile emulation. Use `CLOSEUPS=1 node scripts/scenery/walk.cjs courtyard piazza bazaar` for the supported produce stands and bicycle baskets. These local captures hide the HUD and block external requests.
+
 
 Run `node scripts/scenery/placement.cjs` for all touch layouts, or append individual map IDs. Set `DESKTOP=1` for desktop loading. Duplicate fragile instance poses and blocked market controls fail the check. The floating and overlap lists are review candidates. The test samples downward support rays and axis-aligned bounds for cargo, stock and beach furnishings. Rotated drums, nested goods, a pile of fruit and parts of one assembly can share bounding volume. Check the actual geometry before moving anything. The check does not cover every triangle or dynamic pose.
 

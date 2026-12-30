@@ -1,3 +1,4 @@
+import { builtForm } from "../sections";
 import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
@@ -255,61 +256,67 @@ function lathe(profile: number[][], segments = 24, scale = 1) {
 
 /** Moulded surround for a round-headed opening, standing in the XY plane and proud along +z. */
 function archFrame(width: number, spring: number, band: number, depth: number, sill?: number) {
-  const half = width / 2, outer = half + band;
-  const shape = new THREE.Shape();
-  if (sill === undefined) {
-    shape.moveTo(-outer, 0); shape.lineTo(-outer, spring); shape.absarc(0, spring, outer, Math.PI, 0, true); shape.lineTo(outer, 0);
-    shape.lineTo(half, 0); shape.lineTo(half, spring); shape.absarc(0, spring, half, 0, Math.PI, false); shape.lineTo(-half, 0);
-    shape.closePath();
-  } else {
-    shape.moveTo(-outer, sill - band * 0.6); shape.lineTo(-outer, spring); shape.absarc(0, spring, outer, Math.PI, 0, true); shape.lineTo(outer, sill - band * 0.6);
-    shape.closePath();
-    const hole = new THREE.Path();
-    hole.moveTo(-half, sill); hole.lineTo(-half, spring); hole.absarc(0, spring, half, Math.PI, 0, true); hole.lineTo(half, sill);
-    hole.closePath();
-    shape.holes.push(hole);
-  }
-  const geometry = section.extrude(shape, { depth, bevelEnabled: true, bevelSize: 0.018, bevelThickness: 0.018, bevelSegments: 2, curveSegments: 14 });
-  return projectUv(geometry, 3);
+  return builtForm("courtyard/archFrame", [width, spring, band, depth, sill], () => {
+    const half = width / 2, outer = half + band;
+    const shape = new THREE.Shape();
+    if (sill === undefined) {
+      shape.moveTo(-outer, 0); shape.lineTo(-outer, spring); shape.absarc(0, spring, outer, Math.PI, 0, true); shape.lineTo(outer, 0);
+      shape.lineTo(half, 0); shape.lineTo(half, spring); shape.absarc(0, spring, half, 0, Math.PI, false); shape.lineTo(-half, 0);
+      shape.closePath();
+    } else {
+      shape.moveTo(-outer, sill - band * 0.6); shape.lineTo(-outer, spring); shape.absarc(0, spring, outer, Math.PI, 0, true); shape.lineTo(outer, sill - band * 0.6);
+      shape.closePath();
+      const hole = new THREE.Path();
+      hole.moveTo(-half, sill); hole.lineTo(-half, spring); hole.absarc(0, spring, half, Math.PI, 0, true); hole.lineTo(half, sill);
+      hole.closePath();
+      shape.holes.push(hole);
+    }
+    const geometry = section.extrude(shape, { depth, bevelEnabled: true, bevelSize: 0.018, bevelThickness: 0.018, bevelSegments: 2, curveSegments: 14 });
+    return projectUv(geometry, 3);
+  });
 }
 
 /** Louvred timber shutter leaf centred on the origin, facing +z. */
 function shutterGeometry(width: number, height: number, slats: number) {
-  const parts: THREE.BufferGeometry[] = [];
-  const box = (w: number, h: number, d: number, x: number, y: number, tilt = 0) => {
-    const part = new THREE.BoxGeometry(w, h, d);
-    if (tilt) part.rotateX(tilt);
-    part.translate(x, y, 0);
-    parts.push(grain(part, 1.8, h > w, x * 0.37, y * 0.21));
-  };
-  for (const side of [-1, 1]) box(0.06, height, 0.045, side * (width / 2 - 0.03), 0);
-  for (const y of [-height / 2 + 0.04, 0, height / 2 - 0.04]) box(width - 0.12, 0.08, 0.045, 0, y);
-  const run = (height - 0.16) / slats;
-  for (let i = 0; i < slats; i += 1) {
-    const y = -height / 2 + 0.08 + (i + 0.5) * run;
-    if (Math.abs(y) < 0.06) continue;
-    box(width - 0.12, 0.012, Math.min(0.06, run * 1.25), 0, y, 0.6);
-  }
-  return merge(parts);
+  return builtForm("courtyard/shutterGeometry", [width, height, slats], () => {
+    const parts: THREE.BufferGeometry[] = [];
+    const box = (w: number, h: number, d: number, x: number, y: number, tilt = 0) => {
+      const part = new THREE.BoxGeometry(w, h, d);
+      if (tilt) part.rotateX(tilt);
+      part.translate(x, y, 0);
+      parts.push(grain(part, 1.8, h > w, x * 0.37, y * 0.21));
+    };
+    for (const side of [-1, 1]) box(0.06, height, 0.045, side * (width / 2 - 0.03), 0);
+    for (const y of [-height / 2 + 0.04, 0, height / 2 - 0.04]) box(width - 0.12, 0.08, 0.045, 0, y);
+    const run = (height - 0.16) / slats;
+    for (let i = 0; i < slats; i += 1) {
+      const y = -height / 2 + 0.08 + (i + 0.5) * run;
+      if (Math.abs(y) < 0.06) continue;
+      box(width - 0.12, 0.012, Math.min(0.06, run * 1.25), 0, y, 0.6);
+    }
+    return merge(parts);
+  });
 }
 
 /** Wrought iron window grille in the XY plane; `belly` bows the bars outward along +z. */
 function grilleGeometry(width: number, height: number, belly = 0) {
-  const parts: THREE.BufferGeometry[] = [];
-  const bars = Math.max(3, Math.round(width / 0.13));
-  for (let i = 0; i <= bars; i += 1) {
-    const x = -width / 2 + (i / bars) * width;
-    if (belly > 0) parts.push(pipe([[x, 0, 0], [x, 0.06, belly * 0.8], [x, height * 0.3, belly], [x, height - 0.12, belly * 0.35], [x, height, 0]], 0.009, 5, 14));
-    else parts.push(rod([x, 0, 0], [x, height, 0], 0.01, 5));
-  }
-  for (const t of belly > 0 ? [0.08, 0.36, 0.7] : [0.14, 0.5, 0.86]) {
-    const z = belly > 0 ? (t < 0.2 ? belly * 0.86 : t < 0.5 ? belly * 0.98 : belly * 0.58) : 0;
-    const flat = new THREE.BoxGeometry(width + 0.03, 0.026, 0.008);
-    flat.translate(0, t * height, z + 0.008);
-    parts.push(flat);
-    if (belly > 0) for (const side of [-1, 1]) parts.push(rod([side * width / 2, t * height, 0], [side * width / 2, t * height, z], 0.008, 5));
-  }
-  return merge(parts);
+  return builtForm("courtyard/grilleGeometry", [width, height, belly], () => {
+    const parts: THREE.BufferGeometry[] = [];
+    const bars = Math.max(3, Math.round(width / 0.13));
+    for (let i = 0; i <= bars; i += 1) {
+      const x = -width / 2 + (i / bars) * width;
+      if (belly > 0) parts.push(pipe([[x, 0, 0], [x, 0.06, belly * 0.8], [x, height * 0.3, belly], [x, height - 0.12, belly * 0.35], [x, height, 0]], 0.009, 5, 14));
+      else parts.push(rod([x, 0, 0], [x, height, 0], 0.01, 5));
+    }
+    for (const t of belly > 0 ? [0.08, 0.36, 0.7] : [0.14, 0.5, 0.86]) {
+      const z = belly > 0 ? (t < 0.2 ? belly * 0.86 : t < 0.5 ? belly * 0.98 : belly * 0.58) : 0;
+      const flat = new THREE.BoxGeometry(width + 0.03, 0.026, 0.008);
+      flat.translate(0, t * height, z + 0.008);
+      parts.push(flat);
+      if (belly > 0) for (const side of [-1, 1]) parts.push(rod([side * width / 2, t * height, 0], [side * width / 2, t * height, z], 0.008, 5));
+    }
+    return merge(parts);
+  });
 }
 
 /** Cloth hung over a wall top: runs back along -z for `over`, turns the edge, then drops `hang`. */

@@ -1,3 +1,4 @@
+import { builtForm } from "../sections";
 import * as bakedSection from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
@@ -147,9 +148,11 @@ function polys(faces: V3[][]) {
 
 /** A pitched roof with its eaves at y = 0, centred on the origin, the ridge along z; `hip` pulls the ridge ends in. */
 function roof(width: number, length: number, rise: number, hip = 0) {
-  const x = width / 2, z = length / 2;
-  const a: V3 = [-x, 0, -z], b: V3 = [-x, 0, z], c: V3 = [x, 0, z], d: V3 = [x, 0, -z], r0: V3 = [0, rise, -z + hip], r1: V3 = [0, rise, z - hip];
-  return polys([[a, b, r1, r0], [c, d, r0, r1], [d, a, r0], [b, c, r1], [a, d, c, b]]);
+  return builtForm("yard/roof", [width, length, rise, hip], () => {
+    const x = width / 2, z = length / 2;
+    const a: V3 = [-x, 0, -z], b: V3 = [-x, 0, z], c: V3 = [x, 0, z], d: V3 = [x, 0, -z], r0: V3 = [0, rise, -z + hip], r1: V3 = [0, rise, z - hip];
+    return polys([[a, b, r1, r0], [c, d, r0, r1], [d, a, r0], [b, c, r1], [a, d, c, b]]);
+  });
 }
 
 /** A square lattice member between two points: four chords laced on every face. */
