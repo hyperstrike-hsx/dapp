@@ -1,11 +1,12 @@
-import {targetE8} from "@hyperstrike/market-types";
+import { QuestionTitle } from "./QuestionTitle";
+import { targetE8 } from "@hyperstrike/market-types";
 import { MarketProgress } from "./MarketProgress";
 import { useEffect, useRef, useState } from "react";
 import { formatUnits, parseUnits } from "ethers";
 import { SkinFees } from "./SkinFees";
 import { finishFee, quoteBuy, quoteSell, tradingFee } from "@hyperstrike/sdk";
 import type { IndexMarket, VoteCount, VoteSide } from "./types";
-import { IndexBadge } from "./IndexViews";
+
 import type { IndicativeIndex } from "@hyperstrike/market-types";
 import { BasketBreakdown } from "./IndicativeIndex";
 export type Position = {
@@ -23,6 +24,7 @@ export const human = (v: number) =>
   v.toLocaleString("en-US", { maximumFractionDigits: 2 });
 export function TradeTicket({
   familyCount,
+  balance,
   market,
   index,
   votes,
@@ -36,6 +38,7 @@ export function TradeTicket({
 }: {
   market: IndexMarket;
   familyCount: number;
+  balance: string;
   /** The published basket behind this market's index, when the feed has it. */
   index?: IndicativeIndex;
   votes: VoteCount;
@@ -106,7 +109,11 @@ export function TradeTicket({
     if (Number.isFinite(input) && input > 0 && input <= 1e6) {
       units = parseUnits(amount, 6);
       quote = (action === "BUY" ? quoteBuy : quoteSell)(
-        BigInt(tape.yes), BigInt(tape.no), side, units, bps,
+        BigInt(tape.yes),
+        BigInt(tape.no),
+        side,
+        units,
+        bps,
       );
     }
   } catch {
@@ -117,7 +124,9 @@ export function TradeTicket({
       ? quote.tokens!
       : quote.collateral!
     : 0n;
-  const saved = quote ? tradingFee(action === "BUY" ? units : output + quote.fee) - quote.fee : 0n;
+  const saved = quote
+    ? tradingFee(action === "BUY" ? units : output + quote.fee) - quote.fee
+    : 0n;
   const spot =
     Number(side === "YES" ? tape.no : tape.yes) /
     (Number(tape.yes) + Number(tape.no));
@@ -129,10 +138,23 @@ export function TradeTicket({
   const held = positions.find(
     (p) => p.marketId === market.id && p.side === side,
   );
+  const limit = action === "BUY" ? BigInt(balance) : BigInt(held?.tokens ?? 0);
+  const issue =
+    units > limit
+      ? action === "BUY"
+        ? "Insufficient paper balance"
+        : "Not enough " + side + " contracts"
+      : "";
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (body.current) body.current.scrollTop = 0;
+  }, [reviewAt]);
+  useEffect(() => setError(""), [amount, side, action]);
   const submit = () => {
     try {
-      if (!quote) return;
+      if (!quote || issue) return;
       if (!reviewAt) {
+        setError("");
         setReviewAt(Date.now());
         return;
       }
@@ -165,7 +187,9 @@ export function TradeTicket({
   return (
     <div
       className="ticket-backdrop"
-      onPointerDown={(e) => { pressedOutside.current = e.target === e.currentTarget; }}
+      onPointerDown={(e) => {
+        pressedOutside.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget && pressedOutside.current) onDismiss();
       }}
@@ -179,7 +203,12 @@ export function TradeTicket({
         aria-label="Review index prediction"
         onClick={(e) => e.stopPropagation()}
       >
-        <header className="ticket-head">
+        <header
+          className="ticket-head"
+          style={{
+            backgroundImage: `linear-gradient(90deg,#101b1e 24%,#101b1ed9 55%,#101b1e4d),url(/indexes/${market.name.slice(3).toLowerCase()}.png)`,
+          }}
+        >
           <button
             className="ticket-close"
             onClick={onDismiss}
@@ -187,159 +216,201 @@ export function TradeTicket({
           >
             ×
           </button>
-          <span className="overline">PAPER USD　 /　 {reviewAt ? "02　Confirm order" : "01　Build order"}</span>
-          <IndexBadge ticker={market.name} />
-          <h2>{market.question}</h2>
-          <p className="ticket-expiry">
-            {market.resolves} · Simulated order
-          </p>
-        </header>
-        <div className="ticket-body">
-        <MarketProgress definition={market.definition} index={index}/>
-        <BasketBreakdown index={index} compact />
-        <div className="trade-tabs">
-          {(["BUY", "SELL"] as const).map((v) => (
-            <button
-              key={v}
-              className={v === action ? "active" : ""}
-              onClick={() => {
-                setAction(v);
-                setReviewAt(0);
-              }}
-            >
-              {v}
-            </button>
-          ))}
-        </div>
-        <div className="outcome-buttons">
-          {(["YES", "NO"] as VoteSide[]).map((v) => (
-            <button
-              key={v}
-              className={v === side ? `active ${v.toLowerCase()}` : ""}
-              onClick={() => {
-                setSide(v);
-                setReviewAt(0);
-              }}
-            >
-              <span>{v}</span>
-              <b>
-                {Math.round(
-                  (Number(v === "YES" ? tape.no : tape.yes) /
-                    (Number(tape.yes) + Number(tape.no))) *
-                    100,
-                )}
-                ¢
-              </b>
-            </button>
-          ))}
-        </div>
-        <label className="native-input">
-          <span>
-            {action === "BUY"
-              ? "COLLATERAL / PAPER USD"
-              : "OUTCOME TOKENS TO SELL"}
+          <span className="overline">
+            PAPER USD　 /　 {reviewAt ? "02　Confirm order" : "01　Build order"}
           </span>
-          <input
-            type="number"
-            min="0.000001"
-            max="1000000"
-            step="0.000001"
-            value={amount}
-            onChange={(e) => {
-              setAmount(e.target.value);
-              setReviewAt(0);
-            }}
-          />
-          <small>
-            {action === "SELL"
-              ? `${human(held ? money(held.tokens) : 0)} ${side} available`
-              : "No participation burn"}
-          </small>
-        </label>
-        <div className="amount-chips" aria-label="Quick amounts">
-          {(action === "BUY"
-            ? [10, 25, 100, 500].map((v) => [`$${v}`, String(v)])
-            : [0.25, 0.5, 1].map((v) => [
-                v === 1 ? "MAX" : `${v * 100}%`,
-                formatUnits((BigInt(held?.tokens ?? 0) * BigInt(v * 100)) / 100n, 6),
-              ])
-          ).map(([label, value]) => (
-            <button
-              key={label}
-              aria-pressed={amount === value}
-              disabled={action === "SELL" && !held}
-              onClick={() => {
-                setAmount(value);
-                setReviewAt(0);
-              }}
-            >
-              {label}
+
+          <QuestionTitle text={market.question} />
+          <p className="ticket-expiry">{market.resolves} · Simulated order</p>
+        </header>
+        <div className="ticket-body" ref={body}>
+          {reviewAt ? (
+            <section className="order-review" aria-live="polite">
+              <div className="desk-label">
+                {action} {side} · Paper order
+              </div>
+              <strong>
+                {action === "BUY"
+                  ? input.toLocaleString("en-US", {
+                      style: "currency",
+                      currency: "USD",
+                      maximumFractionDigits: 6,
+                    })
+                  : formatUnits(units, 6) + " contracts"}
+              </strong>
+              <p>
+                {action === "BUY"
+                  ? "If " + side + " loses, you lose the full amount."
+                  : "Estimated proceeds after fees · $" + human(money(output))}
+              </p>
+              <button
+                className="desk-link"
+                onClick={() => {
+                  setReviewAt(0);
+                  setError("");
+                }}
+              >
+                ← Edit order
+              </button>
+            </section>
+          ) : (
+            <>
+              <MarketProgress definition={market.definition} index={index} />
+
+              <div className="trade-tabs">
+                {(["BUY", "SELL"] as const).map((v) => (
+                  <button
+                    key={v}
+                    className={v === action ? "active" : ""}
+                    onClick={() => {
+                      setAction(v);
+                      setReviewAt(0);
+                    }}
+                  >
+                    {v}
+                  </button>
+                ))}
+              </div>
+              <div className="outcome-buttons">
+                {(["YES", "NO"] as VoteSide[]).map((v) => (
+                  <button
+                    key={v}
+                    className={v === side ? `active ${v.toLowerCase()}` : ""}
+                    onClick={() => {
+                      setSide(v);
+                      setReviewAt(0);
+                    }}
+                  >
+                    <span>{v}</span>
+                    <b>
+                      {Math.round(
+                        (Number(v === "YES" ? tape.no : tape.yes) /
+                          (Number(tape.yes) + Number(tape.no))) *
+                          100,
+                      )}
+                      ¢
+                    </b>
+                  </button>
+                ))}
+              </div>
+              <label className="native-input">
+                <span>
+                  {action === "BUY"
+                    ? "COLLATERAL / PAPER USD"
+                    : "OUTCOME TOKENS TO SELL"}
+                </span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min="0.000001"
+                  max="1000000"
+                  step="0.000001"
+                  value={amount}
+                  onChange={(e) => {
+                    setAmount(e.target.value);
+                    setReviewAt(0);
+                  }}
+                />
+                <small>
+                  {action === "SELL"
+                    ? `${human(held ? money(held.tokens) : 0)} ${side} available`
+                    : "$" + human(money(balance)) + " paper USD available"}
+                </small>
+              </label>
+              <div className="amount-chips" aria-label="Quick amounts">
+                {(action === "BUY"
+                  ? [10, 25, 100, 500].map((v) => [`$${v}`, String(v)])
+                  : [0.25, 0.5, 1].map((v) => [
+                      v === 1 ? "MAX" : `${v * 100}%`,
+                      formatUnits(
+                        (BigInt(held?.tokens ?? 0) * BigInt(v * 100)) / 100n,
+                        6,
+                      ),
+                    ])
+                ).map(([label, value]) => (
+                  <button
+                    key={label}
+                    aria-pressed={amount === value}
+                    disabled={action === "SELL" && !held}
+                    onClick={() => {
+                      setAmount(value);
+                      setReviewAt(0);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
+          {action === "BUY" && quote && (
+            <div className={`ticket-payout ${side.toLowerCase()}`}>
+              <span>IF {side} WINS</span>
+              <strong>${human(money(output))}</strong>
+              <small>
+                Illustrative gross payout ·{" "}
+                {human((money(output) / input - 1) * 100)}% on ${human(input)} ·
+                $0 if it loses
+              </small>
+            </div>
+          )}
+          {!reviewAt && staged > 0 && (
+            <button className="staged-contracts" onClick={useHits}>
+              {staged} {side} hits staged · Price these contracts →
             </button>
-          ))}
-        </div>
-        <SkinFees families={familyCount} paper />
-        {action === "BUY" && quote && (
-          <div className={`ticket-payout ${side.toLowerCase()}`}>
-            <span>IF {side} WINS</span>
-            <strong>${human(money(output))}</strong>
+          )}
+          <dl className="ticket-metrics">
+            <dt>
+              {action === "BUY" ? "Expected contracts" : "Expected paper USD"}
+            </dt>
+            <dd>{human(money(output))}</dd>
+            <dt>Average execution price</dt>
+            <dd>{human(avg * 100)}¢</dd>
+            <dt>Price impact</dt>
+            <dd>{human(Math.abs(avg - spot) * 100)} pp</dd>
+            <dt>Minimum received / 1% tolerance</dt>
+            <dd>{human(money((output * 99n) / 100n))}</dd>
+            <dt>Quote validity</dt>
+            <dd>2 minutes</dd>
+          </dl>
+          <SkinFees families={familyCount} paper />
+          <BasketBreakdown index={index} compact />
+          <div className="settlement-note">
+            <b>THE SETTLEMENT RULE</b>
+            <p>
+              {market.definition.direction === "UP"
+                ? "At or above"
+                : "At or below"}{" "}
+              {formatUnits(targetE8(market.definition), 8)} at expiry. Median of
+              the canonical index over ±5 minutes; ±15-minute and ±1-hour
+              fallbacks. Unresolvable after 24h: each side pays 0.5.
+            </p>
             <small>
-              Illustrative gross payout ·{" "}
-              {human((money(output) / input - 1) * 100)}% on ${human(input)} ·
-              $0 if it loses
+              Trading closes 5 minutes before resolution. Sandbox markets have
+              no canonical oracle settlement.
             </small>
           </div>
-        )}
-        {staged > 0 && (
-          <button className="staged-contracts" onClick={useHits}>
-            {staged} {side} hits staged · Price these contracts →
-          </button>
-        )}
-        <dl className="ticket-metrics">
-          <dt>
-            {action === "BUY" ? "Expected tokens" : "Expected collateral"}
-          </dt>
-          <dd>{human(money(output))}</dd>
-          <dt>Average probability</dt>
-          <dd>{human(avg * 100)}¢</dd>
-          <dt>Price impact</dt>
-          <dd>{human(Math.abs(avg - spot) * 100)} pp</dd>
-          <dt>Minimum received / 1% tolerance</dt>
-          <dd>{human(money((output * 99n) / 100n))}</dd>
-          <dt>Quote validity</dt>
-          <dd>2 minutes</dd>
-        </dl>
-        <div className="settlement-note">
-          <b>THE SETTLEMENT RULE</b>
-          <p>
-            {market.definition.direction === "UP"
-              ? "At or above"
-              : "At or below"}{" "}
-            {formatUnits(targetE8(market.definition),8)} at expiry.
-            Median of the canonical index over ±5 minutes; ±15-minute and
-            ±1-hour fallbacks.
-            Unresolvable after 24h: each side pays 0.5.
-          </p>
-          <small>
-            Trading closes 5 minutes before resolution. Sandbox markets have no
-            canonical oracle settlement.
-          </small>
-        </div>
         </div>
         <footer className="ticket-foot">
           {quote && (
             <div className="review-fee">
-              <span>Fee · {String(bps)} bps · ${formatUnits(quote.fee, 6)}</span>
-              {familyCount > 0 && <strong>Saved ${formatUnits(saved, 6)}</strong>}
+              <span>
+                Fee · {String(bps)} bps · ${formatUnits(quote.fee, 6)}
+              </span>
+              {familyCount > 0 && (
+                <strong>Saved ${formatUnits(saved, 6)}</strong>
+              )}
             </div>
           )}
-          {error && (
+          {(issue || error) && (
             <p className="form-error" role="alert">
-              {error}
+              {issue || error}
             </p>
           )}
           <button
             className={`primary full ${reviewAt ? "confirming" : ""}`}
-            disabled={!quote}
+            disabled={!quote || !!issue}
             onClick={submit}
           >
             {reviewAt
@@ -347,8 +418,7 @@ export function TradeTicket({
               : `REVIEW ${action} →`}
           </button>
           <p className="ticket-disclosure">
-            Paper USD. Simulated reserves. No wallet transaction or HSX burn. A
-            target hit stages a contract; confirmation saves the trade.
+            Simulated funds only. No wallet transaction or HSX burn.
           </p>
         </footer>
       </aside>

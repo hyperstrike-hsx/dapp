@@ -1,10 +1,18 @@
-import { canvasTexture } from "../kit";
+import { beachShops } from "./beachShops";
+import type { Props } from "../props";
+import type { Life } from "../life";
 import roots from "./isletRoots.json";
 import { surface } from "./surfaces";
 import { relief, submerged, type Reef } from "./surfaces";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import type { Kit, RangeEnvironment, RangeOptions, Transform } from "../kit";
+import {
+  canvasTexture,
+  type Kit,
+  type RangeEnvironment,
+  type RangeOptions,
+  type Transform,
+} from "../kit";
 import type { Trees, TreeItem } from "../trees";
 import type { SetDress } from "./expedition";
 
@@ -54,24 +62,6 @@ function install(
         }
         for (const crown of placement.crowns ?? []) crown.visible = true;
         placement.material.vertexColors = true;
-        if (register && name === "Bottle") {
-          const bottles = kit.instances(
-            kit.track(geometry),
-            placement.material,
-            placement.sites,
-            true,
-            false,
-          );
-          const colors = [0xd69539, 0x149889, 0xa4d4d8, 0xdd4f28, 0xffe6aa];
-          for (let i = 0; i < bottles.count; i++)
-            bottles.setColorAt(
-              i,
-              new T.Color(colors[(i * 7 + Math.floor(i / 3)) % colors.length]),
-            );
-          bottles.name = "Shore / Bottle";
-          register([bottles], "glass");
-          return;
-        }
         if (register && panel) {
           // Blender stores world-space vertices. Fragments spin about their
           // own centre, so move the translation onto the instance first.
@@ -86,10 +76,16 @@ function install(
             true,
           );
           m.name = "Shore / " + name;
-          register([m], finish === "Kiln" ? "ceramic" : "timber");
+          register(
+            [m],
+            finish === "Kiln"
+              ? "ceramic"
+              : finish === "Wicker"
+                ? "bulb"
+                : "timber",
+          );
           if (finish === "Kiln") {
             cookout(kit, m, c);
-            grillSign(kit, register);
           }
           return;
         }
@@ -135,21 +131,68 @@ export function coastline(
   options: RangeOptions,
   trees: Trees,
   reef: Reef,
+  props: Props,
+  life: Life,
+  heading: number,
   register: NonNullable<RangeEnvironment["registerBreakable"]>,
 ) {
-  const granite = s.kit.track(surface(options, "granite", 0.27));
+  const granite = s.kit.track(surface(options, "granite", 0.53));
   const cedar = s.kit.track(surface(options, "cedar", 0.59));
   const canvas = s.kit.track(surface(options, "sailcloth", 1.17));
   const shade = relief(s.mat(0xffffff), canvas, 0.0015);
   shade.side = T.DoubleSide;
-  const thatch = relief(s.mat(0xffedc1, 0.96), cedar, 0.014);
+  const thatch = relief(s.mat(0xffedc1, 0.96), canvas, 0.006);
   thatch.side = T.DoubleSide;
   const enamel = s.mat(0xffffff, 0.48, 0.16);
+  enamel.map = cedar;
   enamel.bumpMap = cedar;
   enamel.bumpScale = 0.002;
   enamel.side = T.DoubleSide;
   const shore = [site(0, 0, 0)];
+  beachShops(
+    s.kit,
+    props,
+    life,
+    heading,
+    relief(s.mat(0xffe6c1), cedar, 0.004),
+  );
   const leaves = s.mat(0xffffff, 0.66);
+  // UVs run from the stem to the tip of each pandanus blade.
+  leaves.map = s.kit.track(
+    canvasTexture(512, 1024, (c) => {
+      const rib = c.createLinearGradient(0, 0, 512, 0);
+      for (const [stop, tint] of [
+        [0, "#ffdf84"],
+        [0.025, "#daebae"],
+        [0.45, "#acbc88"],
+        [0.49, "#889964"],
+        [0.5, "#ffffbd"],
+        [0.52, "#ecffca"],
+        [0.97, "#e1efa8"],
+        [1, "#ffcc6a"],
+      ] as const)
+        rib.addColorStop(stop, tint);
+      c.fillStyle = rib;
+      c.fillRect(0, 0, 512, 1024);
+      for (let i = 0; i < 512; i++) {
+        c.strokeStyle = Math.sin(i * 365) > 0 ? "#23240022" : "#ffffff34";
+        c.beginPath();
+        for (let j = 0; j <= 32; j++)
+          c.lineTo(i + 1.5 * Math.sin(i * 0.05 + j * 0.25), j * 32);
+        c.stroke();
+        const x = (i * 73) % 512;
+        c.fillStyle = "#6536004b";
+        c.fillRect(
+          x,
+          (i * i * 1.63) % 1024,
+          1.3,
+          2 + 8 * Math.abs(Math.sin(i)),
+        );
+      }
+    }),
+  );
+  leaves.bumpMap = leaves.map;
+  leaves.bumpScale = 0.001;
   leaves.side = T.DoubleSide;
   const mobile = globalThis.matchMedia?.("(pointer: coarse)").matches;
   install(
@@ -157,20 +200,9 @@ export function coastline(
     options.loadingManager,
     mobile ? "west-shore-mobile" : "west-shore",
     {
-      Bottle: {
-        material: s.mat(0xffffff, 0.16, 0.22),
-        sites: [-25, -12, 1, 14].flatMap((z) =>
-          Array.from({ length: 33 }, (_, i) => {
-            const k = 0.74 + 0.42 * Math.abs(Math.sin(i * 53 + z));
-            return site(
-              -15.02,
-              1.7 + 0.48 * Math.floor(i / 11) + 0.16 * k,
-              z + ((i % 11) - 5) * 0.298,
-              0,
-              k,
-            );
-          }),
-        ),
+      Wicker: {
+        material: relief(s.mat(0xffffff), canvas, 0.002),
+        sites: shore,
       },
       Makuti: { material: thatch, sites: shore, casts: true },
       Kiln: { material: s.mat(0xffffff, 0.38, 0.16), sites: shore },
@@ -367,64 +399,4 @@ function cookout(kit: Kit, grill: T.InstancedMesh, c: T.Vector3) {
     plume.visible = grill.visible && grill.count > 0;
     material.uniforms.time.value = now * 0.001;
   });
-}
-
-// A painted cedar fascia screwed into the projecting rafters of the thatch bar.
-function grillSign(
-  kit: Kit,
-  register: NonNullable<RangeEnvironment["registerBreakable"]>,
-) {
-  const map = kit.track(
-    canvasTexture(1024, 176, (c) => {
-      c.fillStyle = "#113d43";
-      c.fillRect(0, 0, 1024, 176);
-      c.strokeStyle = "#f5b765";
-      c.lineWidth = 4;
-      c.strokeRect(10, 10, 1004, 156);
-      c.fillStyle = "#fff4c9";
-      c.textAlign = "center";
-      c.font = "italic bold 88px Georgia, serif";
-      c.fillText("Coral & Coal", 512, 100, 620);
-      c.fillStyle = "#ffc96b";
-      c.font = "bold 25px monospace";
-      c.fillText("L A G O O N   •   G R I L L", 512, 143);
-      for (const x of [114, 910]) {
-        c.fillStyle = "#ff9359";
-        c.beginPath();
-        c.arc(x, 78, 42, Math.PI, 2 * Math.PI);
-        c.fill();
-        c.strokeStyle = "#7ce7c9";
-        c.lineWidth = 6;
-        for (let j = 0; j < 3; j++) {
-          c.beginPath();
-          for (let i = -54; i <= 54; i++)
-            c.lineTo(x + i, 87 + 13 * j + 4 * Math.sin(i * 0.132 + j));
-          c.stroke();
-        }
-      }
-      for (let i = 0; i < 620; i++) {
-        c.fillStyle = i % 3 ? "#080f161a" : "#fff7bd19";
-        c.fillRect(
-          (i * 71) % 1024,
-          (i * 53) % 176,
-          9 + 42 * Math.sin(i * 1.738),
-          1,
-        );
-      }
-    }),
-  );
-  map.anisotropy = kit.anisotropy;
-  const mat = kit.track(new T.MeshStandardMaterial({ map, roughness: 0.72 }));
-  const geo = kit.track(new T.BoxGeometry(3.21, 0.552, 0.075));
-  const uv = geo.getAttribute("uv");
-  for (let i = 0; i < 16; i++) uv.setXY(i, 0.005, 0.5);
-  const sign = kit.instances(
-    geo,
-    mat,
-    [site(-11.294, 3.126, -12, Math.PI / 2)],
-    true,
-    true,
-  );
-  sign.name = "Shore / Coral & Coal";
-  register([sign], "timber");
 }

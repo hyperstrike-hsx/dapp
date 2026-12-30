@@ -120,13 +120,15 @@ const ChartSettings = createContext(defaultView);
 export function IndexBoard({
   indexes,
   detail,
+  onIndex,
   children,
 }: {
   indexes: IndicativeIndex[];
-  detail: boolean;
+  detail: string | null;
+  onIndex: (ticker: string) => void;
   children: ReactNode;
 }) {
-  const [period, setPeriod] = useState<IndexWindow>("24H");
+  const [period, setPeriod] = useState<IndexWindow>("ALL");
   const [relative, setRelative] = useState(false);
   const rows = indexes
     .map((i) => ({ i, rate: change(i, period) }))
@@ -136,32 +138,55 @@ export function IndexBoard({
   const columns: IndexWindow[] = ["24H", "7D", "30D", "1Y"];
   return (
     <ChartSettings.Provider value={{ period, relative }}>
-      <div className="index-controls">
-        <div role="group" aria-label="Time window">
-          {WINDOWS.map((p) => (
+      <section className="analytics">
+        <div className="basket-picker">
+          {INDEXES.map((i) => (
             <button
-              type="button"
-              key={p}
-              aria-pressed={p === period}
-              onClick={() => setPeriod(p)}
+              key={i.ticker}
+              aria-pressed={(detail ?? INDEXES[0].ticker) === i.ticker}
+              onClick={() => onIndex(i.ticker)}
             >
-              {p}
+              <img
+                alt=""
+                src={`/indexes/${i.ticker.slice(3).toLowerCase()}.png`}
+              />
+              {i.ticker.slice(3)}
             </button>
           ))}
         </div>
-        <div role="group" aria-label="Chart units">
-          {["Price", "Performance %"].map((unit, k) => (
-            <button
-              type="button"
-              key={unit}
-              aria-pressed={relative === !!k}
-              onClick={() => setRelative(!!k)}
-            >
-              {unit}
-            </button>
-          ))}
+        <div className="index-controls">
+          <div role="group" aria-label="Time window">
+            {WINDOWS.map((p) => (
+              <button
+                type="button"
+                key={p}
+                aria-pressed={p === period}
+                onClick={() => setPeriod(p)}
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+          <div role="group" aria-label="Chart units">
+            {["Price", "Performance %"].map((unit, k) => (
+              <button
+                type="button"
+                key={unit}
+                aria-pressed={relative === !!k}
+                onClick={() => setRelative(!!k)}
+              >
+                {unit}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+        <PreviewSummary
+          interactive
+          index={indexes.find(
+            (i) => i.ticker === (detail ?? INDEXES[0].ticker),
+          )}
+        />
+      </section>
       <small>
         Returns roll from the latest quote. A dash means there’s no reliable
         comparison for that period. Prices move between basket updates.
@@ -185,7 +210,12 @@ export function IndexBoard({
               {rows.map(({ i, rate }) => (
                 <tr key={i.indexId}>
                   <th>
-                    {i.ticker}
+                    <button
+                      className="desk-link"
+                      onClick={() => onIndex(i.ticker)}
+                    >
+                      {i.ticker} ↗
+                    </button>
                     {i.status !== "OK" && <small> · {i.status}</small>}
                   </th>
                   <td>{previewValue(i)}</td>
@@ -257,19 +287,22 @@ export function SignedChart({ history }: { history: IndexPoint[] }) {
         Awaiting signed history
       </div>
     );
-  return <Chart history={history} {...view} />;
+  return <Chart interactive key={view.period} history={history} {...view} />;
 }
 function Chart({
   index,
   period,
   relative,
   small = false,
+  interactive = false,
   history = index?.history ?? [],
 }: View & {
   index?: IndicativeIndex;
   small?: boolean;
+  interactive?: boolean;
   history?: IndexPoint[];
 }) {
+  const [cursor, setCursor] = useState<number | null>(null);
   const { start, first, change: rate } = performanceWindow(history, period);
   const points = history.slice(first);
   if (points.length < 2 || (relative && rate === null))
@@ -300,6 +333,7 @@ function Chart({
   // Bound SVG complexity by display width. Keep both extremes in time order.
   const path: string[] = [];
   const markers: string[] = [];
+  const bridges: string[] = [];
   for (let a = 0; a < points.length; ) {
     const px = x(points[a].observedAt);
     let b = a,
@@ -315,6 +349,12 @@ function Chart({
       !a ||
       time - points[a - 1].observedAt >
         (last.observedAt - time >= 90 * 86400 ? 7200 : 1800);
+    if (gap && a && !small) {
+      const prev = points[a - 1];
+      bridges.push(
+        `M${x(prev.observedAt)} ${y(value(prev))}L${px} ${y(value(points[a]))}`,
+      );
+    }
     for (const k of new Set([a, Math.min(hi, lo), Math.max(hi, lo), b - 1])) {
       const py = y(value(points[k])).toFixed(2);
       if (gap) markers.push("M" + px + " " + py + "h0.1");
@@ -343,6 +383,16 @@ function Chart({
         [12, 60, 108].map((v) => (
           <path key={v} d={"M0 " + v + "H600"} stroke="#ffffff16" />
         ))}
+      {bridges.length > 0 && (
+        <path
+          d={bridges.join(" ")}
+          fill="none"
+          stroke="#90cabe"
+          strokeWidth="1.5"
+          strokeDasharray="4 5"
+          vectorEffect="non-scaling-stroke"
+        />
+      )}
       {!small && relative && (
         <path
           d={"M0 " + y(0) + "H600"}
@@ -371,26 +421,120 @@ function Chart({
   );
   if (small) return chart;
   const label = (v: number) => (relative ? percent(v) : v.toFixed(2));
+  if (!interactive)
+    return (
+      <>
+        {chart}
+        <small>
+          {bridges.length ? "Dashed lines span missing readings" : period}
+        </small>
+      </>
+    );
+  const current =
+    points[Math.min(cursor ?? points.length - 1, points.length - 1)];
+  const inspect = (clientX: number, bounds: DOMRect) => {
+    const t =
+      start +
+      ((clientX - bounds.left) / bounds.width) * (last.observedAt - start);
+    let a = 0,
+      b = points.length - 1;
+    while (a < b) {
+      const mid = (a + b) >> 1;
+      if (points[mid].observedAt < t) a = mid + 1;
+      else b = mid;
+    }
+    setCursor(
+      a && t - points[a - 1].observedAt < points[a].observedAt - t ? a - 1 : a,
+    );
+  };
   return (
-    <>
-      <div className="chart-caption">
-        <span>{relative ? "RETURN · 0% BASELINE" : "PRICE · PTS"}</span>
-        <span>
-          LOW {label(min)} · HIGH {label(max)}
-        </span>
+    <div className="inspect-chart">
+      <div className="readout">
+        <b>
+          {label(value(current))}
+          {relative ? "" : " pts"}
+        </b>
+        <time>{timestamp(current.observedAt)}</time>
       </div>
-      {chart}
+      <div className="plot-wrap">
+        <div
+          className="plot"
+          onPointerMove={(e) =>
+            inspect(e.clientX, e.currentTarget.getBoundingClientRect())
+          }
+          onPointerDown={(e) =>
+            inspect(e.clientX, e.currentTarget.getBoundingClientRect())
+          }
+          onPointerLeave={(e) => {
+            if (e.pointerType === "mouse") setCursor(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setCursor(null);
+          }}
+        >
+          {chart}
+          <input
+            aria-label="Inspect observed index values"
+            type="range"
+            min={0}
+            max={points.length - 1}
+            value={cursor ?? points.length - 1}
+            aria-valuetext={
+              timestamp(current.observedAt) + " " + label(value(current))
+            }
+            onKeyDown={(e) => {
+              const i = cursor ?? points.length - 1;
+              const keyPositions: Record<string, number> = {
+                ArrowLeft: i - 1,
+                ArrowRight: i + 1,
+                ArrowUp: i + 1,
+                ArrowDown: i - 1,
+                Home: 0,
+                End: points.length - 1,
+              };
+              if (Object.hasOwn(keyPositions, e.key)) {
+                e.preventDefault();
+                setCursor(
+                  Math.max(0, Math.min(points.length - 1, keyPositions[e.key])),
+                );
+              }
+            }}
+            onChange={(e) => setCursor(Number(e.target.value))}
+          />
+          <i
+            style={{
+              left: x(current.observedAt) / 6 + "%",
+              top: y(value(current)) / 1.2 + "%",
+            }}
+          />
+        </div>
+        <div className="scale">
+          {(min === max ? [min] : [max, (min + max) / 2, min]).map((v) => (
+            <span key={v}>{label(v)}</span>
+          ))}
+        </div>
+      </div>
       <div className="chart-caption">
         <span>{timestamp(start)}</span>
         <span>{timestamp(last.observedAt)}</span>
       </div>
-    </>
+      <small>
+        {points.length} readings{" "}
+        {bridges.length > 0 && " · Dashed lines span missing readings"}
+      </small>
+    </div>
   );
 }
 export function Spark({ index }: { index?: IndicativeIndex }) {
   return <Chart index={index} {...defaultView} small />;
 }
-export function PreviewSummary({ index }: { index?: IndicativeIndex }) {
+export function PreviewSummary({
+  index,
+  interactive = false,
+}: {
+  index?: IndicativeIndex;
+  interactive?: boolean;
+}) {
   const view = useContext(ChartSettings);
   const rate = change(index, view.period);
   return (
@@ -413,7 +557,12 @@ export function PreviewSummary({ index }: { index?: IndicativeIndex }) {
           </span>
         )}
       </div>
-      <Chart index={index} {...view} />
+      <Chart
+        key={index?.ticker + view.period + view.relative}
+        interactive={interactive}
+        index={index}
+        {...view}
+      />
       <small>AS OF {timestamp(index?.observedAt ?? null)}</small>
     </div>
   );
@@ -457,7 +606,7 @@ export function PreviewDetail({ index }: { index?: IndicativeIndex }) {
             </small>
           ))}
       </div>
-      <PreviewSummary index={index} />
+
       <BasketBreakdown index={index} />
     </section>
   );

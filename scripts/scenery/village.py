@@ -6,7 +6,7 @@ import random,sys
 mobile="--mobile" in sys.argv
 
 rng=random.Random(243)
-wood,paint,cloth,rock=[Part(n) for n in ('Cedar','Shutters','Sailcloth','Headlands')]
+wood,paint,rock=[Part(n) for n in ('Cedar','Shutters','Headlands')]
 ivory,teal,red,ochre,dark=0xffefcd,0x138587,0xe5643a,0xffbc47,0x442f2b
 def box(part,c,size,color,rotation=(0,0,0)):
     q=Euler(rotation).to_matrix()
@@ -58,26 +58,39 @@ def makuti(x,y):
     pole((x,y,5.92),(x,y,6.66),.096,dark)
     pole((x,y-.58,6.21),(x,y+.58,6.21),.132,ochre)
 
-# One bottle in local coordinates for all back shelves. The game places
-# and shatters each copy separately.
-bottle=Part("Bottle")
-bottle.tube([(V((0,0,z)),r) for z,r in [
-    (-.16,.001),(-.16,.061),(-.146,.068),(.038,.068),(.062,.063),(.088,.032),
-    (.1,.024),(.146,.024),(.15,.03),(.16,.03),(.16,.001)
-]],rgb(0xffffff),14)
-for idx,(y,color) in enumerate([(25,red),(12,teal),(-1,ochre),(-14,teal)]):
+# The game builds shelves, stock, surfboards and flags with their own physics.
+def pendant(x,y,style):
+    # Split cane pendant with binding hoops and an open shade.
+    lamp=panel("Wicker")
+    radius=[.18,.215,.16,.193][style]
+    count=12 if mobile else 20
+    def point(a,t):
+        r=radius*(.29+.71*sin(pi*t*.72)**(.7+style*.38))
+        return V((x+r*cos(a),y+r*sin(a),3.015-.374*t))
+    pole((x,y,3.46),(x,y,3.01),.011,dark,lamp)
+    for k in range(count):
+        a=tau*k/count
+        lamp.tube([(point(a+.32*i/8,i/8),.009) for i in range(9)],rgb(0xd38c46 if k%2 else 0xffca79),5)
+    for t in (0,.12,.58,.91,1):
+        lamp.tube([(point(i*tau/count,t),.011) for i in range(count+1)],rgb(0xf6b869),5)
+    lamp.tube([(V((x,y,h)),r) for h,r in [(3.02,.025),(2.93,.035),(2.85,.068),(2.79,.053),(2.76,.001)]],rgb(0xffedb5),16)
+
+for idx,(y,color) in enumerate([(25,red),(12,teal),(-1,ochre),(-14,0x236599)]):
     x=-13.52
     # Deep shade under the eaves and a back bar of coloured bottles.
     box(wood,(x,y,3.51),(3.8,4.35,.1),dark)
-    for k in range(3):
-        box(wood,(x-1.54,y,1.66+.48*k),(.42,3.53,.08),0xd18643)
     for j in range(11):
         box(wood,(x,y-2.24+j*.448,3.4),(4.38,.096,.14),0x935736)
-    for j in range(3):
-        a=y+(j-1)*.79
-        pole((x+.73,a,3.46),(x+.73,a,2.95),.016,dark)
-        paint.tube([(V((x+.73,a,h)),r) for h,r in [(3,.06),(2.87,.18),(2.68,.22),(2.62,.14)]],rgb(ochre),14)
-
+    for j in range(2 if idx%2 else 3):
+        pendant(x+.73,y+((j-.5)*1.12 if idx%2 else (j-1)*.79),idx)
+    # Carved knee braces, painted trim and wrapped mooring posts.
+    for sign in (-1,1):
+        for k in range(3):
+            pole((x+1.76,y+2.15*sign,2.52+k*.06),(x+1.76,y+2.15*sign,2.57+k*.06),.124,0xe9bc81)
+        pole((x+1.76,y+2.15*sign,2.82),(x+1.76,y+1.51*sign,3.41),.057,ivory)
+    for j in range(24):
+        cy=y+(j-11.5)*.177
+        box(paint,(x+1.87,cy,3.31),(.06,.099,.156),ivory if j%3 else color,(pi/4,0,0))
     # Fitted back-bar cabinetry and stools tucked under the serving hatch.
     box(wood,(x-1.42,y,1.23),(.61,3.54,.78),dark)
     for k in range(6):
@@ -87,10 +100,11 @@ for idx,(y,color) in enumerate([(25,red),(12,teal),(-1,ochre),(-14,teal)]):
             box(wood,(x-1.06,cy,.975+l*.098),(.031,.467,.078),0xd59658,(0,.24,0))
         pole((x-1.069,cy+.246,1.35),(x-1.025,cy+.246,1.35),.021,ivory)
     for dy in [-1.22,.96]:
+        stool=panel("Cedar")
         for a in [-1,1]:
             for b in [-1,1]:
-                pole((x+.38+a*.19,y+dy+b*.19,.84),(x+.38+a*.127,y+dy+b*.127,1.32),.032,dark)
-        wood.tube([(V((x+.38,y+dy,h)),r) for h,r in [(1.32,.23),(1.39,.24),(1.4,.001)]],rgb(ivory),16)
+                pole((x+.38+a*.19,y+dy+b*.19,.84),(x+.38+a*.127,y+dy+b*.127,1.32),.032,dark,stool)
+        stool.tube([(V((x+.38,y+dy,h)),r) for h,r in [(1.32,.23),(1.39,.24),(1.4,.001)]],rgb(ivory),24)
     # Weathered platform and crossed tidal bracing. Exterior stair faces the sand.
     for i in range(23):
         box(wood,(x+.12,y+(i-11)*.218,.78),(4.34,.212,.12),rng.choice([0xffdbab,0xffe6c6,0xe8c59d]))
@@ -101,8 +115,8 @@ for idx,(y,color) in enumerate([(25,red),(12,teal),(-1,ochre),(-14,teal)]):
                 pole((x+dx,y+side*2.15,z),(x+dx,y+side*2.15,z+.07),.125,color,paint)
         box(wood,(x,y+side*2.15,.62),(4.35,.17,.2),dark)
         box(wood,(x+side*1.76,y,3.44),(.18,4.84,.22),ivory)
-        cladding=panel("Cedar")
         for k in range(13):
+            if k%4==0: cladding=panel("Cedar")
             box(cladding,(x-.37,y+side*1.95,.94+k*.195),(2.87,.074,.187),0xffd498)
         rail=panel("Shutters")
         for t in range(4):
@@ -110,21 +124,18 @@ for idx,(y,color) in enumerate([(25,red),(12,teal),(-1,ochre),(-14,teal)]):
         box(rail,(x+1.86,y+side*1.48,1.82),(.16,1.47,.1),color)
         for j in range(2):
             pole((x+1.87,y+side*(.83+j*.56),.86),(x+1.87,y+side*(1.39-j*.56),1.75),.03,ivory,rail)
-        rail=panel("Shutters")
         # Recessed serving hatch with individual angled slats.
-        box(rail,(x+1.05,y+side*1.49,2.26),(.14,.81,1.54),color)
         for j in range(10):
-            box(rail,(x+1.147,y+side*1.49,1.62+j*.141),(.085,.72,.127),ivory,(0,.38,0))
+            if j%5==0:
+                rail=panel("Shutters")
+                box(rail,(x+.93,y+side*1.49,1.91+j*.141),(.14,.81,.702),color)
+            box(rail,(x+1.027,y+side*1.49,1.62+j*.141),(.085,.72,.127),ivory,(0,.38,0))
     for k in range(12):
         box(wood,(x-1.82,y,.95+k*.21),(.13,3.9,.2),0x997552)
-    bar=panel("Cedar")
-    for j in range(28):
-        box(bar,(x+1,y+(j-13.5)*.138,1.18),(.14,.133,.68),color if j%7 else ivory)
-    box(bar,(x+1.16,y,1.55),(.57,3.96,.09),0xffca87)
+    # Keep terrain and plant placement stable when replacing old bottle proxies.
     for i in range(9):
-        h=rng.uniform(.14,.36)
-        px,py=x+1.18,y-1.6+i*.39
-        bar.tube([(V((px,py,1.59+z*h)),r) for z,r in [(0,.057),(.7,.057),(.8,.025),(1,.025),(1,.001)]],rgb(rng.choice([teal,red,ochre,ivory])),10)
+        rng.uniform(.14,.36)
+        rng.choice([teal,red,ochre,ivory])
     for j in range(5):
         box(wood,(-11.12+.234*j,y,.73-.16*j),(.23,1.52,.14),ivory)
         for side in [-1,1]:
@@ -144,8 +155,10 @@ for idx,(y,color) in enumerate([(25,red),(12,teal),(-1,ochre),(-14,teal)]):
     else:
         roof(x,y,3.82,4.65,5.25,color)
     if idx!=1:
-        canopy=panel("Sailcloth")
+        for side in (-1,1):
+            box(wood,(x+2.251,y+side*1.24,2.977),(.637,.081,.099),dark,(0,.38,0))
         for i in range(14):
+            if i%4==0: canopy=panel("Sailcloth")
             cy=y-2.1+i*.3
             def awning(u,v):
                 return V((x+1+1.56*u,cy+.3*v,3.29-.54*u-.153*sin(pi*u))),rgb(color if i%2 else ivory)
@@ -168,13 +181,6 @@ for idx,(y,color) in enumerate([(25,red),(12,teal),(-1,ochre),(-14,teal)]):
         box(wood,(tx,y,4.85),(3,3,.18),ivory)
         roof(tx,y,7.25,3.58,3.72,color)
         pole((tx,y,7.62),(tx,y,9.52),.04,ivory)
-        cloth.grid(20,4,lambda u,v:(V((tx+.14*sin(9*u)*u,y+1.84*u,8.7+.75*v-.17*u)),rgb(color if v<.4 else ivory)),False)
-    # Layered surfboards with rails, longitudinal inlay and painted nose.
-    for j in range(3):
-        def board(u,v):
-            w=.29*max(.001,sin(v*pi))**.56
-            return V((x+1.8-j*.42+.054*cos(u*tau),y-2.65+w*sin(u*tau)+.35*v,2.34*v+.08*j*v)),rgb(ivory if .73<v<.81 or abs(sin(u*tau))<.1 else [teal,ochre,red][j])
-        panel("Shutters").grid(12 if mobile else 16,18,board)
 # Smooth granite headlands close the previously empty ends of the sandbank.
 for sign in (-1,1):
     for i in range(29):
@@ -191,7 +197,8 @@ for sign in (-1,1):
 # Leaning pandanus leaves in pockets between the village paths, dry sand
 # at the base, and clusters of strongly weathered granite alongside the poles.
 plants=Part("Pandanus")
-for x,y in [(-10.85,21.8),(-11.4,16),(-11.7,8.35),(-11.5,4.35),(-11.3,-4.45),(-11.4,-9.6),(-10.8,-16.8),(-7.55,-12),(-7.8,28.5)]:
+leaf_rows=8 if mobile else 14
+for x,y in [(-10.85,20.45),(-11.4,18.75),(-11.7,8.35),(-11.5,4.35),(-11.3,-5.35),(-11.4,-9.6),(-10.8,-18.45),(-7.55,-12),(-7.8,28.5)]:
     for j in range(8):
         cx=x+rng.uniform(-.48,.46)
         cy=y+rng.uniform(-.95,.95)
@@ -210,10 +217,10 @@ for x,y in [(-10.85,21.8),(-11.4,16),(-11.7,8.35),(-11.5,4.35),(-11.3,-4.45),(-1
             height=rng.uniform(.53,1.54)
             c=rgb(rng.choice([0x83a820,0x53802e,0xb6b52e,0x336435]))
             def blade(u,v):
-                r=length*v**1.7
+                r=length*v**1.58
                 d=w*(u*2-1)*sin(pi*v)**.54
-                return root+V((r*cos(a)-d*sin(a),r*sin(a)+d*cos(a),height*(1.9*v-1.11*v*v)+abs(d)*.5)),c*(.21+.85*v)
-            plants.grid(2,5 if mobile else 8,blade,False)
+                return root+V((r*cos(a)-d*sin(a),r*sin(a)+d*cos(a),height*(2.3*v-1.64*v*v)+abs(d)*.5)),c*(.21+.85*v)
+            plants.grid(4,leaf_rows,blade,False)
 # Glazed ceramic brazier with cast iron trivet and citrus prawn skewers.
 grill=panel("Kiln")
 origin=V((-8.24,9.6,0))
@@ -250,14 +257,18 @@ for k in range(-2,3):
         grill.grid(8 if mobile else 12,6,skewer)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-for part in [wood,paint,cloth,rock,plants,thatch,bottle,*loose]:
+for part in [wood,paint,rock,plants,thatch,*loose]:
     obj=part.mesh(.54,8)
     m=obj.data
     uv=m.uv_layers.new(name='Metres')
     for f in m.polygons:
-        if part in (wood,paint) or (part in loose and part!=grill): f.use_smooth=False
+        if part in (wood,paint) or (part in loose and part!=grill and not part.name.startswith("Wicker")): f.use_smooth=False
         axis=max(range(3),key=lambda j:abs(f.normal[j]))
         for i in f.loop_indices:
+            if part==plants:
+                vertex=m.loops[i].vertex_index
+                uv.data[i].uv=(vertex%5/4, (vertex//5%(leaf_rows+1))/leaf_rows)
+                continue
             p=m.vertices[m.loops[i].vertex_index].co
             uv.data[i].uv=(p[1 if axis==0 else 0],p[1 if axis==2 else 2])
 bpy.ops.export_scene.gltf(filepath=str(OUT/('west-shore-mobile.glb' if mobile else 'west-shore.glb')),export_format='GLB',export_materials='NONE',export_vertex_color='ACTIVE',export_animations=False,export_cameras=False,export_lights=False)

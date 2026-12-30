@@ -1,3 +1,4 @@
+import { QuestionTitle } from "./QuestionTitle";
 import { useEffect, useState } from "react";
 import { INDEXES } from "./markets";
 import {
@@ -94,7 +95,7 @@ export function IndexDetail({
       <button className="text-link" onClick={onBack}>
         ← ALL INDEXES
       </button>
-      <IndexArtwork ticker={ticker} />
+
       <PreviewDetail index={indicative} />
       <section className="index-observation">
         <div>
@@ -235,11 +236,9 @@ export function CreatorForm({
   return (
     <>
       <div className="page-intro">
-        <span className="overline">CLAIM YOUR PLACE IN THE ECONOMY</span>
+        <span className="overline">MARKET BUILDER</span>
         <h1>
-          A clear question.
-          <br />
-          An open market.
+          Create market
         </h1>
         <p>
           Choose a fixed level in index points. Chainlink samples the basket around expiry. The level cannot change after creation.
@@ -325,7 +324,7 @@ export function CreatorForm({
         </section>
         <aside>
           <span className="overline">IMMUTABLE MARKET REVIEW</span>
-          <h2>{CHAIN_ENABLED && !t ? "Enter a level" : question(d)}</h2>
+          <QuestionTitle text={CHAIN_ENABLED && !t ? "Enter a level" : question(d)} />
           {CHAIN_ENABLED && <p>Creator-selected level {t ? (Number(t)/1e8).toFixed(2) : "—"} · no opening price feed. Missing settlement data can result in half-value payouts.</p>}
           <dl className="ticket-metrics">
             <dt>Last settlement sample</dt>
@@ -381,9 +380,7 @@ export function StrikePanel() {
       <div className="page-intro">
         <span className="overline">HSX → STRIKE → MARKETS</span>
         <h1>
-          Capacity for
-          <br />
-          your conviction.
+          HSX / STRIKE
         </h1>
         <p>
           Minting STRIKE consumes HSX. One STRIKE creates one canonical market.

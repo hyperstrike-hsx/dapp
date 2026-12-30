@@ -16,11 +16,13 @@ export function NativePortfolio({
   onSelect,
   onNotice,
   creatorOnly = false,
+  onPaper,
 }: {
   records: NativeRecord[];
   onSelect: (r: NativeRecord) => void;
   onNotice: (s: string) => void;
   creatorOnly?: boolean;
+  onPaper?: () => void;
 }) {
   const [holdings, setHoldings] = useState<Holding[]>([]),
     [loaded, setLoaded] = useState(false),
@@ -123,28 +125,32 @@ export function NativePortfolio({
   };
   return (
     <section className="activity-feed onchain-portfolio">
-      <span className="overline">HYPEREVM / USDC</span>
-      <h3>
-        {creatorOnly ? "Your native markets & fees" : "Onchain positions"}
-      </h3>
-      <p>
-        Verified factory markets only. Separate from the browser-local paper
-        ledger.
-      </p>
-      <button
-        className="primary"
-        disabled={busy || !nativeConfig.factory}
-        onClick={refresh}
-      >
-        {busy ? "READING CHAIN…" : "CONNECT & REFRESH POSITIONS"}
-      </button>
-      {!nativeConfig.factory && (
-        <p className="chain-unavailable">
-          Live portfolio is not available yet. Paper positions and sports
-          receipts are accessible in their own tabs; no wallet connection is
-          required.
-        </p>
-      )}
+      <header className="ledger-heading">
+        <div>
+          <span className="desk-label">HyperEVM / USDC</span>
+          <h3>{creatorOnly ? "Creator earnings" : "Onchain positions"}</h3>
+          <p>
+            {nativeConfig.factory
+              ? creatorOnly
+                ? "Connect your wallet to check market fees and redeemable liquidity."
+                : "Connect your wallet to view positions in verified HyperEVM markets."
+              : creatorOnly
+                ? "Markets and fees will appear here when onchain trading opens."
+                : "Onchain trading is unavailable. Paper trades need no wallet."}
+          </p>
+        </div>
+        {nativeConfig.factory ? (
+          <button className="primary" disabled={busy} onClick={refresh}>
+            {busy ? "READING CHAIN…" : loaded ? "REFRESH" : "CONNECT WALLET"}
+          </button>
+        ) : (
+          onPaper && (
+            <button className="secondary" onClick={onPaper}>
+              View paper trades →
+            </button>
+          )
+        )}
+      </header>
       {loaded && !holdings.length && (
         <p>
           No positions found among indexed native markets for{" "}

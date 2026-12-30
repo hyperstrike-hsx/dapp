@@ -1068,16 +1068,6 @@ body {
   border: 1px solid var(--line);
   background: #111c1f;
 }
-.onchain-portfolio .overline {
-  margin-bottom: 14px;
-}
-.onchain-portfolio .chain-unavailable {
-  border-left: 2px solid var(--orange);
-  padding-left: 16px;
-  font-size: 13px;
-  margin-top: 24px;
-  max-width: 600px;
-}
 .activity-feed > div {
   font-size: 12px;
   line-height: 1.6;

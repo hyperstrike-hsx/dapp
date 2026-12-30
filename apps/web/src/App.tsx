@@ -1,3 +1,4 @@
+import { QuestionTitle } from "./QuestionTitle";
 import "./arrival.css";
 import { MarketProgress } from "./MarketProgress";
 import { getCollection, subscribeFinishes } from "./range/families";
@@ -33,7 +34,7 @@ import type {
   VoteCount,
   VoteSide,
 } from "./types";
-import { signer } from "./nativeClient";
+import { nativeConfig, signer } from "./nativeClient";
 import { RangeOverlay } from "./RangeOverlay";
 import { HsxChartPanel } from "./HsxChartPanel";
 import {
@@ -68,6 +69,7 @@ import "./native.css";
 import "./terminal.css";
 import "./ui.css";
 import "./predictions.css";
+import "./desk.css";
 import { CHAIN_ENABLED } from "./dataMode";
 import { listMarkets, latestPrices } from "./chainRead";
 import {
@@ -633,7 +635,6 @@ export default function App() {
       ) ?? first,
   );
   const focusMarket = spotlightMarkets[slide];
-  const [lead, condition] = focusMarket.question.split(focusMarket.name);
   const indexPrediction = spotlightMarkets.find(
     (m) =>
       m.name === indexDetail && m.definition.tradeCloseTime > Date.now() / 1000,
@@ -995,11 +996,7 @@ export default function App() {
                   <div className="desk-label">
                     Featured prediction <span>Paper USD</span>
                   </div>
-                  <h1 aria-live="polite">
-                    {lead}
-                    <em>{focusMarket.name}</em>
-                    {condition}
-                  </h1>
+                  <QuestionTitle text={focusMarket.question} ticker={focusMarket.name} />
                   <button
                     className="desk-link"
                     onClick={() => openIndex(focusMarket.name)}
@@ -1122,7 +1119,7 @@ export default function App() {
           {view === "Indexes" && (
             <>
               <div
-                className="page-intro"
+                className="page-intro index-intro"
                 style={
                   indexDetail
                     ? {
@@ -1134,8 +1131,7 @@ export default function App() {
                 <span className="overline">CS2 MARKET DATA</span>
                 <h1>{indexDetail ?? "Skin indexes"}</h1>
                 <p>
-                  Each index tracks a group of skins or cases. Compare how their
-                  asking prices moved over the same period.
+                  {indexDetail ? INDEXES.find(i=>i.ticker===indexDetail)?.name : "Compare asking prices across five CS2 skin and case baskets."}
                 </p>
                 <button
                   className="desk-link"
@@ -1151,20 +1147,7 @@ export default function App() {
                   →
                 </button>
               </div>
-              <section className="index-sources">
-                <strong>Price sources {indicativeFeed?.venues?.length ? `· ${indicativeFeed.venues.filter(v=>v.ok).length}/${indicativeFeed.venues.length} responded at last update` : ""}</strong>
-                <div>{indicativeFeed?.venues?.map(v => (
-                  <span key={v.id} data-ok={v.ok}>{v.label}{v.ok ? "" : " · unavailable"}</span>
-                )) ?? "Waiting for venue data"}</div>
-                <details>
-                  <summary>How prices, basket dates and returns work</summary>
-                  <p>The basket date records which items count, how much each one counts and each marketplace’s starting ask. Prices keep updating. A new basket picks up at the old index level.</p>
-                  <p>Each marketplace is measured against its own starting ask. After removing outliers we need at least three direct sources per item. We take a median weighted by listing depth, with a 40% limit per source. These are asking prices, not completed sales.</p>
-                  <p>At a 2% starting weight, a 10% rise in one skin adds 0.2% to the starting index if everything else stays still. The 24H return compares the latest reading with one day earlier, regardless of the basket date.</p>
-                  <a href="/data/launch-baskets.csv" download>Download the December 28, 2026 launch weights and opening asks (CSV)</a>
-                </details>
-              </section>
-              <IndexBoard indexes={indicativeFeed?.indexes??[]} detail={!!indexDetail}>
+              <IndexBoard indexes={indicativeFeed?.indexes??[]} detail={indexDetail} onIndex={openIndex}>
               {indexDetail ? (
                 <IndexDetail
                   ticker={indexDetail}
@@ -1211,6 +1194,20 @@ export default function App() {
                 </div>
               )}
               </IndexBoard>
+              <section className="index-sources">
+                <strong>Price sources {indicativeFeed?.venues?.length ? `· ${indicativeFeed.venues.filter(v=>v.ok).length}/${indicativeFeed.venues.length} responded at last update` : ""}</strong>
+                <div>{indicativeFeed?.venues?.map(v => (
+                  <span key={v.id} data-ok={v.ok}>{v.label}{v.ok ? "" : " · unavailable"}</span>
+                )) ?? "Waiting for venue data"}</div>
+                <details>
+                  <summary>How prices, basket dates and returns work</summary>
+                  <p>The basket date records which items count, how much each one counts and each marketplace’s starting ask. Prices keep updating. A new basket picks up at the old index level.</p>
+                  <p>Each marketplace is measured against its own starting ask. After removing outliers we need at least three direct sources per item. We take a median weighted by listing depth, with a 40% limit per source. These are asking prices, not completed sales.</p>
+                  <p>At a 2% starting weight, a 10% rise in one skin adds 0.2% to the starting index if everything else stays still. The 24H return compares the latest reading with one day earlier, regardless of the basket date.</p>
+                  <a href="/data/launch-baskets.csv" download>Download the December 28, 2026 launch weights and opening asks (CSV)</a>
+                </details>
+              </section>
+
             </>
           )}
           {view === "Create" && (
@@ -1239,12 +1236,13 @@ export default function App() {
                 )}
                 <span className="ledger-status">
                   {portfolioTab === "Onchain"
-                    ? "WALLET-VERIFIED HOLDINGS"
+                    ? nativeConfig.factory ? "HYPEREVM · USDC" : "ONCHAIN UNAVAILABLE"
                     : "LOCAL RECORDS · NO REAL FUNDS"}
                 </span>
               </div>
               {portfolioTab === "Onchain" && (
                 <NativePortfolio
+                  onPaper={() => setPortfolioTab("Paper")}
                   records={nativeMarkets}
                   onSelect={setNativeSelected}
                   onNotice={setNotice}
@@ -1271,34 +1269,33 @@ export default function App() {
             <>
               <div className="page-intro">
                 <span className="overline">
-                  BUILD THE MARKET. EARN YOUR SHARE.
+                  CREATOR GUIDE
                 </span>
                 <h1>
-                  Conviction
-                  <br />
-                  creates liquidity.
+                  Market creators
                 </h1>
                 <p>
                   Creators choose a canonical index slot, burn one STRIKE and
                   seed liquidity. The oracle controls settlement. You earn 30%
                   of trading fees.
                 </p>
+                <button className="desk-link" onClick={() => nav("Create")}>Open market builder →</button>
               </div>
               <div className="creator-steps">
                 {[
                   [
                     "01",
-                    "Find the opening",
+                    "Set the terms",
                     "Choose an index, direction, fixed index level and expiry.",
                   ],
                   [
                     "02",
-                    "Commit capacity",
+                    "Claim a slot",
                     "Mint STRIKE with HSX and HYPE. Claim a slot for one STRIKE.",
                   ],
                   [
                     "03",
-                    "Let the market work",
+                    "Collect fees",
                     "Earn 30% of trading fees after skin discounts. Claim accrued fees independently of trading pauses.",
                   ],
                 ].map(([n, t, p]) => (
@@ -1309,17 +1306,13 @@ export default function App() {
                   </section>
                 ))}
               </div>
-              <button className="primary" onClick={() => nav("Create")}>
-                EXPLORE YOUR FIRST MARKET ↗
-              </button>
-              <div className="empty-state">
-                <NativePortfolio
-                  creatorOnly
-                  records={nativeMarkets}
-                  onSelect={setNativeSelected}
-                  onNotice={setNotice}
-                />
-              </div>
+
+              <NativePortfolio
+                creatorOnly
+                records={nativeMarkets}
+                onSelect={setNativeSelected}
+                onNotice={setNotice}
+              />
             </>
           )}
           {view === "HSX / STRIKE" && <StrikePanel />}
@@ -1398,6 +1391,7 @@ export default function App() {
       {selected && (
         <TradeTicket
           key={selected.id}
+          balance={ledger.balance}
           familyCount={paperFamilies}
           market={selected}
           index={indicative[selected.definition.indexId]}

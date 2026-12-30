@@ -33,10 +33,23 @@ export function PaperPortfolio({
       position,
       market,
       tradable,
-      ...positionMetrics(position, reserves[position.marketId], tradable, feeBps),
+      ...positionMetrics(
+        position,
+        reserves[position.marketId],
+        tradable,
+        feeBps,
+      ),
     };
   });
   const cost = rows.reduce((sum, row) => sum + row.cost, 0);
+  const complete = rows.every((r) => r.exitValue !== null);
+  const net = complete
+    ? rows.reduce((sum, r) => sum + r.exitValue!, 0) - cost
+    : null;
+  const yesCost = rows.reduce(
+    (sum, r) => sum + (r.position.side === "YES" ? r.cost : 0),
+    0,
+  );
   const visible = rows
     .filter((r) => filter === "ALL" || r.position.side === filter)
     .sort((a, b) =>
@@ -53,58 +66,80 @@ export function PaperPortfolio({
           <small>Simulated USD · No real funds</small>
         </div>
         <div>
-          <span>OPEN POSITIONS</span>
-          <b>{positions.length.toString().padStart(2, "0")}</b>
-          <small>Across your index predictions</small>
-        </div>
-        <div>
-          <span>REMAINING COST BASIS</span>
+          <span>Cost basis</span>
           <b>${human(cost)}</b>
-          <small>Excludes positions already sold</small>
+          <small>
+            {positions.length}{" "}
+            {positions.length === 1 ? "position" : "positions"}
+          </small>
         </div>
-      </div>
-      <div className="position-toolbar">
         <div>
-          <h2>
-            Your positions <span>{positions.length}</span>
-          </h2>
-          <p>The thesis. The exposure. The next move.</p>
-        </div>
-        <div className="position-controls">
-          <div className="segment-control" aria-label="Filter positions">
-            {(["ALL", "YES", "NO"] as const).map((f) => (
-              <button
-                key={f}
-                aria-pressed={filter === f}
-                onClick={() => setFilter(f)}
-              >
-                {f === "ALL" ? "All outcomes" : f}
-              </button>
-            ))}
-          </div>
-          <select
-            aria-label="Sort positions"
-            value={sort}
-            onChange={(e) => setSort(e.target.value)}
+          <span>Unrealized P&amp;L</span>
+          <b
+            data-trend={net === null || !net ? "flat" : net > 0 ? "up" : "down"}
           >
-            <option value="recent">Recent first</option>
-            <option value="cost">Largest cost first</option>
-          </select>
+            {net === null
+              ? "—"
+              : (net < 0 ? "−" : net > 0 ? "+" : "") +
+                "$" +
+                human(Math.abs(net))}
+          </b>
+          <small>
+            {complete ? "After estimated exit fees" : "Some quotes unavailable"}
+          </small>
         </div>
       </div>
+      {cost > 0 && (
+        <div className="allocation">
+          <div>
+            <b>YES · ${human(yesCost)}</b>
+            <span>Cost by outcome</span>
+            <b>NO · ${human(cost - yesCost)}</b>
+          </div>
+          <div aria-hidden="true">
+            <i style={{ width: (100 * yesCost) / cost + "%" }} />
+          </div>
+        </div>
+      )}
+      {positions.length > 0 && (
+        <div className="position-toolbar">
+          <div>
+            <h2>
+              Your positions <span>{positions.length}</span>
+            </h2>
+            <p>Exit estimates include fees and price impact.</p>
+          </div>
+          <div className="position-controls">
+            <div className="segment-control" aria-label="Filter positions">
+              {(["ALL", "YES", "NO"] as const).map((f) => (
+                <button
+                  key={f}
+                  aria-pressed={filter === f}
+                  onClick={() => setFilter(f)}
+                >
+                  {f === "ALL" ? "All outcomes" : f}
+                </button>
+              ))}
+            </div>
+            <select
+              aria-label="Sort positions"
+              value={sort}
+              onChange={(e) => setSort(e.target.value)}
+            >
+              <option value="recent">Recent first</option>
+              <option value="cost">Largest cost first</option>
+            </select>
+          </div>
+        </div>
+      )}
       {!positions.length ? (
         <div className="portfolio-empty">
           <div className="empty-reticle" aria-hidden="true">
             ＋
           </div>
-          <span className="overline">
-            NO POSITIONS. PLENTY OF POSSIBILITIES.
-          </span>
-          <h2>What’s your read on the market?</h2>
-          <p>
-            Take a paper position on the CS2 economy. Track your entry, review
-            your exposure, and practice an exit before going live.
-          </p>
+          <span className="overline">PAPER TRADING</span>
+          <h2>Make a prediction</h2>
+          <p>Choose YES or NO on a market to track your first position here.</p>
           <button className="primary" onClick={onExplore}>
             EXPLORE MARKETS ↗
           </button>
@@ -193,7 +228,7 @@ export function PaperPortfolio({
                     row.market && onSelect(row.market, row.position.side)
                   }
                 >
-                  MANAGE ↗
+                  SELL ↗
                 </button>
               </footer>
             </article>

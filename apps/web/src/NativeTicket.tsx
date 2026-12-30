@@ -1,3 +1,5 @@
+import { QuestionTitle } from "./QuestionTitle";
+import { INDEXES } from "./markets";
 import { MarketProgress } from "./MarketProgress";
 import { readWalletQuote } from "@hyperstrike/sdk";
 import { SkinFees } from "./SkinFees";
@@ -42,6 +44,7 @@ export function NativeTicket({
   onClose: () => void;
   onNotice: (s: string) => void;
 }) {
+  const basket = INDEXES.find(i=>i.indexId === record.definition.indexId);
   const [side, setSide] = useState<0 | 1>(0),
     [action, setAction] = useState<"BUY" | "SELL">("BUY"),
     [amount, setAmount] = useState("25"),
@@ -146,8 +149,10 @@ export function NativeTicket({
         >
           ×
         </button>
-        <span className="overline">HYPEREVM / NATIVE MARKET</span>
-        <h2>{question(record.definition)}</h2>
+        <header className="ticket-head" style={basket ? {backgroundImage:`linear-gradient(90deg,#101b1e 24%,#101b1ed9 55%,#101b1e69),url(/indexes/${basket.ticker.slice(3).toLowerCase()}.png)`}:undefined}>
+          <span className="overline">HYPEREVM / {quote ? "Review quote" : "Build order"}</span>
+          <QuestionTitle text={question(record.definition)} />
+        </header>
         <p className="ticket-disclosure">
           {CHAIN_ENABLED && record.definition.template==="LEVEL" && <>Exact level {formatUnits(record.definition.thresholdE8,8)} points<br /></>}
           Creator {record.creator}

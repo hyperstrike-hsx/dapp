@@ -33,12 +33,18 @@ export function LegacyArchive() {
   };
   return (
     <section className="activity-feed onchain-portfolio">
-      <h3>Historical portfolio archive</h3>
-      <p>
-        Older skin and World Cup records remain unchanged. They are not migrated
-        into index positions or treated as verified onchain holdings.
-      </p>
-      {records.length ? (
+      <header className="ledger-heading">
+        <div>
+          <span className="desk-label">Local records</span>
+          <h3>Trade archive</h3>
+          <p>
+            {records.length
+              ? "Older skin and World Cup records are stored separately from your index positions."
+              : "No historical trades are saved in this browser."}
+          </p>
+        </div>
+      </header>
+      {records.length > 0 && (
         <>
           <button className="secondary" onClick={() => setOpen(!open)}>
             {open ? "HIDE" : "VIEW"} HISTORICAL RECORDS
@@ -59,8 +65,6 @@ export function LegacyArchive() {
               </details>
             ))}
         </>
-      ) : (
-        <p>No historical records in this browser.</p>
       )}
     </section>
   );

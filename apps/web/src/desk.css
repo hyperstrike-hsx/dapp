@@ -1,0 +1,596 @@
+/* Price history and basket navigation */
+.analytics,
+.allocation,
+.order-review {
+  --edge: #9cdbce30;
+  background: linear-gradient(115deg, #112528, #0a1518 72%);
+  border: 1px solid var(--edge);
+  padding: clamp(16px, 2vw, 28px);
+  margin: 16px 0;
+}
+.basket-picker {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+.basket-picker button {
+  position: relative;
+  overflow: hidden;
+  text-align: left;
+  background: #081113;
+  font:
+    700 19px "Barlow Condensed",
+    Impact,
+    sans-serif;
+  color: #bed1cf;
+  padding: 16px;
+  border: 1px solid var(--edge);
+  isolation: isolate;
+}
+.basket-picker img {
+  position: absolute;
+  inset: 0 0 0 auto;
+  height: 100%;
+  width: 67%;
+  object-fit: cover;
+  mask-image: linear-gradient(90deg, transparent, black);
+  z-index: -1;
+  opacity: 0.72;
+}
+.basket-picker button:hover,
+.basket-picker button[aria-pressed="true"] {
+  border-color: var(--mint);
+  color: var(--mint);
+  background: #12322f;
+}
+.basket-picker button[aria-pressed="true"] img {
+  opacity: 1;
+}
+.analytics .index-controls button {
+  min-height: 36px;
+  padding: 8px 14px;
+}
+.analytics .preview-summary {
+  padding: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 20px;
+  align-items: center;
+}
+.analytics .preview-summary > :not(strong):not(.preview-metrics) {
+  grid-column: 1/-1;
+}
+.analytics .preview-summary > strong {
+  font:
+    700 clamp(38px, 4vw, 60px) / 1.12 "Barlow Condensed",
+    Impact,
+    sans-serif;
+  letter-spacing: -0.02em;
+}
+.analytics .preview-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.analytics .preview-metrics span {
+  font-size: 15px;
+}
+.analytics .preview-summary > small {
+  margin-top: 8px;
+}
+.analytics .preview-label,
+.inspect-chart,
+.analytics .preview-summary > small,
+.allocation {
+  font: 11px/1.5 var(--mono);
+  color: #abbbba;
+}
+.inspect-chart {
+  min-width: 0;
+  margin: 12px 0 0;
+}
+.readout,
+.allocation > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.readout b {
+  color: var(--mint);
+  font-size: 14px;
+}
+.plot-wrap {
+  display: flex;
+  gap: 12px;
+  margin: 6px 0;
+}
+.plot {
+  flex: 1;
+  position: relative;
+  cursor: crosshair;
+  touch-action: pan-y;
+  min-width: 0;
+  overflow: hidden;
+}
+.plot .preview-chart {
+  height: clamp(188px, 25vh, 320px);
+  margin: 0;
+  background:
+    linear-gradient(0deg, #7cefdc09, transparent),
+    repeating-linear-gradient(90deg, #aadfd611 0 1px, transparent 1px 12.5%);
+}
+.plot input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+  width: 100%;
+  inset: 0;
+}
+.plot:focus-within {
+  outline: 2px solid var(--mint);
+  outline-offset: 3px;
+}
+.plot i {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  height: 10px;
+  width: 10px;
+  border: 2px solid #d5fff3;
+  border-radius: 50%;
+  background: #167165;
+  box-shadow: 0 0 15px #8ef5e3;
+}
+.plot i:before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  height: 800px;
+  top: -400px;
+  border-left: 1px dashed #adf9e48c;
+}
+.scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: right;
+  padding: 0;
+  line-height: 1;
+}
+.scale span:only-child {
+  margin: auto;
+}
+.plot-wrap {
+  position: relative;
+}
+.scale span {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+  background: #0b171b;
+  padding: 3px;
+}
+.scale {
+  width: 9ch;
+}
+.scale span:first-child {
+  top: 10%;
+}
+.scale span:nth-child(2),
+.scale span:only-child {
+  top: 50%;
+}
+.scale span:nth-child(3) {
+  top: 90%;
+}
+.inspect-chart .chart-caption {
+  display: flex;
+  justify-content: space-between;
+  font: inherit;
+  margin: 0 0 6px;
+}
+.index-detail .preview-detail {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.index-detail .preview-detail > div:first-child {
+  max-width: 85ch;
+}
+.native-app .index-ranks .desk-link {
+  white-space: nowrap;
+}
+.index-detail-card .preview-chart {
+  height: 92px;
+}
+.native-content .index-sources {
+  margin: 24px 0;
+}
+.native-content > .page-intro {
+  padding-block: 22px;
+}
+.native-content > .page-intro h1,
+.native-ticket h2,
+.spot-copy h1,
+.position-card h3,
+.native-content h2 {
+  text-wrap: balance;
+  line-height: 1.04;
+}
+.native-content:has(.creator-form) > .page-intro {
+  background-image:
+    linear-gradient(90deg, #0b1619 20%, #0b1619dc 50%, #0b16194a),
+    url(/maps/foundry.jpg);
+}
+.native-content:has(.creator-steps) > .page-intro {
+  background-image:
+    linear-gradient(90deg, #0b1619 20%, #0b1619dc 50%, #0b16194a),
+    url(/indexes/glove10.png);
+}
+.native-content:has(.strike-layout) > .page-intro {
+  background-image:
+    linear-gradient(90deg, #0b1619 20%, #0b1619dc 50%, #0b16194a),
+    url(/maps/eclipse.jpg);
+}
+/* Order composition and review */
+.native-ticket .ticket-head {
+  background-size: cover;
+  background-position: center;
+  border-bottom: 1px solid var(--line);
+  padding-block: 20px;
+  text-shadow: 0 2px 6px #000;
+}
+.native-ticket .ticket-head .overline {
+  display: block;
+  font: 600 11px var(--mono);
+  letter-spacing: 0.04em;
+}
+.native-ticket .ticket-close {
+  background: #081313db;
+  color: var(--paper);
+}
+.native-ticket .ticket-head .index-badge {
+  display: none;
+}
+.native-ticket h2 {
+  font-size: 30px;
+  margin: 16px 0 8px;
+  max-width: 92%;
+}
+.native-ticket .ticket-expiry {
+  color: #d8e6e2;
+  margin: 0;
+}
+.native-ticket .trade-tabs {
+  margin: 14px 0;
+}
+.native-ticket .trade-tabs button,
+.native-ticket .amount-chips button {
+  min-height: 40px;
+}
+.native-ticket .trade-tabs button.active {
+  box-shadow: inset 0 -2px var(--mint);
+  color: var(--mint);
+}
+.native-ticket .outcome-buttons .active.yes {
+  background: var(--mint);
+  color: #0a201d;
+}
+.native-ticket .outcome-buttons .active.no {
+  background: #f59b90;
+  color: #3a1513;
+}
+.native-ticket .outcome-buttons .active :is(span, b) {
+  color: inherit;
+}
+.native-ticket .native-input input {
+  font-size: 25px;
+  padding: 9px 14px;
+}
+.native-ticket .ticket-body {
+  overscroll-behavior: contain;
+}
+.native-ticket .ticket-payout {
+  margin-block: 14px;
+}
+.native-ticket .ticket-foot {
+  padding-block: 14px max(14px, env(safe-area-inset-bottom));
+}
+.order-review strong {
+  display: block;
+  font:
+    700 44px "Barlow Condensed",
+    Impact,
+    sans-serif;
+  margin: 12px 0;
+}
+.order-review p {
+  font-size: 15px;
+  margin: 0 0 8px;
+}
+/* Position management */
+.paper-portfolio .portfolio-summary {
+  margin-bottom: 14px;
+}
+.paper-portfolio .portfolio-summary span {
+  text-transform: uppercase;
+}
+.paper-portfolio .portfolio-summary > div {
+  border-top: 2px solid #81b9ae66;
+}
+.paper-portfolio .portfolio-summary .balance-stat {
+  background: linear-gradient(115deg, #b9f1e0, #8cd8c9);
+  color: #092321;
+}
+.allocation {
+  padding: 16px 20px;
+  margin: 0 0 26px;
+}
+.allocation b:first-child {
+  color: var(--mint);
+}
+.allocation b:last-child {
+  color: var(--down);
+}
+.allocation > div:last-child {
+  background: var(--down);
+  margin-top: 10px;
+}
+.allocation i {
+  display: block;
+  height: 5px;
+  background: var(--mint);
+}
+.paper-portfolio .position-card {
+  background: linear-gradient(145deg, #132427, #0c1619);
+}
+.paper-portfolio .position-card footer button {
+  min-height: 42px;
+}
+.paper-portfolio .portfolio-empty {
+  background:
+    linear-gradient(90deg, #091618f0, #091618ae, #091618f0),
+    url(/maps/foundry.jpg) center/cover;
+}
+@media (max-width: 760px) {
+  .analytics {
+    padding: 12px;
+  }
+  .basket-picker {
+    gap: 4px;
+  }
+  .basket-picker button {
+    font-size: clamp(11px, 3.55vw, 16px);
+    text-align: center;
+    padding: 34px 0 6px;
+  }
+  .basket-picker img {
+    width: 100%;
+    height: 36px;
+    mask-image: linear-gradient(0deg, transparent, black 45%);
+  }
+  .analytics .index-controls {
+    margin-block: 10px;
+  }
+  .analytics .index-controls button {
+    padding: 6px;
+  }
+  .analytics .preview-summary {
+    display: block;
+  }
+  .analytics .preview-summary > strong {
+    display: block;
+  }
+  .analytics .preview-metrics {
+    gap: 6px 12px;
+  }
+  .analytics .preview-metrics span {
+    font-size: 12px;
+  }
+  .analytics .readout,
+  .inspect-chart,
+  .analytics .preview-summary > small,
+  .allocation {
+    font-size: 10px;
+  }
+  .readout b {
+    font-size: 12px;
+  }
+  .inspect-chart .chart-caption {
+    flex-wrap: nowrap;
+  }
+  .inspect-chart .chart-caption span:last-child {
+    text-align: right;
+  }
+  .plot-wrap {
+    gap: 4px;
+  }
+  .scale {
+    width: 8ch;
+  }
+  .native-ticket .ticket-head {
+    padding-block: 16px;
+  }
+  .native-ticket h2 {
+    font-size: 24px;
+  }
+  .native-ticket .ticket-expiry {
+    font-size: 11px;
+  }
+  .native-ticket.live-order {
+    padding: 18px;
+  }
+  .native-content > .page-intro p {
+    max-width: 95%;
+  }
+  .allocation {
+    padding: 12px;
+  }
+  .paper-portfolio .portfolio-summary b {
+    font-size: clamp(24px, 6.6vw, 36px);
+  }
+}
+@media (max-height: 520px) {
+  .native-ticket:not(.live-order) {
+    display: block;
+    overflow: auto;
+  }
+}
+.native-app .native-ticket.live-order .ticket-close {
+  z-index: 2;
+}
+.native-ticket.live-order .ticket-head {
+  margin: -28px -28px 16px;
+  padding: 24px 28px 12px;
+}
+.live-order .ticket-disclosure,
+.onchain-portfolio {
+  overflow-wrap: anywhere;
+}
+.native-app .onchain-portfolio {
+  padding: clamp(16px, 3vw, 34px);
+  border: 1px solid var(--line);
+  background: linear-gradient(120deg, #132728, #0c1619);
+}
+.native-app .onchain-portfolio h3 {
+  margin: 12px 0;
+  font-size: clamp(26px, 3vw, 36px);
+}
+.analytics .preview-metrics {
+  justify-content: flex-start;
+  gap: clamp(20px, 4vw, 70px);
+}
+.native-content > .index-intro {
+  padding-block: 16px;
+}
+.index-intro .desk-link {
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  .native-ticket.live-order .ticket-head {
+    margin: -18px -18px 16px;
+    padding: 18px;
+  }
+  .native-content > .index-intro {
+    padding: 14px 18px;
+    margin-bottom: 12px;
+  }
+  .native-content > .index-intro h1 {
+    font-size: 34px;
+    margin: 3px 0;
+  }
+  .native-content > .index-intro p,
+  .index-intro .overline {
+    display: none;
+  }
+  .analytics {
+    margin-top: 12px;
+  }
+  .analytics .preview-metrics {
+    gap: 14px;
+  }
+  .analytics .index-controls > div:first-child {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 4px;
+  }
+  .analytics .index-controls button {
+    flex: 1;
+    padding: 5px;
+    font-size: 10px;
+    min-width: 30px;
+  }
+  .analytics .plot .preview-chart {
+    height: clamp(145px, 21vh, 210px);
+  }
+}
+@media (max-width: 420px) {
+  .creator-form .form-pair {
+    grid-template-columns: 1fr;
+  }
+  .analytics .index-controls > div:first-child {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .order-review strong {
+    font-size: 30px;
+    overflow-wrap: anywhere;
+  }
+}
+
+.ledger-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  text-align: left;
+}
+.native-app .ledger-heading p {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 15px;
+  color: #b6c8c6;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.ledger-heading button {
+  flex: none;
+  min-height: 44px;
+}
+.ledger-heading + * {
+  margin-top: 20px;
+}
+.native-app .creator-steps {
+  gap: 12px;
+  margin: 0 0 18px;
+}
+.native-app .creator-steps section {
+  padding: clamp(18px, 2vw, 28px);
+  border-top: 1px solid #e8ad7070;
+}
+.native-app .creator-steps section > b {
+  display: block;
+  color: var(--orange);
+  font: 600 12px var(--mono);
+  letter-spacing: 0.1em;
+}
+.creator-steps section > b::before {
+  content: "STEP ";
+}
+.native-app .creator-steps h2 {
+  margin: 12px 0 8px;
+}
+.native-app .creator-steps p {
+  margin: 0;
+  line-height: 1.5;
+}
+@media (max-width: 760px) {
+  .ledger-heading {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .native-app .creator-steps section {
+    border-top: none;
+    border-left: 2px solid #e8ad7070;
+  }
+}
+@media (max-width: 760px) {
+  .native-footer nav {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0 8px;
+    width: 100%;
+  }
+  .native-footer nav button {
+    min-height: 40px;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .paper-portfolio .position-controls > * {
+    width: 100%;
+  }
+  .paper-portfolio .position-controls button {
+    flex: 1;
+    min-height: 40px;
+  }
+}

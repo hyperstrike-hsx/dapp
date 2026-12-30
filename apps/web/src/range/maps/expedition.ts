@@ -175,7 +175,7 @@ export function expedition(id: Site) {
             ? "tiled_floor_001"
             : "tiled_floor_001",
       beach ? 0xffefd7 : jungle ? 0x89724c : wardRoom ? 0xadbbb3 : 0x92878e,
-      beach ? 17 : wardRoom ? 8 : 24,
+      beach ? 26 : wardRoom ? 8 : 24,
     );
     ground.normalScale.setScalar(beach ? 0.84 : 1);
     if(beach) ground.userData.impact="sand";
@@ -226,14 +226,15 @@ export function expedition(id: Site) {
         beach ? 1.15 : jungle ? 0.86 : wardRoom ? 0.64 : 0.42,
       ),
     );
-    const props = createProps(kit, { seed: 64 });
+    const props = createProps(kit, { seed: 64, island: beach });
     let life: Life | undefined,
       scare: ((p: T.Vector3, energy: number) => void) | undefined;
     let footfall: ((p: T.Vector3, energy: number) => void) | undefined;
     const loader = new T.TextureLoader(options.loadingManager);
     if (outside) {
+      const heading = beach ? 2.52 : 1.75;
       const wind = createWind({
-        heading: 1.75,
+        heading,
         strength: beach ? 0.7 : 0.33,
         gustiness: 0.68,
       });
@@ -314,7 +315,7 @@ export function expedition(id: Site) {
           { detail: "mid", hit: false },
         );
         const reef = { limestone: limestone!, polyps: kit.track(surface(options, "polyps", 1.5)), time: { value: 0 } };
-        coastline(s, options, trees, reef, (parts,kind) => environment.registerBreakable?.(parts,kind));
+        coastline(s, options, trees, reef, props, life, heading, (parts,kind) => environment.registerBreakable?.(parts,kind));
         trees.place("fanPalm", [-20,-6.5,6.2,17].flatMap((z,i) =>
           [-12,-15,-17].map((x,j)=>({
             at: [x,0,z+j*.37] as Vec, scale:.69+.13*j, yaw: i*1.72+j, lean:.16,

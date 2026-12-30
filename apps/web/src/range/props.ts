@@ -1217,7 +1217,7 @@ function paintLabel(P: Painter, x: number, y: number, w: number, h: number, art:
   P.grain(x, y, w, h, { colour: 0.14, size: 1.5 });
 }
 
-function paintSmalls(scale: number, grain: Grain, anisotropy: number): Maps {
+function paintSmalls(scale: number, grain: Grain, anisotropy: number, island = false): Maps {
   const P = new Painter(SMALLS_W, SMALLS_H, scale, scale / 2, grain), c = P.a, random = rng(2207);
   P.ink("rgb(120,120,120)", [0, 0.6, 0], 0.5).rect(0, 0, SMALLS_W, SMALLS_H);
   const liquid = (x: number, y: number, w: number, h: number) => {
@@ -1248,6 +1248,16 @@ function paintSmalls(scale: number, grain: Grain, anisotropy: number): Maps {
     }
   };
 
+  // Keep the existing closure, foil, normal and liquid atlas coordinates.
+  const islandLabel = (art: LabelArt, k: number, names: string[], tag: string, crest: Crest) => {
+    if (!island) return;
+    Object.assign(art, {
+      brand: names[k], tag, crest, small: "BOTTLED ON MAHÉ|ANSE ROYALE · SEYCHELLES",
+      paper: ["#ffe4a3", "#103e46", "#fff4d8"][k],
+      ink: ["#5e271d", "#ffedbb", "#133f46"][k],
+      accent: ["#c25024", "#ffae50", "#148885"][k],
+    });
+  };
   // -- Wine: label, capsule, cork end ------------------------------------------------------------
   const wines: Array<[LabelArt, string, string]> = [
     [{ layout: "classic", paper: "rgb(238,230,208)", ink: "rgb(40,26,22)", accent: "rgb(150,112,40)", brand: "CHÂTEAU SILVER I", font: SERIF, tag: "Grand Vin de Garde", small: "MIS EN BOUTEILLE AU SPAWN|1999 · 75 cl · 12,5% vol", crest: "shield", foil: true }, "rgb(92,18,26)", "rgb(190,150,60)"],
@@ -1255,6 +1265,7 @@ function paintSmalls(scale: number, grain: Grain, anisotropy: number): Maps {
     [{ layout: "classic", paper: "rgb(22,24,28)", ink: "rgb(214,186,112)", accent: "rgb(206,172,88)", brand: "JUAN DEAG", font: SERIF, tag: "Blanco Seco", small: "BODEGA JUAN DEAG · UN SOLO TIRO|75 cl · 12% vol", crest: "bird", foil: true }, "rgb(196,160,70)", "rgb(240,226,170)"],
   ];
   wines.forEach(([art, foil, band], k) => {
+    islandLabel(art, k, ["TIDE ROSÉ", "SUNSET", "LA DIGUE"], "Coastal reserve", "bird");
     const x = k * 256;
     paintLabel(P, x, 0, 256, 256, art);
     foilSide(x, 256, 192, 96, foil, band);
@@ -1268,6 +1279,7 @@ function paintSmalls(scale: number, grain: Grain, anisotropy: number): Maps {
     [{ layout: "bold", paper: "rgb(238,242,246)", ink: "rgb(24,52,120)", accent: "rgb(24,52,120)", brand: "NO STOP", font: BLOCK, tag: "CRYSTAL VODKA", small: "TRIPLE FILTERED · 70 cl · 40% vol", crest: "diamond" }, "rgb(196,200,206)", "rgb(30,60,130)"],
   ];
   spirits.forEach(([art, cap, band], k) => {
+    islandLabel(art, k, ["TRADE WINDS", "MAHÉ", "GRANITE BAY"], "Island cane rum", "anchor");
     const x = 768 + k * 256;
     paintLabel(P, x, 0, 224, 288, art);
     liquid(x + 228, 8, 24, 240);
@@ -1281,6 +1293,7 @@ function paintSmalls(scale: number, grain: Grain, anisotropy: number): Maps {
     [{ layout: "band", paper: "rgb(240,234,220)", ink: "rgb(24,20,18)", accent: "rgb(150,26,22)", brand: "SHADOW DAGGERS", font: BLOCK, tag: "Dark Soy Sauce", small: "NOBODY'S FIRST PICK|150 ml", crest: "drop" }, "rgb(24,22,22)", "rgb(170,36,28)"],
   ];
   sauces.forEach(([art, cap, band], k) => {
+    islandLabel(art, k, ["EMBER", "RED REEF", "PIRI PIRI"], "Creole chilli", "flame");
     const x = 1536 + k * 168;
     paintLabel(P, x, 0, 168, 128, art);
     fluted(x, 128, 104, 64, cap, 30, 0.05, 0.25);
@@ -1294,6 +1307,7 @@ function paintSmalls(scale: number, grain: Grain, anisotropy: number): Maps {
     [{ layout: "oval", paper: "rgb(28,26,26)", ink: "rgb(204,170,84)", accent: "rgb(204,170,84)", brand: "OVERTIME", font: SERIF, weight: "bold", tag: "EXPORT STOUT", small: "33 cl · 6,5% vol", crest: "anchor", foil: true }, "rgb(24,22,22)", "rgb(204,170,84)"],
   ];
   beers.forEach(([art, cap, mark], k) => {
+    islandLabel(art, k, ["CORAL", "REEF BREAK", "SUNDOWN"], "Lagoon lager", "sun");
     const x = k * 384, y = 384;
     paintLabel(P, x, y, 384, 192, art.layout === "oval" && k === 2 ? { ...art, ink: "rgb(204,170,84)", paper: "rgb(28,26,26)" } : art);
     if (k === 2) { c.fillStyle = "rgb(28,26,26)"; fitText(c, art.brand, x + 192, y + 192 * 0.51, 384 * 0.84, 192 * 0.22, art.font, "bold"); }
@@ -1309,8 +1323,9 @@ function paintSmalls(scale: number, grain: Grain, anisotropy: number): Maps {
     [{ layout: "bold", paper: "rgb(250,246,236)", ink: "rgb(26,60,140)", accent: "rgb(236,120,24)", brand: "ONE TAP", font: BLOCK, tag: "ORANGE", small: "WITH REAL JUICE · 250 ml", crest: "drop" }, "rgb(26,60,140)", "rgb(250,246,236)"],
   ];
   sodas.forEach(([art, cap, mark], k) => {
+    islandLabel(art, k, ["SUNRIPE", "MANGO", "SALT LIME"], "Sparkling fruit", "leaf");
     const x = 1152 + k * 256, y = 384;
-    if (k === 0) { P.ink("rgb(196,32,30)", [0, 0.6, 0], 0.5).rect(x, y, 256, 160); c.fillStyle = "rgb(250,246,240)"; fitText(c, "Decoy", x + 128, y + 62, 220, 76, SCRIPT, "bold"); c.fillRect(x + 30, y + 104, 196, 3); fitText(c, "C O L A", x + 128, y + 126, 200, 24, SANS, "bold"); fitText(c, "SOUNDS LIKE THE REAL THING · 250 ml", x + 128, y + 148, 220, 10, SANS); }
+    if (!island && k === 0) { P.ink("rgb(196,32,30)", [0, 0.6, 0], 0.5).rect(x, y, 256, 160); c.fillStyle = "rgb(250,246,240)"; fitText(c, "Decoy", x + 128, y + 62, 220, 76, SCRIPT, "bold"); c.fillRect(x + 30, y + 104, 196, 3); fitText(c, "C O L A", x + 128, y + 126, 200, 24, SANS, "bold"); fitText(c, "SOUNDS LIKE THE REAL THING · 250 ml", x + 128, y + 148, 220, 10, SANS); }
     else { P.ink(k === 1 ? "rgb(250,240,170)" : "rgb(250,246,236)", [0, 0.6, 0], 0.5).rect(x, y, 256, 160); paintLabel(P, x, y, 256, 160, art); }
     discTop(x, y + 160, 64, cap, mark, "none", 0.8, art.brand[0]);
     fluted(x + 64, y + 160, 128, 32, cap, 21, 0.8, 0.3);
@@ -1985,7 +2000,7 @@ const lazy = <T>(make: () => T) => { let value: T | undefined; return () => (val
 /** The photographed boards lie along u, thirteen to the tile, with their middles on v = k / 13. */
 const PLANKS = 13, WOOD_TILE = 1.3;
 
-export function createProps(kit: Kit, options: { seed?: number } = {}): Props {
+export function createProps(kit: Kit, options: { seed?: number; island?: boolean } = {}): Props {
   const { high, anisotropy, track } = kit;
   const baseSeed = options.seed ?? 1;
   /** Segment count for the quality in use, kept even. */
@@ -2016,7 +2031,7 @@ export function createProps(kit: Kit, options: { seed?: number } = {}): Props {
     color: 0xffffff, roughness: 0.05, metalness: 0, envMapIntensity: 1.5, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   })), { glass: true }));
-  const smalls = lazy(() => patch(standard(keep(paintSmalls(px, grain(), anisotropy)), { color: 0xcfcfcf }), { mask: true, liquid: true }));
+  const smalls = lazy(() => patch(standard(keep(paintSmalls(px, grain(), anisotropy, options.island)), { color: 0xcfcfcf }), { mask: true, liquid: true }));
   const produce = lazy(() => patch(standard(keep(paintProduce(px, grain(), anisotropy)), { color: 0xd4d4d4 }), { mask: true, flesh: true }));
   const ceramic = finish("ceramic", () => patch(standard(keep(paintCeramic(px, grain(), anisotropy)), { envMapIntensity: 0.85 }), { mask: true, wear: { colour: new THREE.Color(0.2, 0.105, 0.06), roughness: 0.8, metalness: 0, scale: 3.1, soft: 0.5 }, noise: noiseMap() }));
   const kraft = finish("paper", () => patch(standard(keep(kraftTile(high ? 512 : 256, noise(), anisotropy)), { envMapIntensity: 0.6 }), { decal: { map: marks(), roughness: 0.72, fray: 0.3 }, noise: noiseMap() }));
