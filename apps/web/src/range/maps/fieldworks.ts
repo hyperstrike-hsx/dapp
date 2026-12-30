@@ -1,6 +1,5 @@
 import { fittedPart } from "../architecture";
 import * as T from "three";
-import { forestTexture } from "./ruin";
 
 import type { Transform } from "../kit";
 import type { SetDress } from "./expedition";
@@ -8,7 +7,13 @@ import type { Trees, TreeItem } from "../trees";
 
 // Clear the play space right up to the face of each sign. All the supporting
 // hardware sits behind its housing, including the back of the chart at spawn.
-export function mounts(s: SetDress, outdoor: boolean, tropical: boolean) {
+export function mounts(
+  s: SetDress,
+  outdoor: boolean,
+  tropical: boolean,
+  openFront = tropical,
+  clearCanal = false,
+) {
   const { box, put, photo, mat } = s;
   const cable = new T.CylinderGeometry(0.024, 0.024, 1, 6),
     brace = fittedPart("brace");
@@ -18,7 +23,7 @@ export function mounts(s: SetDress, outdoor: boolean, tropical: boolean) {
   );
   const band = mat(0x413b32, 0.44, 0.61),
     binding = mat(tropical ? 0xe6be82 : 0x958459);
-  const shaft = fittedPart("shrine", .15, 1, .15),
+  const shaft = fittedPart("shrine", 0.15, 1, 0.15),
     ring = new T.TorusGeometry(0.152, 0.023, 5, 14).rotateX(Math.PI / 2);
   function pile(x: number, z: number, h: number) {
     if (outdoor) {
@@ -35,6 +40,7 @@ export function mounts(s: SetDress, outdoor: boolean, tropical: boolean) {
     [1, -17, 3.6],
     [1, -23, 3.8],
   ]) {
+    if ((openFront && z === -11) || (clearCanal && side < 0 && z === -17)) continue;
     for (const k of [-1, 1]) {
       pile(side * 9.74, z + k * 1.95, h);
       box(post, side * 9.56, 2.52 + k * 0.45, z, 0.13, 0.16, 4.59);
@@ -88,35 +94,6 @@ export function mounts(s: SetDress, outdoor: boolean, tropical: boolean) {
 // local origin is the internode on the stem, with the tip pointing along +X.
 export function grove(s: SetDress, trees: Trees) {
   const { kit, rand, mat, put } = s;
-  const map = kit.track(forestTexture());
-  map.repeat.set(4, 1);
-  map.wrapT = T.ClampToEdgeWrapping;
-  const horizon = kit.track(
-    new T.MeshBasicMaterial({
-      map,
-      alphaTest: 0.5,
-      color: 0x869b89,
-      side: T.BackSide,
-    }),
-  );
-  // Shape the skyline, including the seam between the last and first tree.
-  const skyline = kit.track(new T.CylinderGeometry(33, 33, 26, 384, 1, true));
-  const pos = skyline.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    if (pos.getY(i) < 0) continue;
-    const a = Math.atan2(pos.getX(i), pos.getZ(i));
-    pos.setY(
-      i,
-      11 +
-        1.91 * Math.sin(5 * a) +
-        1.4 * Math.sin(17 * a) +
-        0.73 * Math.sin(53 * a) +
-        0.44 * Math.cos(141 * a),
-    );
-  }
-  const curtain = kit.place(new T.Mesh(skyline, horizon), 0, 11, -10, false);
-  curtain.scale.z = 1.48;
-  curtain.userData.infrastructure = true;
   const cane = mat(0x82934e),
     node = mat(0xadad66);
   const pole = new T.CylinderGeometry(0.018, 0.083, 1, 9);
@@ -216,6 +193,7 @@ export function grove(s: SetDress, trees: Trees) {
           ? 13 + rand() * 3
           : -32 - rand() * 3
         : 10 - (i % 36) * 1.1 + rand() * 2;
+    if (!back && side < 0 && z > -16 && z < 1) continue;
     if (!back && side > 0 && [1, -12, -25].some((k) => Math.abs(k - z) < 3.4))
       continue;
     for (let n = 0; n < 4; n++) {
@@ -266,6 +244,7 @@ export function grove(s: SetDress, trees: Trees) {
         : i % 4 < 2
           ? 13 + rand() * 3
           : -33 - rand() * 3;
+    if (i < 26 && x < 0 && z > -17 && z < 2) continue;
     canopy.push({
       at: [x, 0, z],
       yaw: i * 2.38,

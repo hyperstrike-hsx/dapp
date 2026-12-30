@@ -31,7 +31,7 @@ export function buildHorizon(options: RangeOptions, kit: Kit, space: boolean) {
     kit.high,
   );
   const sun = kit.sunLight({
-    color: space ? 0xb7e6ff : 0xffd8b8,
+    color: space ? 0xb7e6ff : 0xffeddb,
     intensity: space ? 2.45 : 3.18,
     toSun: new T.Vector3(
       space ? 0.58 : -0.58,
@@ -41,9 +41,9 @@ export function buildHorizon(options: RangeOptions, kit: Kit, space: boolean) {
     extent: 27,
   });
   const hemi = new T.HemisphereLight(
-    space ? 0xaacfff : 0xffdfd5,
+    space ? 0xaacfff : 0xd3ddff,
     space ? 0x556089 : 0x875151,
-    space ? 0.71 : 0.91,
+    space ? 0.71 : 1.24,
   );
   kit.scene.add(hemi);
   const fills: T.PointLight[] = [];
@@ -99,8 +99,8 @@ export function buildHorizon(options: RangeOptions, kit: Kit, space: boolean) {
   };
   const effects = space
     ? orbital(s, fill, hardware)
-    : festival(s, fill, hardware, options);
-  mounts(s, !space, false);
+    : festival(s, fill, hardware, options, reflection);
+  mounts(s, !space, false, !space, !space);
   s.flush();
   const props = createProps(kit, { seed: 232 });
   props.place("crateSmall", [
@@ -152,7 +152,7 @@ export function buildHorizon(options: RangeOptions, kit: Kit, space: boolean) {
         hazeFade: 9,
         environmentIntensity: space ? 0.68 : 0.59,
         exposure: space ? 1.09 : 1.04,
-        far: 520,
+        far: space ? 2100 : 520,
       },
     }),
     ...effects,

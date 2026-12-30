@@ -34,14 +34,15 @@ footer{border-top:1px solid #293233;padding-top:14px;line-height:1.6}#num{color:
 </style>
 <main>
 <header><strong>HYPERSTRIKE</strong><small>Architecture review &nbsp; / &nbsp; High · 76° · 1280 × 720</small></header>
+<div class="actions" style="margin-top:12px"><button id="recent">Range updates</button><button id="previous">Archive · 24 counters</button></div>
 <nav><h1 id="title"></h1><label id="num" for="list"></label><select aria-label="Range" id="list"></select><button id="prev" aria-label="Previous range">←</button><button id="next" aria-label="Next range">→</button></nav>
 <div id="photo"><img alt="Updated gallery" id="after"><div id="mask"><img alt="Earlier gallery" id="before"></div><span class="badge" id="lhs">Before</span><span class="badge right" id="rhs">After</span><div id="bar"></div><input id="cut" type="range" min="0" max="100" step=".1" value="50" aria-label="Reveal original image"></div>
-<div class="actions"><button data-v="100">Before</button><button data-v="50">Split</button><button data-v="0">After</button><button id="wide">Wide</button><button id="detail">Counter</button><button id="zoom">2.4×</button></div>
+<div class="actions"><button data-v="100">Before</button><button data-v="50">Split</button><button data-v="0">After</button><button id="wide">Wide</button><button id="detail">Detail</button><button id="zoom">2.4×</button></div>
 <p id="note"></p>
-<footer>dec40cf &nbsp; → &nbsp; Blender galleries &nbsp; · &nbsp; Drag the divider or tap Before and After. In zoom mode move the pointer to inspect. Wildlife, weather and weapon sway vary between captures.</footer>
+<footer><span id="revision"></span> &nbsp; · &nbsp; Drag the divider or tap Before and After. In zoom mode move the pointer to inspect. Wildlife, weather and weapon sway vary between captures.</footer>
 </main>
 <script>
-const shots=[
+const archive=[
 ["foundry","Foundry","Twin flywheels, amber work lights and a riveted iron pediment."],
 ["courtyard","Dust Court","Open horseshoe arches and a pierced brass fan over the central sign."],
 ["reactor","Core Hall","Blue turbine housings with luminous rings and radial blades."],
@@ -68,8 +69,27 @@ const shots=[
 ["eclipse","Eclipse","Tilted orbital rings sit inside blue illuminated housings."]
 ];
 const $=id=>document.getElementById(id);
-let index=0, angle=0;
+const recent=[
+ ["quay","Matsuri · rear canal","Look past the bell for the new return street. Switch angles for the covered lantern gallery at the foot of the pagoda."],
+ ["matsuri","Matsuri","Look across the canal for the timber galleries, recessed shop windows and tiled hoods beneath the flowering branches."],
+ ["jungle","Jungle","A cascade feeds the river below flooded rice terraces. Look through the opening in the bamboo."],
+ ["eclipse","Eclipse","The planet fills the orbital window. Look for storm clouds, the illuminated night side and the foreground station."],
+ ["atoll","Atoll","Coral & Coal on the west shore. Look for the thatched roof, shutters, painted sign and smoking grill."],
+ ["festival","Matsuri · earlier pass","A closer street of timber shopfronts with glowing paper screens, balcony rails and layered tiled roofs."],
+ ["foundry","Foundry","The indoor display now fits below the skylight without the ornamental roof and side towers."]
+];
+let index=0, angle=0, shots;
+function collection(next){
+ if(shots===next)return;
+ shots=next;
+ $('recent').classList.toggle('active',shots===recent);
+ $('previous').classList.toggle('active',shots===archive);
+ $('revision').textContent=shots===recent?'Prior pass → Current view':'dec40cf → f5b65f4';
+ $('list').replaceChildren();
 shots.forEach(([,name],i)=>$('list').add(new Option(name,i)));
+}
+$('recent').onclick=()=>{collection(recent);angle=0;show(0)};
+$('previous').onclick=()=>{collection(archive);angle=0;show(0)};
 function set(v){
  $('cut').value=v;$('photo').style.setProperty('--cut',v+'%');
  $('lhs').hidden=v<20;$('rhs').hidden=v>80;$('bar').hidden=v==0||v==100;
@@ -80,10 +100,10 @@ function show(i){
  const [key,name,note]=shots[index];
  $('title').textContent=name;$('num').textContent=(index+1)+' / '+shots.length;
  $('note').textContent=note;
- for(const tag of ['before','after'])$(tag).src=tag+'/'+key+angle+'.jpg';
+ for(const tag of ['before','after'])$(tag).src=(shots===recent?'street/':'')+tag+'/'+key+angle+'.jpg';
  $('list').value=index;$('photo').style.removeProperty('--origin');
  $('wide').classList.toggle('active',!angle);$('detail').classList.toggle('active',!!angle);
- location.hash=key+(angle?'-detail':'');
+ location.hash=(shots===recent?'street/':'')+key+(angle?'-detail':'');
 }
 $('cut').oninput=e=>set(e.target.value);
 document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>set(b.dataset.v));
@@ -98,7 +118,9 @@ $('detail').onclick=()=>{angle=1;show(index)};
 $('prev').onclick=()=>show(index-1);$('next').onclick=()=>show(index+1);
 $('list').onchange=e=>show(+e.target.value);
 function navigate(){
- const [id,mode]=location.hash.slice(1).split('-');
+ const route=location.hash.slice(1)||'street/matsuri';
+ collection(route.startsWith('street/')?recent:archive);
+ const [id,mode]=route.replace('street/','').split('-');
  angle=Number(mode==='detail');
  show(Math.max(0,shots.findIndex(s=>s[0]===id)));
 }

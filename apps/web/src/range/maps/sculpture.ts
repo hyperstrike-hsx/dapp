@@ -1,9 +1,10 @@
+import { canvasTexture } from "../kit";
 import roots from "./isletRoots.json";
 import { surface } from "./surfaces";
 import { relief, submerged, type Reef } from "./surfaces";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import type { Kit, RangeOptions, Transform } from "../kit";
+import type { Kit, RangeEnvironment, RangeOptions, Transform } from "../kit";
 import type { Trees, TreeItem } from "../trees";
 import type { SetDress } from "./expedition";
 
@@ -25,6 +26,7 @@ function install(
   manager: RangeOptions["loadingManager"],
   map: string,
   plan: Record<string, Placement>,
+  register?: RangeEnvironment["registerBreakable"],
 ) {
   // The procedural crowns depend on the imported wood/rock. Keep them
   // hidden if an asset is unavailable or a range switch cancels the load.
@@ -44,13 +46,53 @@ function install(
         if (!(part instanceof T.Mesh)) return;
         const { geometry, material, name } = part;
         for (const m of [material].flat()) defaults.add(m);
-        const placement = plan[name];
+        const [finish, panel] = name.split("_");
+        const placement = plan[register ? finish : name];
         if (disposed || !placement || !geometry.hasAttribute("color")) {
           geometry.dispose();
           return;
         }
         for (const crown of placement.crowns ?? []) crown.visible = true;
         placement.material.vertexColors = true;
+        if (register && name === "Bottle") {
+          const bottles = kit.instances(
+            kit.track(geometry),
+            placement.material,
+            placement.sites,
+            true,
+            false,
+          );
+          const colors = [0xd69539, 0x149889, 0xa4d4d8, 0xdd4f28, 0xffe6aa];
+          for (let i = 0; i < bottles.count; i++)
+            bottles.setColorAt(
+              i,
+              new T.Color(colors[(i * 7 + Math.floor(i / 3)) % colors.length]),
+            );
+          bottles.name = "Shore / Bottle";
+          register([bottles], "glass");
+          return;
+        }
+        if (register && panel) {
+          // Blender stores world-space vertices. Fragments spin about their
+          // own centre, so move the translation onto the instance first.
+          geometry.computeBoundingBox();
+          const c = geometry.boundingBox!.getCenter(new T.Vector3());
+          geometry.translate(-c.x, -c.y, -c.z);
+          const m = kit.instances(
+            kit.track(geometry),
+            placement.material,
+            [site(c.x, c.y, c.z)],
+            true,
+            true,
+          );
+          m.name = "Shore / " + name;
+          register([m], finish === "Kiln" ? "ceramic" : "timber");
+          if (finish === "Kiln") {
+            cookout(kit, m, c);
+            grillSign(kit, register);
+          }
+          return;
+        }
         const mesh = kit.track(
           kit.instances(
             kit.track(geometry),
@@ -93,13 +135,18 @@ export function coastline(
   options: RangeOptions,
   trees: Trees,
   reef: Reef,
+  register: NonNullable<RangeEnvironment["registerBreakable"]>,
 ) {
   const granite = s.kit.track(surface(options, "granite", 0.27));
   const cedar = s.kit.track(surface(options, "cedar", 0.59));
   const canvas = s.kit.track(surface(options, "sailcloth", 1.17));
   const shade = relief(s.mat(0xffffff), canvas, 0.0015);
   shade.side = T.DoubleSide;
+  const thatch = relief(s.mat(0xffedc1, 0.96), cedar, 0.014);
+  thatch.side = T.DoubleSide;
   const enamel = s.mat(0xffffff, 0.48, 0.16);
+  enamel.bumpMap = cedar;
+  enamel.bumpScale = 0.002;
   enamel.side = T.DoubleSide;
   const shore = [site(0, 0, 0)];
   const leaves = s.mat(0xffffff, 0.66);
@@ -110,6 +157,23 @@ export function coastline(
     options.loadingManager,
     mobile ? "west-shore-mobile" : "west-shore",
     {
+      Bottle: {
+        material: s.mat(0xffffff, 0.16, 0.22),
+        sites: [-25, -12, 1, 14].flatMap((z) =>
+          Array.from({ length: 33 }, (_, i) => {
+            const k = 0.74 + 0.42 * Math.abs(Math.sin(i * 53 + z));
+            return site(
+              -15.02,
+              1.7 + 0.48 * Math.floor(i / 11) + 0.16 * k,
+              z + ((i % 11) - 5) * 0.298,
+              0,
+              k,
+            );
+          }),
+        ),
+      },
+      Makuti: { material: thatch, sites: shore, casts: true },
+      Kiln: { material: s.mat(0xffffff, 0.38, 0.16), sites: shore },
       Pandanus: { material: leaves, sites: shore, casts: true },
       Cedar: {
         material: relief(s.mat(0xffffff), cedar, 0.005),
@@ -123,6 +187,7 @@ export function coastline(
         sites: shore,
       },
     },
+    register,
   );
   const foliage = (["datePalm", "fanPalm", "shrub"] as const).flatMap(
     (species) => {
@@ -178,10 +243,10 @@ export function coastline(
 export function stranglers(s: SetDress, options: RangeOptions, trees: Trees) {
   const sites = [
     site(-10.84, 0, 3.8, 0.4),
-    site(-11.45, 0, -9, 2.4, 1.22),
+    site(-11.45, 0, -18.9, 2.4, 1.22),
     site(-11.2, 0, -23, 4.8, 0.92),
     site(10.98, 0, 6.4, 2.7, 0.88),
-    site(11.62, 0, -5.7, 0.8, 1.06),
+    site(11.62, 0, -7.3, 0.8, 1.06),
     site(11.72, 0, -18.7, 3.5, 1.14),
     site(-5.3, 0, -32, 1.2, 1.36),
     site(7, 0, -33, 4.1, 1.19),
@@ -254,4 +319,112 @@ export function gilding(s: SetDress, options: RangeOptions) {
     },
     Lotus: { material: s.mat(0xffffff, 0.34, 0.57), sites: lamps },
   });
+}
+
+// Billows expand, drift and dissolve. Use a single transparent draw with
+// a separate phase per quad, so a stopped grill doesn't leave ghost smoke.
+function cookout(kit: Kit, grill: T.InstancedMesh, c: T.Vector3) {
+  const material = kit.track(
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { time: { value: 0 } },
+      vertexShader: `
+      uniform float time;
+      varying vec2 coord;
+      varying float age;
+      void main(){
+        float id=float(gl_InstanceID);
+        age=fract(time*.31+id/26.);
+        float t=time+id*13.7;
+        vec3 drift=vec3(.21*sin(t)*age,.13+age*1.95,.32*age+.8*age*age);
+        drift.xz+=.13*vec2(cos(t*.55),sin(t*1.3));
+        vec4 p=modelViewMatrix*vec4(drift,1.);
+        p.xy+=position.xy*(.31+age*1.27);
+        gl_Position=projectionMatrix*p;
+        coord=uv*2.-1.;
+      }`,
+      fragmentShader: `
+      varying vec2 coord;
+      varying float age;
+      uniform float time;
+      void main(){
+        vec2 p=coord+.12*sin(5.*coord.yx+time+age*9.);
+        float cloud=max(0.,1.-dot(p,p));
+        gl_FragColor=vec4(.84,.8,.74,cloud*cloud*.16*smoothstep(0.,.09,age)*(1.-age));
+        #include <colorspace_fragment>
+      }`,
+    }),
+  );
+  const plume = kit.track(
+    new T.InstancedMesh(kit.track(new T.PlaneGeometry()), material, 26),
+  );
+  plume.position.set(c.x, 0.87, c.z);
+  plume.frustumCulled = false;
+  plume.userData.infrastructure = true;
+  kit.scene.add(plume);
+  kit.updates.push((now) => {
+    plume.visible = grill.visible && grill.count > 0;
+    material.uniforms.time.value = now * 0.001;
+  });
+}
+
+// A painted cedar fascia screwed into the projecting rafters of the thatch bar.
+function grillSign(
+  kit: Kit,
+  register: NonNullable<RangeEnvironment["registerBreakable"]>,
+) {
+  const map = kit.track(
+    canvasTexture(1024, 176, (c) => {
+      c.fillStyle = "#113d43";
+      c.fillRect(0, 0, 1024, 176);
+      c.strokeStyle = "#f5b765";
+      c.lineWidth = 4;
+      c.strokeRect(10, 10, 1004, 156);
+      c.fillStyle = "#fff4c9";
+      c.textAlign = "center";
+      c.font = "italic bold 88px Georgia, serif";
+      c.fillText("Coral & Coal", 512, 100, 620);
+      c.fillStyle = "#ffc96b";
+      c.font = "bold 25px monospace";
+      c.fillText("L A G O O N   •   G R I L L", 512, 143);
+      for (const x of [114, 910]) {
+        c.fillStyle = "#ff9359";
+        c.beginPath();
+        c.arc(x, 78, 42, Math.PI, 2 * Math.PI);
+        c.fill();
+        c.strokeStyle = "#7ce7c9";
+        c.lineWidth = 6;
+        for (let j = 0; j < 3; j++) {
+          c.beginPath();
+          for (let i = -54; i <= 54; i++)
+            c.lineTo(x + i, 87 + 13 * j + 4 * Math.sin(i * 0.132 + j));
+          c.stroke();
+        }
+      }
+      for (let i = 0; i < 620; i++) {
+        c.fillStyle = i % 3 ? "#080f161a" : "#fff7bd19";
+        c.fillRect(
+          (i * 71) % 1024,
+          (i * 53) % 176,
+          9 + 42 * Math.sin(i * 1.738),
+          1,
+        );
+      }
+    }),
+  );
+  map.anisotropy = kit.anisotropy;
+  const mat = kit.track(new T.MeshStandardMaterial({ map, roughness: 0.72 }));
+  const geo = kit.track(new T.BoxGeometry(3.21, 0.552, 0.075));
+  const uv = geo.getAttribute("uv");
+  for (let i = 0; i < 16; i++) uv.setXY(i, 0.005, 0.5);
+  const sign = kit.instances(
+    geo,
+    mat,
+    [site(-11.294, 3.126, -12, Math.PI / 2)],
+    true,
+    true,
+  );
+  sign.name = "Shore / Coral & Coal";
+  register([sign], "timber");
 }

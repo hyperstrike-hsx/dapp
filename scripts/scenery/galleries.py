@@ -111,6 +111,14 @@ def build(id):
         slab(trim, 0, h, -0.295, 14.4, 0.025, 0.19)
     for x in (-4.315, -1.44, 1.44, 4.315):
         slab(frame, x, 3.63, -0.31, 0.1, 1.61, 0.16)
+    # Enclosed rooms already have their own skyline and load-bearing walls.
+    if id in "foundry reactor metro hangar bazaar vault glasshouse cinema office hospital cathedral eclipse matsuri".split():
+        for side in (-1, 1):
+            slab(frame, side*7.89, 3.14, -.34, 1.36, 4.06, .12)
+            for i in range(6):
+                slab(black, side*7.89, 1.42+.103*i, -.268, 1.04, .056, .03)
+            slab(lamp, side*7.89, 4.88, -.268, .74, .022, .028)
+        return
     for side in (-1, 1):
         # A bank of backlit fins either side of the nameplate.
         for j in range(13):

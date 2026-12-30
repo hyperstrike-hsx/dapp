@@ -1609,12 +1609,17 @@ const MAPS: Record<RangeMapId, MapSpec> = {
     {src:"pink",bands:[{f:530,q:.5,roam:.5}],db:-33,sway:5,wide:true}],
     events:[{cue:"reedWash",every:[3,8],where:spot([6,3],[6,-8])}]},
   jungle:{ground:["sand"],wind:.32,beds:[
+    {src:"brown",bands:[{type:"lowpass",f:380,roam:.12}],at:[-18,-10],reach:13,db:-27,sway:1.6},
+    {src:"white",bands:[{type:"highpass",f:2300},{type:"lowpass",f:8200}],at:[-18,-10],reach:10,db:-32,sway:2.1},
+    {src:"water",rate:.84,at:[-11,-9],reach:6,db:-26,sway:2,warp:.02},
     {src:"pink",bands:[{f:2100,q:.6,roam:.45}],db:-36,sway:3,wide:true}],
     events:[{cue:"cricket",every:[6,14],where:spot([8,3],[-8,-4]),group:"life"}]},
   hospital:{ground:["tile"],wind:.02,own:["tubeFlicker"],beds:[
     {src:"hum",db:-35,sway:2,group:"machine"},{src:"fan",at:[8,-8],reach:6,db:-29,sway:2,group:"machine"}],
     events:[{cue:"doorSlamFar",every:[18,39],where:beyond("left",5,15)},{cue:"relayClack",every:[9,17],where:spot([7,1],[-6,-15])}]},
   matsuri:{ground:["cobble"],wind:.44,beds:[
+    {src:"water",rate:.85,at:[-12,-9],reach:6,db:-29,sway:2,warp:.02},
+    {src:"water",rate:.97,at:[12,-10],reach:7,db:-29,sway:2,warp:.02},
     {src:"pink",bands:[{f:1320,q:.6,roam:.48}],db:-34,sway:4,wide:true}],
     events:[{cue:"bellToll",every:[39,65],where:spot([-19,-32]),pitch:[1.1,1.3]},{cue:"leafRustle",every:[5,16],where:spot([-8,3],[8,-13]),group:"life"}]},
   eclipse:{ground:["steel"],wind:.015,beds:[

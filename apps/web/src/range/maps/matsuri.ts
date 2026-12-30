@@ -1,3 +1,5 @@
+import { surface, relief } from "./surfaces";
+import { shirakawa } from "./shirakawa";
 import * as section from "../sections";
 import { exterior } from "./exteriors";
 import { fittedPart, roof as roofStock } from "../architecture";
@@ -19,15 +21,21 @@ export function festival(
   fill: HorizonLight,
   device: Hardware,
   options: import("../kit").RangeOptions,
+  reflection: import("../floor").FloorReflection,
 ) {
   const { kit, mat, put, box, rand } = s;
   gilding(s, options);
   valley(s);
+  const wash = shirakawa(s, reflection);
   const red = mat(0xc13213, 0.37),
     gold = mat(0xffbf55, 0.3, 0.67),
     coal = mat(0x171421, 0.55, 0.24);
   const timber = s.photo("lacquered_cherry_wood", 0x903626),
     stone = s.photo("sandstone_cracks", 0x817573);
+  const ashlar = kit.track(surface(options, "ashlar", 0.24));
+  const banks = relief(wash(mat(0xb7a798)), ashlar, 0.018);
+  // Return the banks across both ends, including the pagoda approaches.
+  for (const z of [-47.9, 27.3]) box(banks, 0, -0.32, z, 31.1, 1.4, 24);
   const tile = s.photo("kawara", 0x607a93, 4);
   tile.side = T.DoubleSide;
   const bronze = mat(0x9a7046, 0.37, 0.65);
@@ -63,11 +71,28 @@ export function festival(
   const lampLoss = [0, 0, 0];
   // Retaining walls, vermilion rails and spaced stone lantern plinths.
   for (const d of [-1, 1]) {
-    box(stone, 10.36 * d, -1.27, -10, 0.7, 3.8, 42);
-    for (const y of [0.72, 1.22]) box(red, 10.24 * d, y, -10, 0.18, 0.16, 42);
-    for (let z = 10; z >= -31; z -= 2.5) {
-      cylinder(coal, d * 10.24, 0.96, z, 0.145, 1.24);
-      cylinder(gold, d * 10.24, 1.62, z, 0.17, 0.1);
+    box(stone, 10.22 * d, 0.01, -10.3, 0.46, 0.22, 42);
+    for (const [start, end] of [
+      [-31.3, -22.94],
+      [-21.06, 4.31],
+      [6.19, 10.7],
+    ]) {
+      const bays = Math.ceil((end - start) / 2.5);
+      for (const y of [0.34, 0.65])
+        box(
+          y > 0.5 ? coal : red,
+          10.24 * d,
+          y,
+          (start + end) / 2,
+          0.086,
+          0.068,
+          end - start,
+        );
+      for (let j = 0; j <= bays; j++) {
+        const z = start + ((end - start) * j) / bays;
+        cylinder(coal, d * 10.24, 0.42, z, 0.078, 0.68);
+        cylinder(gold, d * 10.24, 0.78, z, 0.087, 0.05);
+      }
     }
     for (const z of [1, -9, -18, -26]) {
       box(stone, d * 8.46, 0.22, z, 0.83, 0.44, 0.83);
@@ -170,10 +195,10 @@ export function festival(
     [18, -52, 1.83],
     [-26, -34, 1.58],
     [29, 5, 1.24],
-    [-24, 25, 1.21],
+    [-27.6, 25, 1.21],
     [11, 28, 1.77],
   ]) {
-    box(stone, x, 1.6, z, 12 * k, 3.2, 12 * k);
+    box(banks, x, 1.6, z, 12 * k, 3.2, 12 * k);
     for (let i = 0; i < 5; i++) {
       const y = 3.2 + i * 3.1 * k,
         r = (6.3 - i * 0.64) * k;
@@ -255,7 +280,69 @@ export function festival(
         0.094 * k,
       );
   }
-  exterior(kit,options.loadingManager,"lantern-quarter");
+  // Keep the projecting roof tiles and inset cedar screens on separate
+  // materials. Share the shrine's texture maps but use the baked metre UVs.
+  const finish = (source: T.MeshStandardMaterial) => {
+    const m = kit.track(source.clone());
+    m.color.setHex(0xffffff);
+    return m;
+  };
+  const washi = s.photo("painted_plaster_wall", 0xffd5a5, 0.68);
+  Object.assign(washi, {
+    transparent: true,
+    opacity: 0.46,
+    depthWrite: false,
+    roughness: 0.89,
+  });
+  const glass = mat(0x84a4b9, 0.085, 0.38);
+  Object.assign(glass, {
+    transparent: true,
+    opacity: 0.26,
+    depthWrite: false,
+    envMapIntensity: 1.55,
+  });
+  const street = s.photo("cobblestone_floor_04", 0xe7d2bb, 0.37);
+  street.roughness = 0.54;
+  // Pools beneath the lantern brackets on the front street. The light falls
+  // off across the paving and is modulated by the cobblestone albedo.
+  street.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      "varying vec3 lanePos;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\n lanePos=position;",
+      );
+    shader.fragmentShader =
+      "varying vec3 lanePos;\n" +
+      shader.fragmentShader.replace(
+        "#include <emissivemap_fragment>",
+        `
+      #include <emissivemap_fragment>
+      vec2 q=vec2(abs(lanePos.x)-16.22,abs(mod(lanePos.z+6.,8.)-4.)-2.52);
+      totalEmissiveRadiance+=vec3(.94,.26,.044)*exp(-dot(q,q)*.49)*(.04+diffuseColor.rgb);
+    `,
+      );
+  };
+  const cedar = kit.track(surface(options, "cedar", 0.47));
+  const waves = kit.track(surface(options, "seigaiha", 0.62));
+  const carving = mat(0xffdb94, 0.36, 0.48);
+  carving.emissive.setHex(0x482308);
+  const reliefBand = relief(mat(0xffffff), waves, 0.009);
+  reliefBand.emissive.setHex(0x240b04);
+  const crest = mat(0xffefd4, 0.42);
+  crest.emissive.setHex(0x441509);
+  exterior(kit, options.loadingManager, "lantern-quarter", undefined, {
+    Signs: crest,
+    Ranma: carving,
+    Waves: reliefBand,
+    Washi: washi,
+    Glazing: glass,
+    Street: street,
+    Town: s.photo("painted_plaster_wall", 0xdcc4ae, 0.46),
+    Kawara: finish(tile),
+    Lattice: relief(mat(0xffffff), cedar, 0.014),
+    Masonry: relief(wash(mat(0xffffff)), ashlar, 0.018),
+  });
   const wind = createWind({ heading: 1.3, strength: 0.26, gustiness: 0.48 });
   kit.updates.push(wind.update);
   const trees = createTrees(kit, {
@@ -264,27 +351,31 @@ export function festival(
     wind,
     sun: new T.Vector3(-0.58, 0.56, -0.88).normalize(),
   });
+  const bank = new T.CylinderGeometry(0.87, 1.08, 0.56, 14);
   trees.place(
     "plane",
-    Array.from({ length: 14 }, (_, i) => ({
-      at: [
-        (i % 2 ? 1 : -1) * (12.4 + rand() * 0.87),
-        -0.48,
-        8 - Math.floor(i / 2) * 6.45 + rand() * 1.5,
-      ] as [number, number, number],
-      yaw: rand() * 6.28,
-      variant: i % 3,
-      detail: i < 4 ? ("hero" as const) : ("mid" as const),
-      lean: [(i % 2 ? -1 : 1) * 0.14, 0.026] as [number, number],
-      scale: 1.04 + rand() * 0.26,
-      tint: [0xffedf9, 0xffddec, 0xffffff][i % 3],
-    })),
+    Array.from({ length: 14 }, (_, i) => {
+      const x = (i % 2 ? 1 : -1) * (11.02 + rand() * 0.16);
+      const z =
+        [7.97, 1.16, -4.82, -12.24, -18.4, -25.5, -30.8][Math.floor(i / 2)] +
+        rand() * 0.63;
+      put(bank, stone, [x, 0.025, z], [1, 1, 1.32]);
+      return {
+        at: [x, 0.29, z] as [number, number, number],
+        yaw: rand() * 6.28,
+        variant: i % 3,
+        detail: i < 4 ? ("hero" as const) : ("mid" as const),
+        lean: [(i % 2 ? -1 : 1) * 0.14, 0.026] as [number, number],
+        scale: 0.86 + rand() * 0.22,
+        tint: [0xfffaff, 0xffeff8, 0xffffff][i % 3],
+      };
+    }),
     { hit: false },
   );
   trees.place(
     "spruce",
     Array.from({ length: 44 }, (_, i) => ({
-      at: [(i % 2 ? -1 : 1) * (16 + rand() * 19), -2, 14 - rand() * 64],
+      at: [(i % 2 ? -1 : 1) * (46 + rand() * 9), 10, 14 - rand() * 64],
       scale: 0.68 + rand() * 1.04,
       variant: i % 2,
       detail: "far" as const,

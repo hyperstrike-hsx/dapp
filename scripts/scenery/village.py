@@ -29,8 +29,55 @@ def roof(x,y,z,w,d,color):
             box(wood,(x+side*w/4,y+end*(d/2+.033),z),(w*.55,.06,.17),ivory,(0,angle,0))
     pole((x,y-d/2,z+w*.115),(x,y+d/2,z+w*.115),.093,ivory,paint)
 
+loose=[]
+def panel(material):
+    p=Part(f"{material}_{len(loose)}")
+    loose.append(p)
+    return p
+
+thatch=Part("Makuti")
+def makuti(x,y):
+    # Overlapping palm bundles draped from a short ridge, with a ragged hem.
+    for side in (-1,1):
+        for end in (False,True):
+            def slope(u,v):
+                r=.06+2.55*v
+                a=(2*u-1)*r
+                b=(2*u-1)*(r+.46)
+                return V((x+a if end else x+side*r,y+side*(r+.46) if end else y+b,6.03-3.45*v+1.02*v*v))
+            thatch.grid(8,10,lambda u,v:(slope(u,v),rgb(0x80502b)),False)
+            for k in range(7):
+                count=int((7+k*7)*(.58 if mobile else 1))
+                for i in range(count):
+                    tip=rng.uniform(.135,.192)
+                    tint=rgb(rng.choice([0xe3aa64,0xa67444,0xd39851,0xffd383,0xba874b]))
+                    def fringe(u,v):
+                        t=.83*k/6+tip*v
+                        return slope((i+u)/count,t)+V((0,0,.245-.115*v-.045*u*u+.028*sin(12*u))),tint*(.62+.32*v)
+                    thatch.grid(3,2,fringe,False)
+    pole((x,y,5.92),(x,y,6.66),.096,dark)
+    pole((x,y-.58,6.21),(x,y+.58,6.21),.132,ochre)
+
+# One bottle in local coordinates for all back shelves. The game places
+# and shatters each copy separately.
+bottle=Part("Bottle")
+bottle.tube([(V((0,0,z)),r) for z,r in [
+    (-.16,.001),(-.16,.061),(-.146,.068),(.038,.068),(.062,.063),(.088,.032),
+    (.1,.024),(.146,.024),(.15,.03),(.16,.03),(.16,.001)
+]],rgb(0xffffff),14)
 for idx,(y,color) in enumerate([(25,red),(12,teal),(-1,ochre),(-14,teal)]):
     x=-13.52
+    # Deep shade under the eaves and a back bar of coloured bottles.
+    box(wood,(x,y,3.51),(3.8,4.35,.1),dark)
+    for k in range(3):
+        box(wood,(x-1.54,y,1.66+.48*k),(.42,3.53,.08),0xd18643)
+    for j in range(11):
+        box(wood,(x,y-2.24+j*.448,3.4),(4.38,.096,.14),0x935736)
+    for j in range(3):
+        a=y+(j-1)*.79
+        pole((x+.73,a,3.46),(x+.73,a,2.95),.016,dark)
+        paint.tube([(V((x+.73,a,h)),r) for h,r in [(3,.06),(2.87,.18),(2.68,.22),(2.62,.14)]],rgb(ochre),14)
+
     # Weathered platform and crossed tidal bracing. Exterior stair faces the sand.
     for i in range(23):
         box(wood,(x+.12,y+(i-11)*.218,.78),(4.34,.212,.12),rng.choice([0xffdbab,0xffe6c6,0xe8c59d]))
@@ -41,39 +88,59 @@ for idx,(y,color) in enumerate([(25,red),(12,teal),(-1,ochre),(-14,teal)]):
                 pole((x+dx,y+side*2.15,z),(x+dx,y+side*2.15,z+.07),.125,color,paint)
         box(wood,(x,y+side*2.15,.62),(4.35,.17,.2),dark)
         box(wood,(x+side*1.76,y,3.44),(.18,4.84,.22),ivory)
+        cladding=panel("Cedar")
         for k in range(13):
-            box(wood,(x-.37,y+side*1.95,.94+k*.195),(2.87,.074,.187),0xffd498)
+            box(cladding,(x-.37,y+side*1.95,.94+k*.195),(2.87,.074,.187),0xffd498)
+        rail=panel("Shutters")
         for t in range(4):
-            box(wood,(x+1.86,y+side*(.83+t*.38),1.31),(.067,.07,.94),ivory)
-        box(paint,(x+1.86,y+side*1.48,1.82),(.16,1.47,.1),color)
+            box(rail,(x+1.86,y+side*(.83+t*.38),1.31),(.067,.07,.94),ivory)
+        box(rail,(x+1.86,y+side*1.48,1.82),(.16,1.47,.1),color)
         for j in range(2):
-            pole((x+1.87,y+side*(.83+j*.56),.86),(x+1.87,y+side*(1.39-j*.56),1.75),.03,ivory)
+            pole((x+1.87,y+side*(.83+j*.56),.86),(x+1.87,y+side*(1.39-j*.56),1.75),.03,ivory,rail)
+        rail=panel("Shutters")
         # Recessed serving hatch with individual angled slats.
-        box(paint,(x+1.05,y+side*1.49,2.26),(.14,.81,1.54),color)
+        box(rail,(x+1.05,y+side*1.49,2.26),(.14,.81,1.54),color)
         for j in range(10):
-            box(paint,(x+1.147,y+side*1.49,1.62+j*.141),(.085,.72,.127),ivory,(0,.38,0))
+            box(rail,(x+1.147,y+side*1.49,1.62+j*.141),(.085,.72,.127),ivory,(0,.38,0))
     for k in range(12):
         box(wood,(x-1.82,y,.95+k*.21),(.13,3.9,.2),0x997552)
-    box(wood,(x+1,y,1.18),(.14,3.9,.68),ivory)
-    box(wood,(x+1.16,y,1.55),(.57,3.96,.09),0xffca87)
+    bar=panel("Cedar")
+    for j in range(28):
+        box(bar,(x+1,y+(j-13.5)*.138,1.18),(.14,.133,.68),color if j%7 else ivory)
+    box(bar,(x+1.16,y,1.55),(.57,3.96,.09),0xffca87)
     for i in range(9):
         h=rng.uniform(.14,.36)
         px,py=x+1.18,y-1.6+i*.39
-        paint.tube([(V((px,py,1.59+z*h)),r) for z,r in [(0,.057),(.7,.057),(.8,.025),(1,.025),(1,.001)]],rgb(rng.choice([teal,red,ochre,ivory])),10)
+        bar.tube([(V((px,py,1.59+z*h)),r) for z,r in [(0,.057),(.7,.057),(.8,.025),(1,.025),(1,.001)]],rgb(rng.choice([teal,red,ochre,ivory])),10)
     for j in range(5):
         box(wood,(-11.12+.234*j,y,.73-.16*j),(.23,1.52,.14),ivory)
         for side in [-1,1]:
             box(wood,(-11.12+.234*j,y+side*.65,(.66-.16*j)/2),(.18,.09,.66-.16*j),dark)
-    roof(x,y,3.82,4.65,5.25,color)
-    for i in range(14):
-        cy=y-2.1+i*.3
-        def awning(u,v):
-            return V((x+1+1.56*u,cy+.3*v,3.29-.54*u-.153*sin(pi*u))),rgb(color if i%2 else ivory)
-        cloth.grid(10,1,awning,False)
-        cloth.grid(10,1,lambda u,v:(V((x+2.56,cy+u*.3,2.75-v*(.09+.115*sin(pi*u)))),rgb(color if i%2 else ivory)),False)
-    pole((x+2.56,y-2.1,2.75),(x+2.56,y+2.1,2.75),.033,ivory)
-    for side in (-1,1):
-        pole((x+1.76,y+2.1*side,2.24),(x+2.56,y+side*2.1,2.75),.035,ivory)
+    if idx==1:
+        makuti(x,y)
+    elif idx==2:
+        # Ventilated clerestory. Small pitched roof on top of a flared skirt.
+        for side in (-1,1):
+            box(wood,(x+side*1.76,y,3.95),(2.39,5.76,.18),0x934129,(0,side*.4,0))
+            for j in range(31):
+                box(paint,(x+side*1.76,y+(j-15)*.188,4.06),(2.39,.05,.06),0xe7723a,(0,side*.4,0))
+            for j in range(6):
+                box(paint,(x+side*.78,y,4.42+.108*j),(.14,4.8,.084),ivory,(0,side*.42,0))
+            box(wood,(x,y+side*2.39,4.61),(1.54,.085,.81),dark)
+        roof(x,y,5.13,2.54,5.33,0xc05832)
+    else:
+        roof(x,y,3.82,4.65,5.25,color)
+    if idx!=1:
+        canopy=panel("Sailcloth")
+        for i in range(14):
+            cy=y-2.1+i*.3
+            def awning(u,v):
+                return V((x+1+1.56*u,cy+.3*v,3.29-.54*u-.153*sin(pi*u))),rgb(color if i%2 else ivory)
+            canopy.grid(10,1,awning,False)
+            canopy.grid(10,1,lambda u,v:(V((x+2.56,cy+u*.3,2.75-v*(.09+.115*sin(pi*u)))),rgb(color if i%2 else ivory)),False)
+        pole((x+2.56,y-2.1,2.75),(x+2.56,y+2.1,2.75),.033,ivory)
+        for side in (-1,1):
+            pole((x+1.76,y+2.1*side,2.24),(x+2.56,y+side*2.1,2.75),.035,ivory)
     if idx in (0,3):
         # Lookout supported from the sand, behind the low roof.
         tx=x-3.54
@@ -94,7 +161,7 @@ for idx,(y,color) in enumerate([(25,red),(12,teal),(-1,ochre),(-14,teal)]):
         def board(u,v):
             w=.29*max(.001,sin(v*pi))**.56
             return V((x+1.8-j*.42+.054*cos(u*tau),y-2.65+w*sin(u*tau)+.35*v,2.34*v+.08*j*v)),rgb(ivory if .73<v<.81 or abs(sin(u*tau))<.1 else [teal,ochre,red][j])
-        paint.grid(16,26,board)
+        panel("Shutters").grid(12 if mobile else 16,18,board)
 # Smooth granite headlands close the previously empty ends of the sandbank.
 for sign in (-1,1):
     for i in range(29):
@@ -134,13 +201,48 @@ for x,y in [(-10.85,21.8),(-11.4,16),(-11.7,8.35),(-11.5,4.35),(-11.3,-4.45),(-1
                 d=w*(u*2-1)*sin(pi*v)**.54
                 return root+V((r*cos(a)-d*sin(a),r*sin(a)+d*cos(a),height*(1.9*v-1.11*v*v)+abs(d)*.5)),c*(.21+.85*v)
             plants.grid(2,5 if mobile else 8,blade,False)
+# Glazed ceramic brazier with cast iron trivet and citrus prawn skewers.
+grill=panel("Kiln")
+origin=V((-8.24,9.6,0))
+def turn(profile,c):
+    grill.tube([(origin+V((0,0,h)),r) for h,r in profile],rgb(c),36)
+turn([(.41,.01),(.41,.27),(.51,.34),(.68,.389),(.91,.42),(.91,.385),(.71,.34),(.63,.001)],0x126b6c)
+turn([(.87,.421),(.92,.428),(.924,.376),(.89,.375)],0x202426)
+turn([(.5,.343),(.54,.36)],0x252226)
+turn([(.78,.001),(.78,.356)],0xf0430a)
+for i in range(4):
+    a=pi*.25+i*pi*.5
+    def leg(r,h): return origin+V((r*cos(a),r*sin(a),h))
+    pole(leg(.35,.52),leg(.47,.02),.031,0x211f20,grill)
+    pole(leg(.39,.28),origin+V((0,0,.28)),.023,0xc3b9ab,grill)
+    pole(leg(.47,.05),leg(.47,0),.05,dark,grill)
+for i in range(54):
+    a=i*2.4
+    r=.32*(i/54)**.5
+    box(grill,origin+V((r*cos(a),r*sin(a),.802)),(.07,.08,.063),rng.choice([0x4a3531,0x322827,0xfb7031]),(.25,.2,a))
+for j in range(-10,11):
+    w=(.396**2-(.037*j)**2)**.5
+    pole(origin+V((.037*j,-w,.93)),origin+V((.037*j,w,.93)),.0065,0xaa9e92,grill)
+for k in range(-2,3):
+    pole(origin+V((-.36,k*.12,.97)),origin+V((.42,k*.12,.97)),.006,0xcb8b47,grill)
+    for j in range(7):
+        centre=origin+V(((j-3)*.075,k*.12,.976))
+        tint=rgb([0xcb5425,0x779030,0xf09739,0xb32e0c][(j+2*k)%4])
+        def skewer(u,v):
+            angle=tau*u
+            radius=sin(pi*v)**.47*(1+.11*sin(angle*3+j))
+            p=V((.036*(v*2-1),.048*radius*cos(angle),.042*radius*sin(angle)))
+            char=.29 if abs(v-.5)<.065 or field(centre*38+p*27)>.32 else 1
+            return centre+p,tint*char*(.76+.22*sin(angle))
+        grill.grid(8 if mobile else 12,6,skewer)
+
 bpy.ops.wm.read_factory_settings(use_empty=True)
-for part in [wood,paint,cloth,rock,plants]:
+for part in [wood,paint,cloth,rock,plants,thatch,bottle,*loose]:
     obj=part.mesh(.54,8)
     m=obj.data
     uv=m.uv_layers.new(name='Metres')
     for f in m.polygons:
-        if part in (wood,paint): f.use_smooth=False
+        if part in (wood,paint) or (part in loose and part!=grill): f.use_smooth=False
         axis=max(range(3),key=lambda j:abs(f.normal[j]))
         for i in f.loop_indices:
             p=m.vertices[m.loops[i].vertex_index].co

@@ -1,3 +1,4 @@
+import { present } from "./range/presentation";
 import {practicals} from "./range/practicals";
 import { dressSurfaces } from "./range/grain";
 import {vehicleSound} from './range/vehicleSound';
@@ -79,6 +80,7 @@ type Props = {
   onDevice?: (id:Device) => void;
   onRoomAction?: (label: string | null) => void;
   onProximity: (market: IndexMarket | null) => void;
+  presenting?: boolean;
   entered: boolean;
   onEntered: () => void;
   onLockChange: (locked: boolean) => void;
@@ -413,9 +415,11 @@ function smooth01(value: number) {
   return clamped * clamped * (3 - 2 * clamped);
 }
 
-export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect, onProximity, onDevice, onRoomAction, onReward, entered, onEntered, onLockChange, onAmmoChange, onVote, votes, portfolio, onFurnace, onFurnaceProximity, onChart, onChartProximity, onReady, onProgress, control, onContextLost, onStartError }: Props) {
+export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect, onProximity, onDevice, onRoomAction, onReward, presenting=false, entered, onEntered, onLockChange, onAmmoChange, onVote, votes, portfolio, onFurnace, onFurnaceProximity, onChart, onChartProximity, onReady, onProgress, control, onContextLost, onStartError }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const scopeRef = useRef<HTMLDivElement>(null);
+  const preview = useRef(presenting);
+  useEffect(() => { preview.current = presenting; }, [presenting]);
   const enteredRef = useRef(entered);
   const selectRef = useRef(onSelect);
   const proximityRef = useRef(onProximity);
@@ -456,7 +460,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
   const lcdRefreshRef = useRef<(() => void) | null>(null);
   // Play is either a captured mouse or, on a touch screen, the on-screen controls being up. The
   // capture is held by the mount rather than the canvas, and the touch state lives here rather than
-  // in the scene, so both survive a change of map: a range picked in play opens straight into play.
+  // in the scene, so the same input bindings survive renderer rebuilds.
   const [touch] = useState(touchControls);
   const touchPlayRef = useRef(false);
   /** When a click last asked for the pointer and has not been answered yet (0 otherwise). */
@@ -863,9 +867,9 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       return face;
     };
     // Keep signs centered in clear six-metre bays so structural columns never crop the copy.
-    mountSign(rangeDecalTexture("RANGE A  →", "CS2 INDEX MARKETS", true), 4.8, 2.1, [-9.45, 2.45, -11], Math.PI / 2);
+    if (map !== "atoll" && map !== "matsuri" && map !== "jungle") mountSign(rangeDecalTexture("RANGE A  →", "CS2 INDEX MARKETS", true), 4.8, 2.1, [-9.45, 2.45, -11], Math.PI / 2);
     mountSign(rangeDecalTexture("←  CONTROL", "PORTFOLIO / INDEX INTELLIGENCE", false), 4.8, 2.1, [9.45, 2.45, -23], -Math.PI / 2);
-    mountSign(environmentSignTexture("1 HIT = 1 CONTRACT", "AIM YES / NO · E TO REVIEW · CONFIRM TO SUBMIT"), 4.6, 1.15, [-9.45, 2.6, -17], Math.PI / 2);
+    if (map !== "matsuri") mountSign(environmentSignTexture("1 HIT = 1 CONTRACT", "AIM YES / NO · E TO REVIEW · CONFIRM TO SUBMIT"), 4.6, 1.15, [-9.45, 2.6, -17], Math.PI / 2);
     mountSign(environmentSignTexture("HSX → STRIKE", "MINT CAPACITY · CREATE MARKETS"), 4.6, 1.15, [9.45, 2.6, -17], -Math.PI / 2);
     const furnaceSign = mountSign(environmentSignTexture("STRIKE FOUNDRY", "E · EXPLORE MARKET CAPACITY"), 3.25, 0.82, [0, 4.15, 0.62], 0, range.furnace);
     furnaceSign.userData.utility = "furnace";
@@ -1961,6 +1965,9 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
         lostRef.current?.();
       }
     };
+    let tourStart: number | undefined;
+    const playerPosition = new THREE.Vector3();
+    const playerRotation = new THREE.Euler();
     const animate = (now: number) => {
       frame = requestAnimationFrame(safeFrame);
       // A second unfocused, idle range can saturate the GPU on its own.
@@ -2146,7 +2153,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       if (scopeRef.current) scopeRef.current.style.opacity = spec.scope ? String(THREE.MathUtils.clamp((aim - 0.6) / 0.3, 0, 1)) : "0";
       const onSights = through || aim > 0.94;
       if (onSights !== hideCrosshair) { hideCrosshair = onSights; document.documentElement.toggleAttribute("data-scoped", onSights); }
-      viewWeapon.visible = enteredRef.current && !through;
+      viewWeapon.visible = enteredRef.current && !through && !preview.current;
       muzzleFlash.visible = enteredRef.current && muzzleEnergy > 0.12;
       muzzleFlash.scale.setScalar(motion.flash * (.76 + muzzleEnergy * (.9 + Math.sin(now * .071) * .14)));
       muzzleFlash.rotation.z = Math.sin(now * 0.053) * 0.22;
@@ -2378,6 +2385,30 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
 
       if (!draw) { scene.updateMatrixWorld(); return; }
       lastDraw = now;
+      // Only borrow the camera for rendering. Player collisions, proximity,
+      // wildlife alarms and the saved checkpoint stay at the spawn position.
+      const touring = live && preview.current && !wanted();
+      if (touring) {
+        tourStart ??= now;
+        playerPosition.copy(camera.position);
+        playerRotation.copy(camera.rotation);
+        const opacity = present(camera,map,reducedMotion ? 5500 : now-tourStart);
+        renderer.domElement.style.opacity = String(opacity);
+      } else if (tourStart !== undefined) {
+        renderer.domElement.style.opacity = "";
+        tourStart = undefined;
+      }
+      try {
+        drawScene(dt);
+      } finally {
+        if (touring) {
+          camera.position.copy(playerPosition);
+          camera.rotation.copy(playerRotation);
+          camera.updateMatrixWorld(true);
+        }
+      }
+    };
+    const drawScene = (dt:number) => {
       // Reflections sample the HDR background; the view itself gets the 8K dome over a flat clear.
       extinguishLights();
       const dome = backdrop?.ready() && skyMap ? backdrop : null;
@@ -2697,13 +2728,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       frame = requestAnimationFrame(safeFrame);
       live = true;
       setLive(true);
-      // A range picked in the moment a browser refuses the pointer (just after Escape) loaded
-      // without it. Ask once more now that there is something to play in.
-      if (!touch && !wanted() && askedRef.current && performance.now() - askedRef.current < 15000) {
-        try { void Promise.resolve(mount.requestPointerLock()).catch(() => {}); } catch { /* refused: the briefing has RESUME */ }
-      }
       askedRef.current = 0;
-      // The pointer may already be held: a range picked from the briefing takes it with that click.
       syncPlay();
       readyRef.current();
 

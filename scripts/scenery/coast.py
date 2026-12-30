@@ -1,37 +1,11 @@
-"""Granite lagoon, timber beach furniture and the Matsuri hillside quarter."""
+"""Granite lagoon, timber beach furniture."""
 from bake import Part,OUT,rgb,polar,field,V
 from math import sin,cos,tau,pi,sqrt
 import bpy,random
 rng=random.Random(822)
 rand=rng.random
 Z=V((0,0,1))
-def export(name,parts):
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    for p in parts:
-        obj=p.mesh(2.6,8) if name=="lagoon-islets" else p.mesh(.17,4)
-        m=obj.data
-        uv=m.uv_layers.new(name="Metres")
-        for f in m.polygons:
-            axis=max(range(3),key=lambda j:abs(f.normal[j]))
-            for i in f.loop_indices:
-                q=m.vertices[m.loops[i].vertex_index].co
-                uv.data[i].uv=(q[1 if axis==0 else 0],q[1 if axis==2 else 2])
-    bpy.ops.export_scene.gltf(filepath=str(OUT/(name+'.glb')),export_format='GLB',export_materials='NONE',export_vertex_color='ACTIVE',export_animations=False,export_cameras=False,export_lights=False)
-
-def beam(part,a,b,r,c,sides=8):
-    part.tube([(V(a),r),(V(b),r)],rgb(c),sides)
-
-def signed(x,e):
-    return abs(x)**e*(1 if x>=0 else -1)
-
-def oval(part,c,sz,col,exp=1,tilt=0,steps=16):
-    def at(u,v):
-        b=pi*(v-.5)
-        x=sz[0]*signed(cos(b)*cos(tau*u),exp)
-        y=sz[1]*signed(cos(b)*sin(tau*u),exp)
-        z=sz[2]*signed(sin(b),exp)
-        return V(c)+V((x*cos(tilt)+z*sin(tilt),y,z*cos(tilt)-x*sin(tilt))),rgb(col)*(.78+.22*v)
-    part.grid(steps,10,at)
+from coastal_parts import export, beam, signed, oval
 
 # The back rests pivot on the rear rail. Welt piping and a bolster follow its incline.
 chair=Part('Chaise')
@@ -160,50 +134,3 @@ for c in rock.points[::43]:
 export("lagoon-islets",[rock,sand])
 (Path(__file__).resolve().parents[2]/'apps/web/src/range/maps/isletRoots.json').write_text(json.dumps(roots,separators=(',',':'))+'\n')
 print({k:len(v) for k,v in roots.items()})
-
-# Stepped machiya rows. Each site has a clear plot and a facade facing the ravine.
-rng=random.Random(942)
-town=Part('Town')
-lamps=Part('Shoji')
-for side in [-1,1]:
-    for row in range(3):
-        for j in range(9):
-            x=side*(32+row*9)
-            y=(j-4)*8+10+row%2*4
-            base=-3+row*4.9+1.6*sin(j*1.76)
-            width=4.5+rand()*1.4
-            floors=2 if rand()<.57 else 1
-            def slab(p,u,v,z,w,d,h,col):
-                a=len(p.points)
-                for k in (0,1):
-                    for i,l in [(-1,-1),(1,-1),(1,1),(-1,1)]:
-                        p.points.append(V((x+u+i*w/2,y+v+l*d/2,base+z+k*h)))
-                        p.paint.append(rgb(col)*(.78+.18*k))
-                for i in range(4):
-                    b=a+i;c=a+(i+1)%4
-                    p.faces.append((b,c,c+4,b+4))
-                p.faces.append(tuple(range(a+4,a+8)))
-            slab(town,0,0,-18,8.94,7.99,18,0x514256)
-            for level in range(floors):
-                z=level*3
-                slab(town,0,0,z,4.8,width,3,0xe3b085 if j%2 else 0xbb8460)
-                for k in range(5):
-                    slab(town,-side*2.46,width*(k/4-.5),z,.17,.14,3,0x541e1a)
-                for k in range(4):
-                    v=width*(k/4-.375)
-                    slab(lamps,-side*2.435,v,z+.67,.06,width*.22,1.61,rng.choice([0xffba57,0xff8844,0x553237]))
-                    slab(town,-side*2.49,v,z+1.42,.09,width*.213,.067,0x50201a)
-                    slab(town,-side*2.49,v,z+.68,.09,.056,1.6,0x50201a)
-                for dz in (.18,2.4,2.7):
-                    slab(town,-side*2.56,0,z+dz,.36,width+.4,.16,0x8c3325)
-                slab(town,-side*2.42,0,z+2.87,1.52,width+1,.15,0x272440)
-            def tile(u,v):
-                a=2*u-1;b=2*v-1
-                h=3*floors+.24+1.98*(1-abs(a))**1.37+.53*b**6+.083*cos(40*pi*v)
-                return V((x+3.45*a,y+(width*.5+.76)*b,base+h)),rgb(0x474161)*(.8+.24*cos(40*pi*v))
-            town.grid(8,40,tile,False)
-            for k in range(2):
-                v=(2*k-1)*width*.36
-                beam(town,(x-side*3,y+v,base),(x-side*3,y+v,base+2.83),.09,0x95291b)
-                oval(lamps,(x-side*3,y+v*.54,base+2.35),(.19,.19,.34),0xff6327,steps=8)
-export('lantern-quarter',[town,lamps])

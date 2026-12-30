@@ -826,22 +826,27 @@ function blossom({ a, d, random }: Ink, rect: Rect) {
     const x = rect.x + 128, y = rect.y + 250;
     const dx = b * (68 + random() * 18), dy = -192 + 43 * Math.abs(b);
     for (const c of [a, d]) {
-      c.lineWidth = 5;
+      c.lineWidth = 2.8;
       c.strokeStyle = c === a ? "#522334" : surf(.6,.81,0);
       c.beginPath(); c.moveTo(x,y); c.quadraticCurveTo(x + dx*.22,y + dy*.67,x+dx,y+dy); c.stroke();
     }
-    for (let j = 0; j < 20; j++) {
-      const t = .19 + random()*.82;
-      const px = x + dx*t*t + random()*58-29, py = y + dy*t + random()*36-18;
-      const r = 11+random()*12, phase = random()*TAU;
-      const l = 53 + 18*t + random()*17;
+    for (let j = 0; j < 16; j++) {
+      const t = .25 + Math.floor(j/3)*.146;
+      const bx=x+dx*(.44*t+.56*t*t), by=y+dy*(1.34*t-.34*t*t);
+      const px=bx+(j%3-1)*15+random()*11-5, py=by-7-random()*17;
+      for(const c of [a,d]){
+        c.lineWidth=1.5;
+        c.beginPath(); c.moveTo(bx,by); c.lineTo(px,py); c.stroke();
+      }
+      const r=6.4+random()*5, phase=random()*TAU;
+      const l=76+10*t+random()*9;
       for (const c of [a,d]) {
         c.save(); c.translate(px,py); c.rotate(phase); c.scale(r,r);
         for (let k=0;k<5;k++) {
           const g = c.createLinearGradient(0,0,0,-1);
-          g.addColorStop(0,c===a ? "#bd2753" : surf(.32,.54,.35));
-          g.addColorStop(.52,c===a ? hsl(341,91,l) : surf(.7,.57,.91));
-          g.addColorStop(1,c===a ? hsl(355,99,l+12) : surf(.55,.45,.95));
+          g.addColorStop(0,c===a ? "#cb5271" : surf(.32,.54,.35));
+          g.addColorStop(.52,c===a ? hsl(344,62,l) : surf(.7,.57,.91));
+          g.addColorStop(1,c===a ? hsl(355,78,Math.min(99,l+8)) : surf(.55,.45,.95));
           c.fillStyle=g; c.beginPath(); c.moveTo(0,0);
           c.bezierCurveTo(-.64,-.39,-.55,-1.23,-.09,-1.04);
           c.lineTo(0,-.87); c.lineTo(.1,-1.04);
@@ -1897,7 +1902,7 @@ function cherry(variant: number, seed: number, lod: Lod) {
   Object.assign(shape, { height: 4.12, bark: BARK.furrowed, tint: [.63,.38,.43], gnarl: .084, twist: 1.15, lean: .13 });
   Object.assign(shape.limbs[0], { angle: [.66,1.06], length: [.83,1.07], gnarl: .15 });
   Object.assign(shape.limbs[1], { curve: [.04,-.36], kink: .22 });
-  Object.assign(shape.leaves!, { size: [.48,.67], hang: .54, droop: .24, tints: [[1,1.07,1.18],[1.18,1.16,1.26],[1,.85,.98]] });
+  Object.assign(shape.leaves!, { size: [.42,.56], hang: .58, droop: .28, dark:.76, tints: [[1.52,1.57,1.65],[1.47,1.34,1.46],[1.58,1.62,1.64]] });
   const tree=branching(shape,variant,seed,lod);
   // Train the outer boughs upwards over the path. Apply to wood and
   // sprigs together, leaving the trunk and root flare alone.

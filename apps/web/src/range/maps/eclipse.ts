@@ -28,7 +28,7 @@ function system(s: SetDress) {
   const clock = { value: 0 };
   const sky = distant(
     s,
-    new T.SphereGeometry(380, 48, 32),
+    new T.SphereGeometry(1980, 48, 32),
     new T.ShaderMaterial({
       uniforms: { clock },
       side: T.BackSide,
@@ -61,7 +61,7 @@ function system(s: SetDress) {
       y = rand() * 2 - 1,
       r = Math.sqrt(1 - y * y),
       k = 0.32 + 3 * rand() ** 7;
-    positions.push(319 * r * Math.cos(a), 319 * y, 319 * r * Math.sin(a));
+    positions.push(1850 * r * Math.cos(a), 1850 * y, 1850 * r * Math.sin(a));
     colors.push(0.55 * k, k * (0.61 + rand() * 0.36), k);
   }
   const stars = kit.track(new T.BufferGeometry());
@@ -80,112 +80,122 @@ function system(s: SetDress) {
       ),
     ),
   );
+  // Traffic is confined to the inner 125 m. The closest point of the
+  // planet is over 300 m away, with stars beyond the far limb.
+  const centre = new T.Vector3(-93, 454, -898);
+  const radius = 692;
+  const sunDir = new T.Vector3(0.94, 0.24, 0.14).normalize();
+  const uniforms = {
+    clock,
+    centre: { value: centre },
+    sunDir: { value: sunDir },
+  };
   const planet = distant(
     s,
-    new T.SphereGeometry(52, 96, 64),
+    new T.SphereGeometry(radius, 160, 100),
     new T.ShaderMaterial({
-      uniforms: { clock },
+      uniforms,
       vertexShader: surface,
       fragmentShader: `
- uniform float clock;varying vec3 v;
- ${grain}
- void main(){
- vec3 n=normalize(v);
- // Advect cloud belts at different speeds, with counter-rotating storms.
- float spin=clock*.031;
- vec2 uv=vec2(atan(n.z,n.x)*2.+spin*(1.+.14*sin(n.y*13.)),n.y*7.);
- vec2 eye=vec2(mod(uv.x-2.1-.72*spin+6.283185,12.56637)-6.283185,uv.y+1.62);
- float storm=length(eye*vec2(1.0,1.22));
- float flow=exp(-storm*storm*1.63)*2.1;
- uv+=(mat2(cos(flow),sin(flow),-sin(flow),cos(flow))*eye-eye)*.77;
-
- float gas=cloud(uv*vec2(4.,12.));
- float bands=cloud(uv*vec2(1.,4.)+gas*.62);
- float y=uv.y+.23*bands+.076*gas;
- float thread=cloud(vec2(uv.x*3.,y*51.));
- float striation=sin(y*11.+1.2*bands)+.42*cos(y*29.+gas*2.);
- vec3 c=mix(vec3(.034,.12,.27),vec3(.42,.87,.96),smoothstep(-1.25,1.3,striation));
- c=mix(c,vec3(.99,.52,.33),smoothstep(.59,.83,bands)*.96);
- c=mix(c,vec3(.87,.86,.75),smoothstep(.69,.9,thread));
- c*=.53+.67*thread;
- c=mix(c,vec3(.91,.32,.073)*(.61+gas),1.-smoothstep(.15,.55,storm+.16*gas));
- vec3 sun=normalize(vec3(.97,.44,-.13));
- float light=dot(n,sun);
- float plane=-v.y/sun.y;
- float distanceToRing=length(v+sun*plane);
- float shade=smoothstep(60.,68.,distanceToRing)*(1.-smoothstep(89.,102.,distanceToRing))*step(0.,plane);
- light*=1.-.72*shade;
-
- float limb=1.-clamp(dot(n,normalize(vec3(.016,.03,1.))),0.,1.);
- vec3 col=c*(.004+1.76*smoothstep(-.13,.91,light));
- col+=vec3(.045,.52,1.37)*pow(limb,5.6)*(.042+smoothstep(-.33,.14,light));
- float arcs=abs(n.y-.73-.024*sin(uv.x*16.)-.065*gas);
- col+=vec3(.014,.63,.52)*exp(-arcs*27.)*thread*(1.-smoothstep(-.66,.15,light));
- gl_FragColor=vec4(col,1.);
- }`,
+    varying vec3 v;
+    uniform float clock;
+    uniform vec3 centre,sunDir;
+    ${grain}
+    vec2 spin(vec2 p,float a){return mat2(cos(a),sin(a),-sin(a),cos(a))*p;}
+    void main(){
+      vec3 n=normalize(v);
+      vec3 viewDir=normalize(cameraPosition-centre-v);
+      float mu=clamp(dot(n,viewDir),0.,1.);
+      float cosSun=dot(n,sunDir);
+      float sun=smoothstep(-.075,.37,cosSun);
+      // The visible hemisphere excludes the longitude seam.
+      vec2 p=vec2(atan(n.x,n.z)+clock*.00052,asin(clamp(n.y,-1.,1.)))*5.;
+      vec2 ridge=p+.56*vec2(cloud(p*2.),cloud(p*2.+7.));
+      float relief=cloud(ridge)+.09*cloud(ridge*16.)+.025*noise(ridge*155.);
+      float land=smoothstep(.564,.572,relief);
+      vec3 sea=mix(vec3(.002,.021,.093),vec3(.014,.22,.29),smoothstep(.495,.575,relief));
+      float spec=pow(max(0.,dot(reflect(-sunDir,n),viewDir)),82.);
+      sea+=vec3(.87,.86,.75)*spec;
+      vec3 earth=mix(vec3(.043,.11,.066),vec3(.44,.265,.14),smoothstep(.51,.89,relief));
+      earth*=.46+.76*cloud(p*42.);
+      vec3 ground=mix(sea,earth,land);
+      // Differential wind and a tightly wound, broken eyewall.
+      vec2 w=p+vec2(clock*.0024+.28*sin(p.y*1.8),0.);
+      vec2 eye=w-vec2(1.03+clock*.002,-1.47);
+      float r=length(eye);
+      w+=spin(eye,-4.2*exp(-r*1.7))-eye;
+      float air=cloud(2.4*w+cloud(5.1*w)*.78);
+      float fine=cloud(25.*w+air*2.7)+.21*noise(w*216.);
+      float cover=smoothstep(.48,.84,air+.26*fine+.23*exp(-r*3.))*smoothstep(.028,.11,r);
+      vec3 storm=mix(vec3(.28,.37,.53),vec3(1.,.98,.93),smoothstep(.28,.89,fine));
+      vec3 day=mix(ground,storm,cover)*(.11+1.6*max(0.,cosSun));
+      float coast=exp(-abs(relief-.592)*35.);
+      float towns=smoothstep(.53,.87,cloud(p*26.)+.13*noise(p*570.));
+      vec3 night=vec3(.001,.0035,.016)+vec3(2.8,1.14,.28)*towns*coast*(1.-cover)*land;
+      vec3 color=mix(night,day,sun);
+      float rim=pow(1.-mu,3.);
+      color+=vec3(.036,.235,.89)*(.16+rim*2.)*smoothstep(-.27,.55,cosSun);
+      color+=vec3(1.5,.39,.09)*exp(-abs(cosSun)*16.)*(.018+rim);
+      color+=vec3(.42,.91,1.35)*exp(-mu*19.)*(.18+sun);
+      gl_FragColor=vec4(color,1.);
+    }`,
     }),
-    -13,
-    41,
-    -123,
+    ...centre.toArray(),
   );
-  planet.rotation.order = "ZXY";
-  planet.rotation.set(0.37, 0, 0.24);
-  const ring = distant(
+  planet.name = "Eclipse / Pelagos";
+  // Integrate an exponential density falloff along the tangent of
+  // each sight line. Depth testing keeps foreground craft crisp.
+  const air = distant(
     s,
-    new T.RingGeometry(60, 102, 192),
+    new T.SphereGeometry(radius * 1.039, 144, 90),
     new T.ShaderMaterial({
-      vertexShader: surface,
-      side: T.DoubleSide,
+      uniforms,
       transparent: true,
+      side: T.BackSide,
       depthWrite: false,
-      forceSinglePass: true,
-      fragmentShader: `varying vec3 v;uniform float clock;
- ${grain}
- void main(){
- float r=length(v.xy);
- float gap=smoothstep(.15,.55,abs(r-82.))*smoothstep(.6,1.1,abs(r-77.));
- float grit=mix(noise(vec2(r*4.,1.)),.5,smoothstep(.06,.32,fwidth(r)))*.3+noise(vec2(r*1.1,0.))*.31;
- float a=gap*smoothstep(60.,68.,r)*(1.-smoothstep(89.,102.,r))*(grit+.38);
- vec3 light=normalize(vec3(.97,.44,-.13));
- vec3 local=vec3(v.x,0.,v.y);
- float across=length(cross(light,local));
- float sunlit=mix(.055,1.,smoothstep(50.,55.,across)+step(0.,dot(local,light))*(1.-smoothstep(50.,55.,across)));
- float ice=mix(noise(vec2(r*18.,0.)),.5,smoothstep(.011,.09,fwidth(r)));
- gl_FragColor=vec4(mix(vec3(.12,.22,.46),vec3(1.,.72,.47),grit+.23)*(.35+ice*1.25)*sunlit,a);
- }`,
+      blending: T.AdditiveBlending,
+      vertexShader: surface,
+      fragmentShader: `
+    uniform vec3 centre,sunDir;varying vec3 v;
+    void main(){
+      vec3 origin=cameraPosition-centre;
+      vec3 ray=normalize(v-origin);
+      vec3 tangent=origin-ray*dot(ray,origin);
+      float h=max(0.,length(tangent)-${radius}.);
+      float lit=smoothstep(-.44,.63,dot(normalize(tangent),sunDir));
+      gl_FragColor=vec4(vec3(.16,.54,1.24),exp(-h*.23)*(.07+.93*lit));
+    }`,
     }),
-    -13,
-    41,
-    -123,
+    ...centre.toArray(),
   );
-  ring.rotation.order = "ZXY";
-  ring.rotation.set(Math.PI / 2 + 0.37, 0, 0.24);
+  air.renderOrder = -2;
   const moon = distant(
     s,
-    new T.SphereGeometry(8, 40, 28),
+    new T.SphereGeometry(13, 64, 42),
     new T.ShaderMaterial({
-      uniforms: { clock },
+      uniforms,
       vertexShader: surface,
       fragmentShader: `
- uniform float clock;varying vec3 v;
- ${grain}
- void main(){vec3 n=normalize(v);float t=max(0.,dot(n,normalize(vec3(.9,.33,.13))));
- gl_FragColor=vec4(vec3(.012,.008,.026)+vec3(1.4,.78,.46)*t*(.25+cloud(n.xy*9.)),1.);}`,
+    varying vec3 v;
+    ${grain}
+    void main(){
+      vec3 n=normalize(v);float rock=cloud(n.xy*9.)+.26*cloud(n.xy*67.);
+      float light=max(0.,dot(n,normalize(vec3(.87,.37,-.3))));
+      gl_FragColor=vec4(vec3(.018,.021,.037)+vec3(.82,.71,.64)*light*rock,1.);
+    }`,
     }),
-    54,
-    27,
-    -92,
+    129,
+    60,
+    -154,
   );
-  moon.rotation.z = 0.3;
   kit.updates.push((now) => {
-    const t = now * 0.001;
-    clock.value = t;
+    const t = (clock.value = now * 0.001);
     moon.position.set(
-      58 * Math.cos(t * 0.023),
-      28 + 14 * Math.sin(t * 0.023),
-      -109 + 38 * Math.sin(t * 0.023),
+      145 * Math.cos(t * 0.004),
+      76 + 36 * Math.sin(t * 0.004),
+      -164 + 19 * Math.sin(t * 0.004),
     );
-    moon.rotation.y = t * 0.042;
+    moon.rotation.y = t * 0.009;
   });
 }
 
@@ -287,8 +297,7 @@ export function orbital(s: SetDress, fill: HorizonLight, device: Hardware) {
     put(bulkhead, panel, [0, 2, z]);
     box(edge, 0, 4, z, 21, 0.34, 0.7);
     box(blue, 0, 4.21, z, 20.11, 0.07, 0.29);
-    for (let i = -5; i <= 5; i++)
-      put(rib, alloy, [i * 1.86, 1.85, z]);
+    for (let i = -5; i <= 5; i++) put(rib, alloy, [i * 1.86, 1.85, z]);
   }
   for (const z of [10.55, 4.65, -1.25, -7.15, -13.05, -18.95, -24.85, -30.75]) {
     box(edge, 0, 9.42, z, 13.4, 0.11, 0.16);
@@ -327,9 +336,13 @@ export function orbital(s: SetDress, fill: HorizonLight, device: Hardware) {
   );
   function arrayPanel(width: number, height: number, depth: number) {
     const panel = profile("array", width, height, depth, 1);
-    const {position, uv} = panel.attributes;
+    const { position, uv } = panel.attributes;
     for (let i = 0; i < position.count; i++) {
-      uv.setXY(i, position.getX(i) / width + 0.5, position.getY(i) / height + 0.5);
+      uv.setXY(
+        i,
+        position.getX(i) / width + 0.5,
+        position.getY(i) / height + 0.5,
+      );
     }
     return panel;
   }
@@ -354,6 +367,7 @@ export function orbital(s: SetDress, fill: HorizonLight, device: Hardware) {
       }
     }
   const satellite = new T.Group();
+  satellite.name = "Eclipse / Relay";
   kit.scene.add(satellite);
   function unit(
     g: T.BufferGeometry,
@@ -367,12 +381,56 @@ export function orbital(s: SetDress, fill: HorizonLight, device: Hardware) {
     satellite.add(o);
     return o;
   }
-  unit(new T.CylinderGeometry(1.1, 1.1, 4, 20), ceramic, 0, 0, 0);
-  unit(new T.CylinderGeometry(2, 0.37, 1.2, 24, 1, true), edge, 0, 2.51, 0);
+  unit(new T.CylinderGeometry(1.1, 1.1, 4, 48), panel, 0, 0, 0);
+  for (const y of [-1.96, -1.7, -0.85, 0.85, 1.7, 1.96])
+    unit(
+      new T.CylinderGeometry(1.144, 1.144, 0.103, 40),
+      Math.abs(y) === 1.7 ? orange : edge,
+      0,
+      y,
+      0,
+    );
+  unit(new T.CylinderGeometry(0.035, 0.035, 1.6, 8), edge, 0, 2.83, 0);
+  unit(
+    new T.TorusGeometry(2, 0.048, 8, 48).rotateX(Math.PI / 2),
+    ceramic,
+    0,
+    3.11,
+    0,
+  );
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    unit(
+      new T.CylinderGeometry(0.024, 0.024, 2.19, 6).rotateZ(-0.99).rotateY(-a),
+      edge,
+      1.03 * Math.cos(a),
+      2.52,
+      1.03 * Math.sin(a),
+    );
+    unit(
+      new T.BoxGeometry(0.37, 1.25, 0.12).rotateY(Math.PI / 2 - a),
+      ceramic,
+      1.1 * Math.cos(a),
+      0.04,
+      1.1 * Math.sin(a),
+    );
+  }
+  unit(
+    new T.LatheGeometry(
+      Array.from(
+        { length: 17 },
+        (_, j) => new T.Vector2(j / 8, 1.2 * (j / 16) ** 2 - 0.6),
+      ),
+      48,
+    ),
+    edge,
+    0,
+    2.51,
+    0,
+  );
   unit(new T.SphereGeometry(0.23), amber, 0, 3.6, 0);
   unit(profile("stringer", 20, 0.21, 0.28, 1), alloy, 0, 0, 0);
-  for (const d of [-1, 1])
-    unit(arrayPanel(8, 2.4, 0.18), solar, d * 6, 0, 0);
+  for (const d of [-1, 1]) unit(arrayPanel(8, 2.4, 0.18), solar, d * 6, 0, 0);
   let tilt = false,
     red = false,
     called = false;
@@ -425,8 +483,8 @@ export function orbital(s: SetDress, fill: HorizonLight, device: Hardware) {
     const t = now * 0.000076;
     satellite.position.set(
       44 * Math.sin(t) * (1 - approach) + approach * 4,
-      14 + 4 * Math.sin(t * 2) - 6 * approach,
-      -66 + 27 * approach,
+      (22 + 3 * Math.sin(t * 2)) * (1 - approach) + 10 * approach,
+      -86 + 41 * approach,
     );
     satellite.rotation.set(0.38, t, -0.41);
   });

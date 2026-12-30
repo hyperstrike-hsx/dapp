@@ -1,3 +1,4 @@
+import {riverValley} from "./valley";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
 import { relief, surface } from "./surfaces";
@@ -9,6 +10,7 @@ import {
   projectUv,
   type Kit,
   type RangeOptions,
+  type RangeEnvironment,
   type Transform,
 } from "../kit";
 import { createProps } from "../props";
@@ -181,7 +183,7 @@ export function expedition(id: Site) {
       ground,
       wardRoom
         ? { width: 20.3, depth: 42, z: -10.3 }
-        : { width: 80, depth: 80, z: -10 },
+        : jungle ? {width:21.2, depth:42,z:-10} : { width: 80, depth: 80, z: -10 },
       {
         lane: new T.Color(0xcfd4be),
         edge: new T.Color(0xda982c),
@@ -252,7 +254,7 @@ export function expedition(id: Site) {
         }));
       // Keep trunks and crowns outside the roof and stair footprints.
       const clearHuts = (items:TreeItem[]) => items.filter(({at:[x,,z]}) =>
-        x < 0 || x > 16.4 || ![-25,-12,1,14].some(c => Math.abs(z-c)<3.35));
+        !(jungle && x<0 && z>-17 && z<1) && (x < 0 || x > 16.4 || ![-25,-12,1,14].some(c => Math.abs(z-c)<3.35)));
       trees.place("datePalm", clearHuts(plants(beach ? 32 : 14, 10)), {
         detail: "mid",
         hit: false,
@@ -280,7 +282,7 @@ export function expedition(id: Site) {
         vertices.setXYZ(i, x * erosion, y * erosion, z * erosion);
       }
       rock.computeVertexNormals();
-      for (let i = 0; i < 90; i++) {
+      for (let i = 0; i < (beach ? 90 : 0); i++) {
         const far = i < 26,
           side = beach || i % 2 ? -1 : 1;
         put(
@@ -312,7 +314,7 @@ export function expedition(id: Site) {
           { detail: "mid", hit: false },
         );
         const reef = { limestone: limestone!, polyps: kit.track(surface(options, "polyps", 1.5)), time: { value: 0 } };
-        coastline(s, options, trees, reef);
+        coastline(s, options, trees, reef, (parts,kind) => environment.registerBreakable?.(parts,kind));
         trees.place("fanPalm", [-20,-6.5,6.2,17].flatMap((z,i) =>
           [-12,-15,-17].map((x,j)=>({
             at: [x,0,z+j*.37] as Vec, scale:.69+.13*j, yaw: i*1.72+j, lean:.16,
@@ -355,6 +357,7 @@ export function expedition(id: Site) {
         longhouses(s, options);
         const timber = photo("weathered_brown_planks", 0x986c42);
         const stilt = joinery("cedar", 1, 1, 1, 1);
+        riverValley(s,trees);
         grove(s, trees);
         stranglers(s, options, trees);
         life.soaring("swift", {
@@ -378,7 +381,7 @@ export function expedition(id: Site) {
           colors: [0x587831, 0xa88d26, 0x646722],
           count: 47,
         });
-        trees.place("weeds", plants(125, 3), { hit: false });
+        trees.place("weeds", clearHuts(plants(125, 3)), { hit: false });
         box(timber, 9.52, 2.7, 0.98, 0.18, 0.61, 3.23);
         for (const z of [-0.3, 2.26])
           put(stilt, timber, [9.65, 1.52, z], [0.2, 3.04, 0.18]);
@@ -397,7 +400,7 @@ export function expedition(id: Site) {
       nightDistrict(kit, options);
       ward(s, light);
     } else cathedral(s, light, loader);
-    mounts(s, outside, beach);
+    mounts(s, outside, beach, outside);
 
     s.flush();
     props.place("crateSmall", [
@@ -426,11 +429,11 @@ export function expedition(id: Site) {
     const fog = beach
       ? 0x9edce4
       : jungle
-        ? 0x998e79
+        ? 0x87a9ac
         : wardRoom
           ? 0x18272a
           : 0x24203d;
-    return {
+    const environment: RangeEnvironment = {
       ...kit.finish({
         furnace,
         materials: metals,
@@ -445,8 +448,8 @@ export function expedition(id: Site) {
           skyClamp: 14,
           background: fog,
           fog,
-          fogDensity: beach ? 0.005 : jungle ? 0.021 : wardRoom ? 0.024 : 0.018,
-          haze: new T.Color(fog).multiplyScalar(jungle ? .14 : .25),
+          fogDensity: beach ? 0.005 : jungle ? 0.014 : wardRoom ? 0.024 : 0.018,
+          haze: new T.Color(fog).multiplyScalar(jungle ? .075 : .25),
           hazeDensity: wardRoom ? 0.004 : outside ? 0.008 : 0.017,
           hazeCeiling: 13,
           hazeFade: 9,
@@ -464,5 +467,6 @@ export function expedition(id: Site) {
         life?.struck(obj, at) ?? false,
       footfall,
     };
+    return environment;
   };
 }

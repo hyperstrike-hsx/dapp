@@ -16,7 +16,7 @@ type Props = {
   touch: boolean;
   /** Goes into (or back into) the loaded range. */
   onDeploy: () => void;
-  /** Loads another range and goes straight into it. */
+  /** Loads another range in presentation mode. */
   onLoad: (id: RangeMapId) => void;
   onFoundry: () => void;
   onChart: () => void;
@@ -61,11 +61,8 @@ const watchNarrow = (changed: () => void) => {
 const isNarrow = () => window.matchMedia(NARROW).matches;
 
 /**
- * The briefing shown whenever the pointer is free: before deploying and while paused. It covers
- * the live scene with a blurred, darkened sheet so the text reads against any map and says what
- * the loaded range is. Picking is one step: a click on a range's card loads it and goes straight
- * into play (on the loaded one, straight back in). Pointing at a card, or reaching it with the
- * keyboard, is enough to read about it first.
+ * New selections open in presentation mode. Resuming the current session
+ * keeps the player at the position they paused in.
  */
 export function RangeLobby({ account, connect, current, entered, touch, onDeploy, onLoad, onFoundry, onChart, tools }: Props) {
   const docked = useSyncExternalStore(watchNarrow, isNarrow, () => false);
@@ -246,7 +243,7 @@ export function RangeLobby({ account, connect, current, entered, touch, onDeploy
                   <span>
                     {entered
                       ? "This ends the session in progress. Your staged orders are kept."
-                      : "Loading takes a few seconds. Your staged orders are kept."}
+                      : "Preview the range, then select Play. Your staged orders are kept."}
                   </span>
                 </p>
               </div>

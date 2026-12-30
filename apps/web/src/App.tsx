@@ -242,7 +242,7 @@ export default function App() {
       setView(routeView());
       setRange(landing());
       setArrival(landing());
-      if (landing()) setRangeMap(arrivalMap());
+      if (landing()) { setEntered(false); setRangeMap(arrivalMap()); }
       const ticker = decodeURIComponent(
         window.location.pathname.split("/")[2] ?? "",
       );
@@ -389,11 +389,15 @@ export default function App() {
     else setRecovery(v => v + 1);
     lastLoss.current = now;
   }, []);
-  useEffect(() => { if (locked) setArrival(false); }, [locked]);
+  useEffect(() => { if (locked) { setArrival(false); setEntered(true); } }, [locked]);
   useEffect(() => {
-    if (range && ready && arrival && touch && !intro && !locked && !rangePanel)
-      void worldControl.current?.engage().catch(() => setArrival(false));
-  }, [range, ready, arrival, touch, intro, locked, rangePanel]);
+    if (!range || !ready || !arrival || locked) return;
+    const choose = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.repeat && !event.defaultPrevented) setArrival(false);
+    };
+    window.addEventListener("keydown", choose);
+    return () => window.removeEventListener("keydown", choose);
+  }, [range, ready, arrival, locked]);
   // What the loading screen says: how far along, and what went wrong if anything did. A phone has
   // no console to look in, so a range that cannot start says why on the screen.
   const [loading, setLoading] = useState<{ done: number; total: number } | null>(null),
@@ -448,7 +452,7 @@ export default function App() {
     window.history.pushState({}, "", range ? routes[view] : "/?map="+rangeMap);
     setArrival(!range);
     setRange((v) => !v);
-    if (!range) setReady(false);
+    if (!range) { setEntered(false); setReady(false); }
   };
   const openTicket = (market: IndexMarket, side?: VoteSide) => {
     setManagedSide(undefined);
@@ -480,11 +484,9 @@ export default function App() {
   /**
    * Starts or resumes play: the range captures the mouse or, on a touch screen, puts up its
    * controls. It has to be called from a click or a tap, which is what a browser asks for.
-   * `quiet` is for a range picked from the briefing: if the mouse cannot be taken just then
-   * (a browser refuses for a moment after Escape), the briefing simply comes back with RESUME.
+   * Quiet retries after closing an in-game panel can fall back to the pause screen.
    */
   const capture = (quiet = false) => {
-    setEntered(true);
     void worldControl.current?.engage().catch(() => {
       if (!quiet)
         setNotice(
@@ -715,6 +717,7 @@ export default function App() {
               onProximity={setNearby}
               onRoomAction={setRoomAction}
               onDevice={openDevice}
+              presenting={arrival && !locked}
               entered={entered}
               onEntered={onEntered}
               onLockChange={setLocked}
@@ -762,7 +765,7 @@ export default function App() {
               )}
             </div>
           )}
-          <div className="range-tag">
+          <div className="range-tag" hidden={arrival}>
             RANGE {rangeMapInfo.code} <span>{rangeMapInfo.name} · INDEX MARKET SANDBOX</span>
           </div>
           {reward && (
@@ -777,19 +780,16 @@ export default function App() {
           )}
           {ready && !reward && !locked && !selected && !nativeSelected && !rangePanel && !resuming ? (
             arrival ? <section className={"arrival"+(intro?" first":"")} aria-label="Enter range">
-              {intro && <>
-                <small>HYPERSTRIKE　 /　 {rangeMapInfo.name.toUpperCase()}</small>
-                <h1>Where are CS2 skin <br/>prices headed<span>?</span></h1>
-                <p>Shoot <b>YES</b> or <b>NO</b> to practice a prediction. Review live orders before you confirm. Hit all eight challenge targets to unlock a finish.</p>
-                <strong>{touch ? "Left stick to move · Swipe to aim · Tap to interact" : "WASD move　 Mouse aim & fire　 E interact"}</strong>
-                <aside><kbd>{touch ? "RANGES" : "ESC"}</kbd> Switch between 24 ranges anytime</aside>
-              </>}
+              <small>HYPERSTRIKE　 /　 RANGE {rangeMapInfo.code}</small>
+              <h1>{rangeMapInfo.name}</h1>
+              {intro && <p>Predict CS2 skin prices by shooting <b>YES</b> or <b>NO</b>. Hit all eight challenge targets to unlock a finish.</p>}
               <div><button className="range-enter" onClick={()=>{
                 try { localStorage.setItem(welcomeKey,"1"); } catch { /* private browsing */ }
                 setIntro(false); capture();
-              }}>{intro ? "Enter "+rangeMapInfo.name : "Click to play"}</button>
+              }}>{touch ? "Tap to play" : "Click to play"}</button>
               <button onClick={()=>setArrival(false)}>Choose range</button>
               <button onClick={()=>nav("Markets")}>Markets</button></div>
+              <aside>{touch ? "Drag to aim · Left stick to move · Ranges to switch" : <><kbd>ESC</kbd> Switch ranges　 ·　 WASD Move　 ·　 E Interact</>}</aside>
             </section> :
             <RangeLobby
               account={finishWallet}
@@ -797,11 +797,10 @@ export default function App() {
               current={rangeMap}
               entered={entered}
               touch={touch}
-              onDeploy={() => capture()}
+              onDeploy={() => entered ? capture() : setArrival(true)}
               onLoad={(id) => {
-                // The click that picks a range is the one that takes the pointer, so the new range
-                // opens straight into play instead of coming back to this screen.
-                capture(true);
+                setEntered(false);
+                setArrival(true);
                 history.replaceState({}, "", "/?map="+id);
                 storeRangeMap(id);
                 setReady(false);
@@ -880,12 +879,12 @@ export default function App() {
               )}
             </>
           )}
-          <div className="range-bottom">
+          {!arrival && <div className="range-bottom">
             <span>NO ORDER IS SENT UNTIL YOU REVIEW AND CONFIRM</span>
             <strong>
               {ammo.reloading ? "RELOADING" : `${ammo.magazine} / ∞`}
             </strong>
-          </div>
+          </div>}
         </>
       ) : view === "Sports demo" ? (
         <Suspense

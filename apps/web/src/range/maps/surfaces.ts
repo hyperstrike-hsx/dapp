@@ -116,7 +116,15 @@ export function streamFinish(
 
 export function surface(
   options: RangeOptions,
-  name: "cedar" | "sailcloth" | "granite" | "limestone" | "polyps" | "ashlar" | "copper",
+  name:
+    | "seigaiha"
+    | "cedar"
+    | "sailcloth"
+    | "granite"
+    | "limestone"
+    | "polyps"
+    | "ashlar"
+    | "copper",
   x: number,
   y = x,
 ) {
@@ -132,6 +140,7 @@ export function surface(
   );
   const depth = {
     cedar: 0.005,
+    seigaiha: 0.003,
     sailcloth: 0.0015,
     polyps: 0.004,
     limestone: 0.012,

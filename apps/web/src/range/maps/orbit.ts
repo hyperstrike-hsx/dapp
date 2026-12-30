@@ -47,6 +47,46 @@ export function orbitalTraffic(s: SetDress) {
     hull = s.mat(0xe4dbcd, 0.39, 0.39),
     graphite = s.mat(0x213246, 0.48, 0.72),
     ochre = s.mat(0xf28526, 0.36, 0.33);
+  // Recessed maintenance plates with painted hazard stripes, exposed
+  // fasteners and dark expansion joints. Shared by pods and yaw rings.
+  const plates = kit.track(
+    canvasTexture(
+      1024,
+      1024,
+      (c) => {
+        c.fillStyle = "#333840";
+        c.fillRect(0, 0, 1024, 1024);
+        for (let i = 0; i < 8; i++)
+          for (let j = 0; j < 12; j++) {
+            const x = i * 128,
+              y = j * 85.333;
+            const shade =
+              179 + Math.floor(60 * Math.abs(Math.sin(i * 7 + j * 3)));
+            c.fillStyle =
+              "rgb(" + shade + "," + shade + "," + (shade + 6) + ")";
+            c.fillRect(x + 2, y + 2, 124, 81);
+            c.fillStyle = "#f8ffff";
+            c.fillRect(x + 3, y + 3, 122, 2);
+            c.fillStyle = "#494e55";
+            for (const dx of [9, 119])
+              for (const dy of [10, 76]) c.fillRect(x + dx, y + dy, 3, 3);
+            if ((j + 3 * i) % 7 === 0)
+              for (let k = 0; k < 6; k++)
+                c.fillRect(x + 27, y + 17 + k * 9, 74, 5);
+            if ((j + i) % 11 === 0) {
+              c.fillStyle = "#ff8031";
+              c.fillRect(x + 18, y + 13, 90, 9);
+            }
+          }
+      },
+      true,
+    ),
+  );
+  plates.anisotropy = kit.anisotropy;
+  for (const m of [alloy, hull, graphite]) {
+    m.map = m.bumpMap = plates;
+    m.bumpScale = 0.009;
+  }
   const glow = (r: number, g: number, b: number) =>
     kit.track(
       new T.MeshBasicMaterial({ color: new T.Color(r, g, b), fog: false }),
@@ -135,64 +175,121 @@ export function orbitalTraffic(s: SetDress) {
   ] as const)
     add(drum(r, h), m, 0, 0, z, Math.PI / 2);
   const wheel = bake();
-  wheel.position.set(45, 16, -24);
+  wheel.position.set(64, 18, -28);
   wheel.rotation.order = "YXZ";
   wheel.rotation.set(-0.35, -0.84, 0.28);
   const far = wheel.clone();
-  far.position.set(-42, 14, 24);
+  far.position.set(-62, 18, 30);
   far.rotation.set(0.37, 2.29, 0.8);
   far.scale.setScalar(0.81);
   kit.scene.add(far);
 
   const boat = assembly(s, "Orbital tender");
-  for (const [len, r, rt, y, m] of [
-    [7.2, 1.8, 1.8, 0, hull],
-    [1.8, 1.8, 0.89, 4.5, graphite],
-    [1.25, 0.95, 0.32, 6, hull],
-    [0.28, 1.87, 1.87, 2.9, ochre],
-    [0.35, 1.86, 1.86, -2.82, graphite],
-    [1.25, 1.23, 1.83, -4.18, alloy],
-  ] as const)
-    boat.add(new T.CylinderGeometry(rt, r, len, 12), m, 0, y, 0);
-  for (let i = 0; i < 8; i++) {
-    const a = (i * Math.PI) / 4;
-    boat.add(
-      box(0.14, 0.46, 0.32),
-      cyan,
-      1.819 * Math.cos(a),
-      2.27,
-      1.819 * Math.sin(a),
-      0,
-      -a,
-    );
-    boat.add(
-      box(0.21, 3.54, 0.48),
-      i % 2 ? graphite : alloy,
-      1.79 * Math.cos(a),
-      -0.64,
-      1.79 * Math.sin(a),
-      0,
-      -a,
-    );
+  // Lifting body with chine rails and a recessed, swept canopy.
+  function shell(rows: number[][], m: T.Material) {
+    const g = new T.CylinderGeometry(1, 1, 1, 40, rows.length - 1, true);
+    const p = g.attributes.position;
+    for (let j = 0; j < rows.length; j++) {
+      const [y, w, h, z] = rows[j];
+      for (let i = 0; i <= 40; i++) {
+        const a = (i * Math.PI) / 20;
+        const edge = (x: number) => Math.sign(x) * Math.pow(Math.abs(x), 0.66);
+        p.setXYZ(
+          j * 41 + i,
+          w * edge(Math.sin(a)),
+          y,
+          z + h * edge(Math.cos(a)),
+        );
+      }
+    }
+    g.computeVertexNormals();
+    boat.add(g, m, 0, 0, 0);
   }
+  shell(
+    [
+      [7.3, 0.01, 0.01, 0.15],
+      [6.88, 0.75, 0.49, 0.11],
+      [5.3, 1.38, 0.83, 0.08],
+      [2.5, 1.77, 1.24, 0],
+      [-1, 2.44, 1.44, 0],
+      [-4.5, 2.18, 1.35, 0],
+      [-5, 1.69, 1.13, 0],
+      [-5, 0.01, 0.01, 0],
+    ],
+    hull,
+  );
+  shell(
+    [
+      [5.5, 0.2, 0.1, 0.76],
+      [4.3, 0.96, 0.46, 1.01],
+      [2.4, 1.03, 0.62, 1.17],
+      [1.55, 1, 0.28, 1.28],
+      [0.82, 0.4, 0.01, 1.25],
+    ],
+    graphite,
+  );
+  for (let i = -1; i <= 1; i++)
+    boat.add(box(0.56, 0.82, 0.09), cyan, i * 0.615, 4.23, 1.46, 0.22);
   for (const d of [-1, 1]) {
-    boat.add(box(3.6, 4, 0.28), alloy, 2.86 * d, -0.9, 0, 0, 0, -0.46 * d);
+    for (let i = 0; i < 7; i++) {
+      boat.add(
+        box(0.23, 0.44, 0.22),
+        i % 3 ? warm : graphite,
+        d * (1.85 + i * 0.092),
+        2.1 - i * 0.5,
+        0.34,
+        0,
+        0,
+        d * 0.17,
+      );
+      boat.add(
+        box(0.64, 0.23, 0.22),
+        graphite,
+        d * 1.07,
+        -0.71 - i * 0.5,
+        1.37,
+      );
+    }
+    boat.add(box(0.56, 7, 0.54), ochre, 2.72 * d, -0.42, 0, 0, 0, d * 0.36);
+    boat.add(box(2.42, 4.3, 0.41), alloy, 3 * d, -2, 0, 0, 0, d * 0.33);
     boat.add(
-      new T.CylinderGeometry(0.56, 0.82, 4.4, 16),
+      box(0.16, 2.49, 2.78),
+      hull,
+      d * 3.93,
+      -2.14,
+      1.3,
+      -0.48,
+      d * 0.26,
+    );
+    boat.add(
+      box(0.21, 0.4, 0.24),
+      d > 0 ? beacon : warm,
+      d * 4.29,
+      -2.28,
+      2.97,
+    );
+    boat.add(
+      new T.CylinderGeometry(0.51, 0.91, 6, 36),
       graphite,
       4 * d,
-      -2,
+      -0.85,
       0,
     );
-    boat.add(new T.CylinderGeometry(0.64, 0.77, 1.6, 16), hull, 4 * d, -1, 0);
-    boat.add(drum(0.72, 0.11), cyan, 4 * d, -4.24, 0);
-    boat.add(
-      box(0.13, 0.25, 0.16),
-      d === 1 ? beacon : warm,
-      4.79 * d,
-      -3.96,
-      0,
-    );
+    for (let j = 0; j < 4; j++)
+      boat.add(
+        drum(0.68 + j * 0.08, 0.49),
+        j === 2 ? ochre : hull,
+        4 * d,
+        0.55 - j * 1.11,
+        0,
+      );
+    for (let j = 0; j < 4; j++)
+      boat.add(drum(0.87 - j * 0.04, 0.12), alloy, 4 * d, -3.76 - j * 0.119, 0);
+    boat.add(drum(0.72, 0.12), cyan, 4 * d, -4.24, 0);
+  }
+  for (const d of [-1, 0, 1]) {
+    boat.add(drum(0.56, 1.06), graphite, d * 1.16, -5.24, 0);
+    boat.add(drum(0.45, 0.14), cyan, d * 1.16, -5.79, 0);
   }
   const craft = boat.bake();
   const plume = kit.track(
@@ -220,12 +317,12 @@ export function orbitalTraffic(s: SetDress) {
     jet.position.set(d * 4, -7.2, 0);
     craft.add(jet);
   }
-  craft.scale.setScalar(0.39);
+  craft.scale.setScalar(0.86);
   // A sparse belt of tumbling, ridged rock outside the docking traffic.
   const rocks: T.InstancedMesh[] = [];
   const dummy = new T.Object3D();
   for (let n = 0; n < 3; n++) {
-    const geo = kit.track(new T.IcosahedronGeometry(1, 2));
+    const geo = kit.track(new T.IcosahedronGeometry(1, 3));
     const p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i),
@@ -243,7 +340,7 @@ export function orbitalTraffic(s: SetDress) {
     );
     for (let j = 0; j < cluster.count; j++) {
       const a = rand() * 6.28,
-        r = 73 + rand() * 39;
+        r = 114 + rand() * 23;
       dummy.position.set(
         r * Math.cos(a),
         12 + 14 * Math.cos(a + 0.6) + rand() * 13,
@@ -285,11 +382,28 @@ export function orbitalTraffic(s: SetDress) {
       depthWrite: false,
       fog: false,
     }),
-    48,
+    281,
+    72,
     42,
-    -134,
   );
   sun.lookAt(0, 0, 0);
+  // Local glints and ion bloom remain attached as the tender banks.
+  const hot = kit.track(
+    new T.SpriteMaterial({
+      map: sunTex,
+      color: new T.Color(0.08, 1.3, 4),
+      blending: T.AdditiveBlending,
+      depthWrite: false,
+      transparent: true,
+      fog: false,
+    }),
+  );
+  for (const x of [-4, 0, 4]) {
+    const jet = new T.Sprite(hot);
+    jet.position.set(x, x === 0 ? -5.93 : -4.41, 0);
+    jet.scale.setScalar(x === 0 ? 8 : 6);
+    craft.add(jet);
+  }
   let t = 0;
   kit.updates.push((now) => {
     t = now * 0.001;
@@ -299,14 +413,14 @@ export function orbitalTraffic(s: SetDress) {
       rocks[i].rotation.y = t * (0.004 + i * 0.0022);
     const a = t * 0.086 + 0.32;
     craft.position.set(
-      58 * Math.sin(a),
-      14.9 + 5 * Math.sin(a * 2.0),
-      -8 - 45 * Math.cos(a),
+      36 * Math.sin(a),
+      36 + 2 * Math.sin(a * 2.0),
+      -8 - 31 * Math.cos(a),
     );
     craft.rotation.order = "YXZ";
     craft.rotation.set(
       0.35 * Math.cos(a * 2),
-      -Math.atan2(0.78 * Math.sin(a), Math.cos(a)),
+      -Math.atan2(0.861 * Math.sin(a), Math.cos(a)),
       -Math.PI / 2,
     );
     beacon.color.setRGB(
