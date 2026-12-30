@@ -17,8 +17,9 @@ def bake(name,d):
     mesh=bpy.data.meshes.new(name)
     coords=chunks(d['p'],3)
     indexed=bool(d['i'])
+    turned=indexed and (not forms or name.startswith("cathedral/casting/"))
     faces=chunks(d['i'] or list(range(len(coords))),3)
-    if indexed and not forms:
+    if turned:
         # Revolve each profile at a finer angular resolution. Preserve the
         # duplicated texture seam and the end angles on partial revolutions.
         stride=next(i for i in range(1,len(coords)) if d['uv'][i*2]!=d['uv'][0])
@@ -64,7 +65,7 @@ def bake(name,d):
         result=[packed(v for pt in mesh.vertices for v in pt.co),packed(d['uv']),d['i'] or list(range(len(coords))),[],indexed,packed(v for col in cols.data for v in col.color[:3])]
         bpy.data.meshes.remove(mesh)
         return result
-    if not indexed or forms:
+    if not turned:
         bmesh.ops.remove_doubles(bm,verts=list(bm.verts),dist=.000002)
         # Bevel only hard exposed edges. Arc facets and existing roundovers
         # stay smooth. Cap the radius on shallow reveals and thin flashing.
@@ -83,7 +84,7 @@ def bake(name,d):
     p=[];t=[];indices=[];groups=[]
     layer=mesh.uv_layers.active.data
     slots={}
-    if indexed and not forms:
+    if turned:
         p=packed(v for pt in mesh.vertices for v in pt.co)
         t=packed(d['uv'])
     for face in sorted(mesh.polygons,key=lambda f:f.material_index):
@@ -91,7 +92,7 @@ def bake(name,d):
             groups.append([len(indices),0,face.material_index])
         for i in face.loop_indices:
             j=mesh.loops[i].vertex_index
-            if indexed and not forms: indices.append(j)
+            if turned: indices.append(j)
             else:
                 u=packed(layer[i].uv)
                 key=(j,*u,*(packed(face.normal) if forms and indexed else []))

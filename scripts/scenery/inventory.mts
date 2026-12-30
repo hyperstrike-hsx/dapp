@@ -1,4 +1,6 @@
 import { readFileSync as read, writeFileSync, existsSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import galleryFinishes from "../../apps/web/src/range/galleryFinishes.json";
 import { RANGE_MAPS } from "../../apps/web/src/range/mapList";
 import finishes from "../../apps/web/src/range/maps/finishes.json";
 const base = "apps/web/public/scenery/",
@@ -98,6 +100,9 @@ const structure: Record<keyof typeof finishes, string> = {
 };
 const rows = RANGE_MAPS.map(({ id, name, code }) => {
   const model = glb("details/" + id);
+  const gallery = glb("galleries/" + id);
+  const forms = base + "forms/" + id + ".json.gz";
+  const assemblies = existsSync(forms) ? Object.keys(JSON.parse(gunzipSync(read(forms)).toString())).length : 0;
   const additional:Record<string,string[]> = {
     atoll:["atoll","lagoon-islets","lagoon-club","west-shore"],
     jungle:["jungle","longhouse"],
@@ -140,7 +145,9 @@ const rows = RANGE_MAPS.map(({ id, name, code }) => {
       code + " " + name,
       "[" + mesh + "](../" + base + "details/" + id + ".glb)",
       structure[id] + (fixed?" + ["+fixed+" baked sections](../"+sections+")":""),
-      model.faces + details.reduce((sum,d)=>sum+d.faces,0),
+      "[" + galleryFinishes[id] + " gallery](../" + base + "galleries/" + id + ".glb)" +
+        (assemblies ? " + [" + assemblies + " fitted parts](../" + forms + ")" : ""),
+      model.faces + gallery.faces + details.reduce((sum,d)=>sum+d.faces,0),
       meshes.join(", "),
       finishes[id],
       specials[id] ?? "—",
@@ -159,9 +166,11 @@ All 24 ranges load a Blender landmark, a matching market display crown and jambs
 
 The numbers count source triangles once per mesh, before instancing. Each range also ships a reflection probe. The table lists exported parts by mesh name. Glow is a luminous part and Wheel is the turning windmill assembly. The last column covers the main builder's named photo textures and the shared expansion builders. It excludes generated canvas art, shared prop libraries and shader-only finishes. This is a source and file audit. It does not measure rendered image quality.
 
-| Range | Blender additions | Structural replacements | GLB triangles | Other parts | Landmark sheet | Special surfaces | Main photo sets |
-|---|---|---|---:|---|---|---|---|
+| Range | Blender additions | Structural replacements | Display wall and fittings | GLB triangles | Other parts | Landmark sheet | Special surfaces | Main photo sets |
+|---|---|---|---|---:|---|---|---|---|
 ${rows.join("\n")}
+
+[View the matched before and after shots](range-review/index.html). Each room has a separate index wall with a counter, supporting structure and illuminated ornaments. The galleries share four finish sheets. Each 4096 × 4096 sheet contains four 2048 × 2048 materials. Touch devices use 1024 × 1024 sheets. Fitted parts count both detail settings and are excluded from the GLB triangle column.
 
 ## What is actually unique
 

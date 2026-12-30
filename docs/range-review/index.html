@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HyperStrike · Architecture review</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b0f10;color:#e3ebe9;font:15px system-ui}
+main{max-width:1512px;margin:auto;padding:20px 3vw}
+header,nav,footer,.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;padding-bottom:15px;border-bottom:1px solid #293233}
+strong{font:italic 1000 21px Arial;letter-spacing:-.9px;color:#99f4d8}
+small,label,.badge,footer{font:600 11px monospace;letter-spacing:1px;text-transform:uppercase}
+small,footer{color:#90a29f}
+h1{font-size:clamp(22px,3vw,34px);letter-spacing:-.8px;margin:0 auto 0 0}
+nav{margin:18px 0 13px}
+button,select{cursor:pointer;border:1px solid #3c4949;border-radius:4px;background:#141d1e;padding:10px 14px;color:#fff;font:600 14px system-ui}
+button:hover,select:hover{border-color:#9df6dc}
+button.active{background:#9df6dc;color:#0b1412}
+#photo{position:relative;overflow:hidden;aspect-ratio:16/9;background:#080b0b;--cut:50%;isolation:isolate}
+#photo img{width:100%;position:absolute;inset:0;transform-origin:var(--origin,50% 50%);pointer-events:none;user-select:none}
+#photo.zoom img{transform:scale(2.4)}
+#mask{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize;margin:0;touch-action:pan-y}
+#photo:focus-within{outline:2px solid #9df6dc}
+#bar{position:absolute;left:var(--cut);top:0;bottom:0;background:white;width:2px;box-shadow:0 0 6px #000;pointer-events:none}
+#bar:after{content:'‹  ›';white-space:pre;position:absolute;top:50%;transform:translate(-50%,-50%);background:#fff;color:#0c1a17;font:bold 19px Arial;padding:7px;border-radius:100%}
+.badge{position:absolute;top:5%;left:2%;padding:7px 10px;background:#091112dd;color:#ffc17b;border-radius:3px}
+.right{left:auto;right:2%;color:#9df6dc}
+.actions{margin:14px 0;gap:6px}#wide{margin-left:auto}
+p{line-height:1.55;margin:9px 0 18px;font-size:16px}
+footer{border-top:1px solid #293233;padding-top:14px;line-height:1.6}#num{color:#9df6dc}
+@media(max-width:680px){nav{gap:7px}h1{width:100%}button,select{padding:9px;font-size:12px}select{max-width:70%}.badge{font-size:9px;padding:4px}small{font-size:10px}#wide{margin-left:0}}
+</style>
+<main>
+<header><strong>HYPERSTRIKE</strong><small>Architecture review &nbsp; / &nbsp; High · 76° · 1280 × 720</small></header>
+<nav><h1 id="title"></h1><label id="num" for="list"></label><select aria-label="Range" id="list"></select><button id="prev" aria-label="Previous range">←</button><button id="next" aria-label="Next range">→</button></nav>
+<div id="photo"><img alt="Updated gallery" id="after"><div id="mask"><img alt="Earlier gallery" id="before"></div><span class="badge" id="lhs">Before</span><span class="badge right" id="rhs">After</span><div id="bar"></div><input id="cut" type="range" min="0" max="100" step=".1" value="50" aria-label="Reveal original image"></div>
+<div class="actions"><button data-v="100">Before</button><button data-v="50">Split</button><button data-v="0">After</button><button id="wide">Wide</button><button id="detail">Counter</button><button id="zoom">2.4×</button></div>
+<p id="note"></p>
+<footer>dec40cf &nbsp; → &nbsp; Blender galleries &nbsp; · &nbsp; Drag the divider or tap Before and After. In zoom mode move the pointer to inspect. Wildlife, weather and weapon sway vary between captures.</footer>
+</main>
+<script>
+const shots=[
+["foundry","Foundry","Twin flywheels, amber work lights and a riveted iron pediment."],
+["courtyard","Dust Court","Open horseshoe arches and a pierced brass fan over the central sign."],
+["reactor","Core Hall","Blue turbine housings with luminous rings and radial blades."],
+["piazza","Piazza","Look for the bronze bells beneath the two arched belfries."],
+["rooftop","Nightline","Stepped spires echo the pink and violet skyline."],
+["metro","Underline","Clock faces above the ribbed end columns, below the station ceiling."],
+["docks","Quayside","Harbour beacons flank the red counter and brass rail."],
+["hangar","Airframe","Three-bladed propeller hubs inside the circular side guards."],
+["bazaar","Bazaar","Scalloped pavilion caps and a brass fan against red lacquer."],
+["outpost","Whiteout","Snow-coloured chalet roof over pale wooden panels and cross braces."],
+["yard","Siding","Signal-red lights and lattice towers inspired by the rail yard."],
+["vault","Vault","Circular locking mechanisms and a gilded stepped lintel."],
+["canal","Backwater","Paired stepped gables and alternating masonry courses."],
+["ruin","Canopy","Stepped stone piers and a five-ray crest beneath the canopy."],
+["glasshouse","Glasshouse","Leaf-green panels, arched end bays and pale illuminated rosettes."],
+["dam","Spillway","Five-spoke sluice wheels and exposed pipework beside the display bank."],
+["cinema","Matinée","Art Deco sunbursts and a scalloped crest above the red counter."],
+["office","After Hours","Graduated fins pick up the teal light from the display rail."],
+["atoll","Atoll","Striped sun canopy with sail-shaped end pieces and pale timber."],
+["hospital","Hospital","Backlit crosses and cool enamel in a low surround beneath the ducts."],
+["jungle","Jungle","Curved lodge roof, timber rafters and cross-braced ends."],
+["cathedral","Cathedral","Coloured tracery and gold spokes below the nave’s rose window."],
+["matsuri","Matsuri","Layered eaves, vermilion lacquer and hanging red lanterns."],
+["eclipse","Eclipse","Tilted orbital rings sit inside blue illuminated housings."]
+];
+const $=id=>document.getElementById(id);
+let index=0, angle=0;
+shots.forEach(([,name],i)=>$('list').add(new Option(name,i)));
+function set(v){
+ $('cut').value=v;$('photo').style.setProperty('--cut',v+'%');
+ $('lhs').hidden=v<20;$('rhs').hidden=v>80;$('bar').hidden=v==0||v==100;
+ document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('active',+b.dataset.v===+v));
+}
+function show(i){
+ index=(i+shots.length)%shots.length;
+ const [key,name,note]=shots[index];
+ $('title').textContent=name;$('num').textContent=(index+1)+' / '+shots.length;
+ $('note').textContent=note;
+ for(const tag of ['before','after'])$(tag).src=tag+'/'+key+angle+'.jpg';
+ $('list').value=index;$('photo').style.removeProperty('--origin');
+ $('wide').classList.toggle('active',!angle);$('detail').classList.toggle('active',!!angle);
+ location.hash=key+(angle?'-detail':'');
+}
+$('cut').oninput=e=>set(e.target.value);
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>set(b.dataset.v));
+$('zoom').onclick=()=>$('zoom').classList.toggle('active',$('photo').classList.toggle('zoom'));
+$('photo').onpointermove=e=>{
+ if(e.buttons||!$('photo').classList.contains('zoom'))return;
+ const r=$('photo').getBoundingClientRect();
+ $('photo').style.setProperty('--origin',(e.clientX-r.left)/r.width*100+'% '+(e.clientY-r.top)/r.height*100+'%');
+};
+$('wide').onclick=()=>{angle=0;show(index)};
+$('detail').onclick=()=>{angle=1;show(index)};
+$('prev').onclick=()=>show(index-1);$('next').onclick=()=>show(index+1);
+$('list').onchange=e=>show(+e.target.value);
+function navigate(){
+ const [id,mode]=location.hash.slice(1).split('-');
+ angle=Number(mode==='detail');
+ show(Math.max(0,shots.findIndex(s=>s[0]===id)));
+}
+window.onhashchange=navigate;
+set(50);navigate();
+</script></html>

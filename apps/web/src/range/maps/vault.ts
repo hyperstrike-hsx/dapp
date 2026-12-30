@@ -100,7 +100,7 @@ function archPane(width: number, spring: number, sill = 0) {
     shape.moveTo(-half, sill); shape.lineTo(half, sill); shape.lineTo(half, spring);
     shape.absarc(0, spring, half, 0, Math.PI, false);
     shape.lineTo(-half, sill); shape.closePath();
-    const geometry = new THREE.ShapeGeometry(shape, 10), position = geometry.attributes.position, uv = geometry.attributes.uv;
+    const geometry = section.panel("vault", shape, 10), position = geometry.attributes.position, uv = geometry.attributes.uv;
     for (let i = 0; i < position.count; i += 1) uv.setXY(i, (position.getX(i) + half) / width, (position.getY(i) - sill) / (spring + half - sill));
     return geometry;
   });

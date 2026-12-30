@@ -37,7 +37,8 @@ const { chromium } = require("playwright");
       );
       await page.routeWebSocket("**/*", () => {});
       await page.goto(
-        "http://127.0.0.1:5158/" + (map === "foundry" ? "" : "?map=" + map),
+        `http://127.0.0.1:${process.env.PORT || 5158}/` +
+          (map === "foundry" ? "" : "?map=" + map),
       );
       try {
         await page
@@ -122,6 +123,54 @@ const { chromium } = require("playwright");
             { timeout: 20000 },
           );
         }
+        await page.evaluate(
+          async ({ map, phone }) => {
+            const T = await import("/node_modules/.vite/deps/three.js");
+            const scene = window.__hsRange.scene;
+            scene.updateMatrixWorld(true);
+            const gallery = scene.getObjectByName("Index gallery / " + map);
+            if (!gallery) throw Error("Missing gallery " + map);
+            const bounds = new T.Box3().setFromObject(gallery);
+            if (
+              Math.abs(bounds.min.y) > 0.002 ||
+              bounds.max.x > 9 ||
+              bounds.min.x < -9
+            )
+              throw Error("Out of envelope " + map);
+            const body = gallery.getObjectByName("Body");
+            if (
+              !body?.material.map?.image ||
+              (phone && body.material.map.image.width > 1024)
+            )
+              throw Error("Bad gallery sheet " + map);
+            const ray = new T.Raycaster();
+            ray.far = 0.8;
+            // Nine screen apertures, sampled at the centre and near every corner.
+            for (const [y, xs] of [
+              [3.65, [-5.75, -2.88, 0, 2.88, 5.75]],
+              [1.91, [-4.35, -1.45, 1.45, 4.35]],
+            ]) {
+              for (const x of xs)
+                for (const [dx, dy] of [
+                  [0, 0],
+                  [-1.24, 0.67],
+                  [1.24, 0.67],
+                  [-1.24, -0.67],
+                  [1.24, -0.67],
+                ]) {
+                  ray.set(
+                    new T.Vector3(x + dx, y + dy, -25.06),
+                    new T.Vector3(0, 0, -1),
+                  );
+                  if (ray.intersectObject(gallery, true).length)
+                    throw Error(
+                      "Display obscured " + map + " " + [x, y, dx, dy],
+                    );
+                }
+            }
+          },
+          { map, phone },
+        );
         const report = await page.evaluate(async () => {
           const r = window.__hsRange,
             T = await import("/node_modules/.vite/deps/three.js");

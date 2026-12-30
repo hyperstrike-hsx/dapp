@@ -23,7 +23,9 @@ const fs = require("node:fs");
       page.on("console", (m) => {
         if (m.text().startsWith("special attributes")) console.log(m.text());
       });
-      await page.goto("http://127.0.0.1:5158/src/range/kit.ts");
+      await page.goto(
+        `http://127.0.0.1:${process.env.PORT || 5158}/src/range/kit.ts`,
+      );
       const items = await page.evaluate(
         async ([id, forms]) => {
           const T = await import("/node_modules/.vite/deps/three.js");

@@ -125,3 +125,21 @@ The village is a single world-space placement. Its touch variant reduces tessell
 Nightline, Hospital and After Hours share the same world coordinates. The TypeScript authoring plan writes two intermediate files in output. Blender adds projecting courses at floor boundaries and preserves the per-window attributes. The packed files include the lamp locations after the eight material batches. The game applies the viewing height on a private copy. If the file cannot load, the original district layout remains available. The placement check fails when that fallback is active.
 
 The placement report checks cargo, landmark stock and beach furnishings. Bounds can intersect for a basket and its contents, rotated objects and curved surfaces. A missed downward ray can also mean an item hangs from a bracket. Inspect flagged contacts before moving props. Perimeter meshes require separate visual checks.
+
+## Index walls and fitted assemblies
+
+Run these commands at the repository root with the Blender environment described above. The first two generate the four native finish sheets, mobile copies and the 24 index wall GLBs. The rest regenerate the venue-specific frames and panel packs with the local Vite viewer on port 5158.
+
+```sh
+output/sculpt/bin/python -B scripts/scenery/veneers.py
+output/sculpt/bin/python -B scripts/scenery/galleries.py
+FORMS=1 node scripts/scenery/capture.cjs
+output/sculpt/bin/python -B scripts/scenery/sections.py --forms
+node --import tsx scripts/scenery/inventory.mts
+```
+
+The counter and rear wall use the original local coordinate frame. The feet sit at zero. The display meshes and text stay live. The Blender pass casts short rays for cavity shading, while the game adds contact shading at the plinth and local light spill around the fins. Keep the two mesh names Body and Glow. The screen clearance test in gallery.test.ts checks the actual exported triangles. Run placement.cjs to test touch controls and the five visibility samples per LCD. Frame packs preserve the original material batches so detachable stock, glass and lights keep their own interactions. Rebuild them after changing the order of the material batches.
+
+### Matched views
+
+Use two checkouts with local Vite viewers on 5161 (before) and 5162 (after). From the newer checkout run `BEFORE=1 node scripts/scenery/compare.cjs` and `node scripts/scenery/compare.cjs`. Optional map IDs restrict captures. Review both angles in output/facade before copying the two subdirectories into docs/range-review. Keep the baseline revision in the gallery footer in sync. The static comparison lives outside the web bundle and opens directly from disk. Animation phases and weather vary.

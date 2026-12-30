@@ -38,6 +38,7 @@ import { localReflections } from "./range/roomLight";
 import { displayMaterial, projectUv } from "./range/environment";
 import { directions } from "./range/maps/venue";
 import { workshop, type RoomAction } from "./range/maps/workshop";
+import { mountGallery } from "./range/gallery";
 import { addLandmarks } from "./range/maps/landmarks";
 import { loadDistrict } from "./range/skyline";
 import { profile } from "./range/architecture";
@@ -1166,16 +1167,18 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     const lcdMaterials: THREE.MeshPhysicalMaterial[] = [];
     const controlCenter = new THREE.Group();
     controlCenter.position.set(0, 0, -25.7);
-    const controlRack = solid(profile("backplane", 17.2, 5.3, 0.62, 1.6), machine, 0, 2.65, -0.7, controlCenter);
-    const marquee = solid(profile("marquee", 8.6, 1.34, 0.30, 1.3), darkMetal, 0, 5.17, -0.24, controlCenter);
-    shootableObjects.push(marquee);
-    const consoleDesk = solid(new RoundedBoxGeometry(16.4, 1.05, 2.25, 3, 0.06), machine, 0, 0.55, 0.2, controlCenter);
-    solid(new RoundedBoxGeometry(16.6, 0.07, 2.4, 2, 0.02), darkMetal, 0, 1.09, 0.2, controlCenter);
-    solid(new THREE.BoxGeometry(16.5, 0.12, 2.3), darkMetal, 0, 0.06, 0.2, controlCenter);
-    shootableObjects.push(controlRack, consoleDesk);
+    mountGallery(map, mapOptions, controlCenter, shootableObjects, environmentTextures, () => disposed, () => {
+      const controlRack = solid(profile("backplane", 17.2, 5.3, 0.62, 1.6), machine, 0, 2.65, -0.7, controlCenter);
+      const marquee = solid(profile("marquee", 8.6, 1.34, 0.30, 1.3), darkMetal, 0, 5.17, -0.24, controlCenter);
+      shootableObjects.push(marquee);
+      const consoleDesk = solid(new RoundedBoxGeometry(16.4, 1.05, 2.25, 3, 0.06), machine, 0, 0.55, 0.2, controlCenter);
+      solid(new RoundedBoxGeometry(16.6, 0.07, 2.4, 2, 0.02), darkMetal, 0, 1.09, 0.2, controlCenter);
+      solid(new THREE.BoxGeometry(16.5, 0.12, 2.3), darkMetal, 0, 0.06, 0.2, controlCenter);
+      shootableObjects.push(controlRack, consoleDesk);
+    });
     const lcdLayouts = [
       [-5.75, 3.65], [-2.88, 3.65], [0, 3.65], [2.88, 3.65], [5.75, 3.65],
-      [-4.35, 1.85], [-1.45, 1.85], [1.45, 1.85], [4.35, 1.85],
+      [-4.35, 1.91], [-1.45, 1.91], [1.45, 1.91], [4.35, 1.91],
     ] as Array<[number, number]>;
     const lcdShell = profile("display", 2.72, 1.58, 0.22, 1.3);
     // The top row is the indexes, one screen each, in the order they stand on the floor. Below
@@ -1208,7 +1211,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       new THREE.BoxGeometry(15.6, 0.045, 0.12),
       new THREE.MeshBasicMaterial({ color: new THREE.Color(BRAND).multiplyScalar(3.4), toneMapped: false }),
     );
-    consoleStrip.position.set(0, 1.12, 1.15);
+    consoleStrip.position.set(0, 1.133, 1.15);
     controlCenter.add(consoleStrip);
     scene.add(controlCenter);
 

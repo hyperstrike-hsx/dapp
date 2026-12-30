@@ -345,7 +345,7 @@ export function dressVenue(id: Venue, kit: Kit, range: RangeEnvironment, cue?: C
   range.look.environmentIntensity *= art.fill;
   const fragile = createBreakables(kit, cue);
   range.registerBreakable = fragile.add;
-  const fixture = buildFixtures(art.fixture, art.sites, art.enamel, art.practical, kit, range);
+  const fixture = buildFixtures(id, art.fixture, art.sites, art.enamel, art.practical, kit, range);
   for (const target of kit.targets) fragile.add(target.parts, target.kind);
   const { material, paint } = kit.floors[0];
   material.userData.impact = art.floor === "stone" ? "concrete" : art.floor;

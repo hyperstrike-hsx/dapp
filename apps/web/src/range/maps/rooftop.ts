@@ -1015,7 +1015,7 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
       add(serviceGlow, pane, cx + side * half / 2, kerb + rise / 2 + 0.03, cz);
       for (let i = 0; i <= 5; i += 1) rod(metals.darkMetal, [cx + side * half, kerb + 0.05, cz - length / 2 + i * length / 5], [cx, kerb + rise + 0.05, cz - length / 2 + i * length / 5], 0.02, {}, 5);
       rod(metals.darkMetal, [cx + side * half, kerb + 0.05, cz - length / 2], [cx + side * half, kerb + 0.05, cz + length / 2], 0.028, {}, 5);
-      const gable = new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-half, 0), new THREE.Vector2(half, 0), new THREE.Vector2(0, rise)]));
+      const gable = section.panel("rooftop", new THREE.Shape([new THREE.Vector2(-half, 0), new THREE.Vector2(half, 0), new THREE.Vector2(0, rise)]));
       if (side < 0) gable.rotateY(Math.PI);
       add(metals.darkMetal, gable, cx, kerb + 0.05, cz + side * length / 2);
     }

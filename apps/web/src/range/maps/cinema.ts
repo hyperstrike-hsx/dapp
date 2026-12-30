@@ -1223,7 +1223,7 @@ export function buildCinema(options: RangeOptions, kit = createKit(options)): Ra
     // The corner of the soffit, between the curve of the front and the walls.
     const corner = new THREE.Shape();
     corner.moveTo(-WALL_X, 6.2); corner.absarc(-FASCIA_X + CORNER, 6.2, CORNER + 0.02, Math.PI, Math.PI / 2, true); corner.lineTo(-FASCIA_X + CORNER, BACK_Z); corner.lineTo(-WALL_X, BACK_Z); corner.closePath();
-    add(projectUv(new THREE.ShapeGeometry(corner, 12).rotateX(Math.PI / 2), 2.4), plaster, 0, HIGH - 0.002, 0);
+    add(projectUv(section.panel("cinema", corner, 12).rotateX(Math.PI / 2), 2.4), plaster, 0, HIGH - 0.002, 0);
     // Brass rail on the front, on short standards.
     add(tube(stations.map((s) => [s.p.x + s.a.x * -0.05, s.p.y + 1.06, s.p.z + s.a.z * -0.05] as V3), 0.028, 6), brass);
   }
@@ -1280,7 +1280,7 @@ export function buildCinema(options: RangeOptions, kit = createKit(options)): Ra
     const surround = new THREE.Shape();
     surround.moveTo(-4, -4); surround.lineTo(4, -4); surround.lineTo(4, 4); surround.lineTo(-4, 4); surround.closePath();
     surround.holes.push(new THREE.Path().absarc(0, 0, DOME.radius, 0, Math.PI * 2, false));
-    world(projectUv(new THREE.ShapeGeometry(surround, 40).rotateX(Math.PI / 2), 2.4), plaster, DOME.x, CEILING, DOME.z);
+    world(projectUv(section.panel("cinema", surround, 40).rotateX(Math.PI / 2), 2.4), plaster, DOME.x, CEILING, DOME.z);
     const sphere = (DOME.radius * DOME.radius + DOME.rise * DOME.rise) / (2 * DOME.rise);
     const cap = new THREE.SphereGeometry(sphere, 40, 8, 0, Math.PI * 2, 0, Math.asin(DOME.radius / sphere));
     const [u0, v0, u1, v1] = orn.rects.dome, capUv = cap.attributes.uv, capAt = cap.attributes.position;
@@ -1297,7 +1297,7 @@ export function buildCinema(options: RangeOptions, kit = createKit(options)): Ra
     const surround = new THREE.Shape();
     surround.moveTo(-2, -2); surround.lineTo(2, -2); surround.lineTo(2, 2); surround.lineTo(-2, 2); surround.closePath();
     surround.holes.push(new THREE.Path().absarc(0, 0, R, 0, Math.PI * 2, false));
-    world(projectUv(new THREE.ShapeGeometry(surround, 32).rotateX(Math.PI / 2), 2.4), plaster, FAN.x, CEILING, FAN.z);
+    world(projectUv(section.panel("cinema", surround, 32).rotateX(Math.PI / 2), 2.4), plaster, FAN.x, CEILING, FAN.z);
     world(ornamentQuad("vent", R * 2.12, R * 2.12).rotateX(Math.PI / 2), ornament, FAN.x, CEILING - 0.03, FAN.z);
     world(inside(new THREE.CylinderGeometry(R, R, 1.7, 28, 1, true)), black, FAN.x, CEILING + 0.85, FAN.z);
     world(new THREE.CircleGeometry(R, 28).rotateX(Math.PI / 2), daylight, FAN.x, CEILING + 1.7, FAN.z);

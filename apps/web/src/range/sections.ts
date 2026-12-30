@@ -1,3 +1,4 @@
+import { RANGE_MAPS } from "./mapList";
 import * as T from "three";
 
 function key(data: unknown) {
@@ -24,6 +25,13 @@ export function extrude(
     settings,
   ]);
   return resolve(k, () => new T.ExtrudeGeometry(...args));
+}
+export function panel(id: string, shape: T.Shape, segments = 12) {
+  return builtForm(
+    id + "/panel",
+    [shape.extractPoints(segments), segments],
+    () => new T.ShapeGeometry(shape, segments),
+  );
 }
 export function lathe(
   ...args: ConstructorParameters<typeof T.LatheGeometry>
@@ -55,13 +63,22 @@ export async function loadSections(
   id: string,
   signal: AbortSignal,
 ): Promise<Pack> {
-  if (["office", "hospital", "atoll", "jungle", "eclipse"].includes(id))
-    return {};
+  const hasSections = ![
+    "office",
+    "hospital",
+    "atoll",
+    "jungle",
+    "eclipse",
+  ].includes(id);
   const [sections, forms] = await Promise.all([
-    fetch("/scenery/sections/" + id + ".json", { signal }).then((response) => {
-      if (!response.ok) throw Error("Unavailable shape pack " + id);
-      return response.json();
-    }),
+    hasSections
+      ? fetch("/scenery/sections/" + id + ".json", { signal }).then(
+          (response) => {
+            if (!response.ok) throw Error("Unavailable shape pack " + id);
+            return response.json();
+          },
+        )
+      : {},
     loadForms(id, signal).catch((error) => {
       if (signal.aborted) throw error;
       return {};
@@ -69,22 +86,11 @@ export async function loadSections(
   ]);
   return Object.assign(sections, forms);
 }
-export const formRanges = [
-  "bazaar",
-  "canal",
-  "cinema",
-  "courtyard",
-  "dam",
-  "glasshouse",
-  "hangar",
-  "metro",
-  "outpost",
-  "piazza",
-  "reactor",
-  "ruin",
-  "vault",
-  "yard",
-];
+// Foundry owns a separate room builder. Every other venue has fixed
+// Blender fittings alongside the removable pieces on its stock frames.
+export const formRanges: string[] = RANGE_MAPS.map((m) => m.id).filter(
+  (id) => id !== "foundry",
+);
 async function loadForms(id: string, signal: AbortSignal): Promise<Pack> {
   if (!formRanges.includes(id)) return {};
   const response = await fetch("/scenery/forms/" + id + ".json.gz", { signal });

@@ -1,3 +1,4 @@
+import { builtForm } from "../sections";
 import * as T from "three";
 import { apparatus } from "../apparatus";
 import type { SetDress } from "./expedition";
@@ -64,9 +65,8 @@ export function cathedralBell({ kit, control }: SetDress) {
     [0, 1.035],
   ];
   casting.part(
-    new T.LatheGeometry(
-      profile.map(([r, y]) => new T.Vector2(r, y)),
-      64,
+    builtForm("cathedral/casting", [profile], () =>
+      new T.LatheGeometry(profile.map(([r, y]) => new T.Vector2(r, y)), 64),
     ),
     bronze,
     0,

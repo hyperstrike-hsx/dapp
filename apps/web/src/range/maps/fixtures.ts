@@ -1,3 +1,5 @@
+import { builtForm } from "../sections";
+import type { RangeMapId } from "../mapList";
 import { clearPaneEdges } from "../breakables";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -31,6 +33,7 @@ const half = Math.PI / 2;
 // Build one piece of street furniture per venue. Merge by finish, then place
 // the whole assembly on each site. Only the removable parts have separate IDs.
 export function buildFixtures(
+  id: RangeMapId,
   type: Fixture,
   sites: Site[],
   enamel: number,
@@ -65,16 +68,16 @@ export function buildFixtures(
     stock.userData.impact = "wood";
     return stock;
   }
-  const batches = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  type Builder = () => THREE.BufferGeometry;
+  const batches = new Map<THREE.Material, Builder[]>();
   const pieces: { material: THREE.Material; geometry: THREE.BufferGeometry; kind: BreakableKind; at: Site[] }[] = [];
-  const add = (m: THREE.Material, g: THREE.BufferGeometry, x: number, y: number, z: number) => {
+  const add = (m: THREE.Material, make: Builder, x: number, y: number, z: number) => {
     const list = batches.get(m) ?? [];
-    list.push(g.translate(x, y, z));
+    list.push(() => make().translate(x, y, z));
     batches.set(m, list);
   };
   function bar(m: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number, r = 0) {
-    const g = r ? new RoundedBoxGeometry(w, h, d, 1, r) : new THREE.BoxGeometry(w, h, d);
-    add(m, g, x, y, z);
+    add(m, () => r ? new RoundedBoxGeometry(w, h, d, 1, r) : new THREE.BoxGeometry(w, h, d), x, y, z);
   }
   function rod(
     m: THREE.Material,
@@ -86,10 +89,12 @@ export function buildFixtures(
     axis: "x" | "y" | "z" = "y",
     r2 = r,
   ) {
-    const g = new THREE.CylinderGeometry(r2, r, length, kit.high ? 18 : 10);
-    if (axis === "x") g.rotateZ(half);
-    if (axis === "z") g.rotateX(half);
-    add(m, g, x, y, z);
+    add(m, () => {
+      const g = new THREE.CylinderGeometry(r2, r, length, kit.high ? 18 : 10);
+      if (axis === "x") g.rotateZ(half);
+      if (axis === "z") g.rotateX(half);
+      return g;
+    }, x, y, z);
   }
   function turn(m: THREE.MeshStandardMaterial, kind: BreakableKind, points: number[][], at: Site[]) {
     const geometry = new THREE.LatheGeometry(
@@ -258,9 +263,9 @@ export function buildFixtures(
     case "amphora cart":
       table(0.73);
       for (const x of [-0.672, 0.672]) {
-        add(iron, new THREE.TorusGeometry(0.35, 0.028, 7, 28).rotateY(half), x, 0.38, 0);
+        add(iron, () => new THREE.TorusGeometry(0.35, 0.028, 7, 28).rotateY(half), x, 0.38, 0);
         for (let i = 0; i < 6; i++)
-          add(wood(), new THREE.BoxGeometry(0.03, 0.69, 0.027).rotateX((i * Math.PI) / 6), x, 0.38, 0);
+          add(wood(), () => new THREE.BoxGeometry(0.03, 0.69, 0.027).rotateX((i * Math.PI) / 6), x, 0.38, 0);
         rod(brass, x, 0.38, 0, 0.062, 0.12, "x");
       }
       jars(0.73);
@@ -277,7 +282,7 @@ export function buildFixtures(
       for (const x of [-0.59, 0.59]) rod(wood(), x, 1.36, -0.28, 0.031, 1.15);
       for (let i = 0; i < 9; i++) {
         const m = i % 2 ? paint : brass;
-        add(m, new THREE.BoxGeometry(0.16, 0.036, 0.86).rotateX(0.19), 0.16 * (i - 4), 1.85, 0.042);
+        add(m, () => new THREE.BoxGeometry(0.16, 0.036, 0.86).rotateX(0.19), 0.16 * (i - 4), 1.85, 0.042);
         bar(m, 0.16 * (i - 4), 1.702, 0.46, 0.159, 0.147, 0.024);
       }
       jars(0.83);
@@ -287,7 +292,7 @@ export function buildFixtures(
       const block = new THREE.MeshStandardMaterial({ ...stone, color: 0x827960, roughness: 0.89 });
       for (let i = 0; i < 4; i++) bar(block, 0, 0.095 + 0.19 * i, 0, 1.53 - 0.11 * i, 0.188, 0.89 - 0.09 * i, 0.023);
       for (let i = -4; i <= 4; i++)
-        add(brass, new THREE.BoxGeometry(0.071, 0.071, 0.032).rotateZ(0.78), i * 0.128, 0.664, 0.317);
+        add(brass, () => new THREE.BoxGeometry(0.071, 0.071, 0.032).rotateZ(0.78), i * 0.128, 0.664, 0.317);
       jars(0.76);
       break;
     }
@@ -343,7 +348,7 @@ export function buildFixtures(
     case "rescue sled":
       for (const x of [-0.46, 0.46]) {
         bar(iron, x, 0.033, 0, 0.114, 0.066, 1.28);
-        add(brushed, new THREE.BoxGeometry(0.105, 0.047, 0.31).rotateX(-0.56), x, 0.11, 0.73);
+        add(brushed, () => new THREE.BoxGeometry(0.105, 0.047, 0.31).rotateX(-0.56), x, 0.11, 0.73);
         bar(iron, x, 0.133, 0, 0.064, 0.197, 0.62);
       }
       trunk(0.21);
@@ -384,7 +389,7 @@ export function buildFixtures(
         const a = (i * 2 * Math.PI) / 3;
         add(
           brushed,
-          new THREE.CylinderGeometry(0.019, 0.019, 0.61, 10).rotateZ(a),
+          () => new THREE.CylinderGeometry(0.019, 0.019, 0.61, 10).rotateZ(a),
           -0.346,
           0.62 - 0.3 * Math.cos(a),
           0.3 * Math.sin(a),
@@ -397,9 +402,9 @@ export function buildFixtures(
       trunk(0, 1.32);
       for (const x of [-0.315, 0.315]) {
         rod(iron, x, 0.383, 0.359, 0.282, 0.076, "z");
-        for (let i = 1; i <= 6; i++) add(brushed, new THREE.TorusGeometry(0.043 * i, 0.006, 5, 24), x, 0.383, 0.406);
+        for (let i = 1; i <= 6; i++) add(brushed, () => new THREE.TorusGeometry(0.043 * i, 0.006, 5, 24), x, 0.383, 0.406);
         for (let i = 0; i < 4; i++)
-          add(brushed, new THREE.BoxGeometry(0.011, 0.547, 0.012).rotateZ(i * 0.785), x, 0.383, 0.411);
+          add(brushed, () => new THREE.BoxGeometry(0.011, 0.547, 0.012).rotateZ(i * 0.785), x, 0.383, 0.411);
         rod(paint, x, 0.383, 0.42, 0.085, 0.029, "z");
       }
       beacon(0.47, 0.71, 0.18);
@@ -474,7 +479,7 @@ export function buildFixtures(
         for (const y of [0.729, 0.936]) rod(iron, x, y, 0, 0.123, 0.037);
         rod(paint, x, 1.073, 0.017, 0.142, 0.133, "z");
         rod(brass, x, 1.073, 0.091, 0.101, 0.016, "z");
-        add(iron, new THREE.BoxGeometry(0.009, 0.099, 0.009).rotateZ(x * 2 + 0.4), x, 1.073, 0.102);
+        add(iron, () => new THREE.BoxGeometry(0.009, 0.099, 0.009).rotateZ(x * 2 + 0.4), x, 1.073, 0.102);
       }
       pieces.push({
         material: lens,
@@ -491,21 +496,33 @@ export function buildFixtures(
       trunk(0, 0.93);
       rod(brushed, 0, 0.95, 0, 0.085, 0.48);
       rod(iron, 0, 1.126, 0, 0.065, 0.37, "z");
-      add(paint, new THREE.TorusGeometry(0.307, 0.024, 8, 32), 0, 1.126, 0.165);
+      add(paint, () => new THREE.TorusGeometry(0.307, 0.024, 8, 32), 0, 1.126, 0.165);
       for (let i = 0; i < 3; i++)
-        add(paint, new THREE.BoxGeometry(0.035, 0.62, 0.023).rotateZ((i * Math.PI) / 3), 0, 1.126, 0.165);
+        add(paint, () => new THREE.BoxGeometry(0.035, 0.62, 0.023).rotateZ((i * Math.PI) / 3), 0, 1.126, 0.165);
       beacon(0.321, 0.71, 0.225);
       break;
   }
   const mounts: Transform[] = sites.map(([x, z, yaw]) => ({ position: [x, 0, z], rotation: [0, yaw, 0] }));
   const frames: THREE.InstancedMesh[] = [],
     contents: THREE.InstancedMesh[] = [];
+  // The frame is rigid. Defer the Three.js authoring geometry until an
+  // offline capture or a missing pack. Keep independent breakable contents.
   for (const [material, list] of batches) {
-    const parts = list.map((g) => (g.index ? g.toNonIndexed() : g));
-    const mesh = kit.track(kit.instances(projectUv(mergeGeometries(parts), 1.24), material, mounts, true, true));
+    const geometry = builtForm(id + "/fixture", [type, frames.length, kit.high], () => {
+      const parts = list.map((make) => {
+        const g = make();
+        if (!g.index) return g;
+        const flat = g.toNonIndexed();
+        g.dispose();
+        return flat;
+      });
+      const merged = projectUv(mergeGeometries(parts), 1.24);
+      for (const g of parts) g.dispose();
+      return merged;
+    });
+    const mesh = kit.track(kit.instances(geometry, material, mounts, true, true));
     frames.push(mesh);
     mesh.name = type;
-    for (const g of new Set([...parts, ...list])) g.dispose();
   }
   uniteParts(frames);
   if (["coolant manifold","air handler","ticket gate","switch signal","sluice control","quote terminal"].includes(type))

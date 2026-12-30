@@ -889,7 +889,7 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
   const fan = new THREE.Shape();
   fan.absarc(0, 0, OPENING.width/2-.035, Math.PI, 0, true);
   fan.closePath();
-  const fanlights = kit.instances(scaleUv(new THREE.ShapeGeometry(fan, 10),1/.66,1/1.4),glass,
+  const fanlights = kit.instances(scaleUv(section.panel("glasshouse", fan, 10),1/.66,1/1.4),glass,
     [-1,1].flatMap(side=>OPENINGS[side].map(z=>({
       position:[side*(WALL+.41),OPENING.spring,z] as V3,rotation:[0,-side*HALF,0] as V3
     }))),true,false);
@@ -950,7 +950,7 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
     pane.moveTo(edge[0][0], edge[0][1]);
     edge.slice(1).forEach(([x, y]) => pane.lineTo(x, y));
     pane.closePath();
-    customPane("End rose glass", scaleUv(new THREE.ShapeGeometry(pane), 1 / 0.9, 1 / 1.4),[0,0,z]);
+    customPane("End rose glass", scaleUv(section.panel("glasshouse", pane), 1 / 0.9, 1 / 1.4),[0,0,z]);
   };
   lunette(Z_BACK);
   lunette(Z_END);
@@ -1106,7 +1106,7 @@ export function buildGlasshouse(options: RangeOptions, kit = createKit(options))
       edge.forEach(([px, py]) => pane.lineTo(px, py));
       const sill = z > 0 ? EAVE : 0.95;
       pane.closePath();
-      customPane("Aisle fan glass", scaleUv(new THREE.ShapeGeometry(pane), 1 / 0.9, 1 / 1.4),[0,0,z]);
+      customPane("Aisle fan glass", scaleUv(section.panel("glasshouse", pane), 1 / 0.9, 1 / 1.4),[0,0,z]);
       for (let k = 1; k < 6; k += 1) { const px = side * (COL_X + k * 1.22); end(iron, box(0.05, aisleY(px) - sill, 0.05), [px, (aisleY(px) + sill) / 2, 0]); }
       if (z < 0) {
         solid(brick, structuralBox(AISLE_A + 0.3, 0.9, 0.3, 1.15), [side * (COL_X + AISLE_A / 2), 0.45, z]);

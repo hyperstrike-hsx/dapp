@@ -1894,7 +1894,7 @@ export function buildCanal(options: RangeOptions, kit = createKit(options)): Ran
     hold.moveTo(-0.75, -0.85); hold.lineTo(2, -0.85); hold.lineTo(2, 0.85); hold.lineTo(-0.75, 0.85); hold.closePath();
     plan.holes.push(hold);
     add(projectUv(section.extrude(plan, { depth: DECK + 0.4, bevelEnabled: false, curveSegments: 10 }).rotateX(-Math.PI / 2), 1.3), tarred, 0, -0.4, 0);
-    add(projectUv(new THREE.ShapeGeometry(plan, 10).rotateX(-Math.PI / 2), 1.1), paint(M.wood, 0xb9aa8f), 0, DECK + 0.004, 0);
+    add(projectUv(section.panel("canal", plan, 10).rotateX(-Math.PI / 2), 1.1), paint(M.wood, 0xb9aa8f), 0, DECK + 0.004, 0);
     add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(outline, true), 60, 0.05, 5, true), cream, 0, DECK - 0.06, 0);
     add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(outline, true), 60, 0.035, 5, true), paintwork, 0, DECK - 0.26, 0);
     add(box(2.75, 0.02, 1.7, 1.1), paint(M.wood, 0x6f6252), 0.625, 0.06, 0);
@@ -2169,7 +2169,7 @@ export function buildCanal(options: RangeOptions, kit = createKit(options)): Ran
   return builtForm("canal/facadeLouvre", [], () => {
       const shape = new THREE.Shape();
       shape.moveTo(-0.6, -2); shape.lineTo(0.6, -2); shape.lineTo(0.6, 1.6); shape.absarc(0, 1.6, 0.6, 0, Math.PI, false); shape.lineTo(-0.6, -2);
-      return new THREE.ShapeGeometry(shape, 8);
+      return section.panel("canal", shape, 8);
   });
 }
 }
