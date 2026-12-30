@@ -1,3 +1,4 @@
+import { canalPath } from "./canalLife";
 import * as T from "three";
 import { canvasTexture } from "../kit";
 import { WIND_GLSL, type Wind } from "../wind";
@@ -6,7 +7,7 @@ import type { SetDress } from "./expedition";
 // One draw, no per-frame particle uploads. The same wind front shakes the
 // canopy, lifts fallen petals off the paving and pulls the silk banners.
 export function petalStorm({ kit, rand }: SetDress, wind: Wind) {
-  const count = 10900,
+  const count = 16200,
     data = new Float32Array(count * 4);
   for (let i = 0; i < count; i++) {
     const j = i * 4;
@@ -16,11 +17,11 @@ export function petalStorm({ kit, rand }: SetDress, wind: Wind) {
       data[j] = bank * (8.92 - 6 * rand() ** 3 + 0.78 * Math.sin(z * 0.75));
       data[j + 1] = -rand() - 0.01;
       data[j + 2] = z;
-    } else if (i>=9200) {
+    } else if (i >= 9200) {
       // A radius and an initial arc-length fraction along the return canal.
-      data[j]=4.65+rand()*1.64;
-      data[j+1]=-2;
-      data[j+2]=rand();
+      data[j] = 4.65 + rand() * 1.64;
+      data[j + 1] = -2;
+      data[j + 2] = rand();
     } else {
       data[j] = rand() * 28 - 14;
       data[j + 1] = rand();
@@ -54,6 +55,7 @@ export function petalStorm({ kit, rand }: SetDress, wind: Wind) {
         uniforms: { ...wind.uniforms, gust, travel },
         side: T.DoubleSide,
         vertexShader: `${WIND_GLSL}
+${canalPath}
   attribute vec4 petal;uniform float gust,travel; varying vec3 tint;
   mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
   void main(){
@@ -62,27 +64,12 @@ export function petalStorm({ kit, rand }: SetDress, wind: Wind) {
    float w=windAt(xz),lift=0.,size=.012+seed*.014;
    vec3 q=position;
    if(petal.y<-1.5){
-    // Two symmetric half-laps, tangent to the current on the straights
-    // and around the two quarter circles. Stay outside the stone roots.
-    float r=petal.x, bend=1.57079633*r, halfLap=54.2+2.*bend;
-    float arc=mod(petal.z*2.*halfLap+t*(.29+.045*seed),2.*halfLap);
-    float side=arc<halfLap?1.:-1.;
-    arc=mod(arc,halfLap);
-    vec2 p;
-    if(arc<38.) p=vec2(8.1+r,arc-19.);
-    else if(arc<38.+bend){
-      float a=(arc-38.)/r;
-      p=vec2(8.1,19.)+r*vec2(cos(a),sin(a));
-    }else if(arc<54.2+bend) p=vec2(8.1-(arc-38.-bend),19.+r);
-    else {
-      float a=(arc-54.2-bend)/r;
-      p=vec2(-8.1,19.)+r*vec2(-sin(a),cos(a));
-    }
-    xz=side*p+vec2(0.,-10.3)+.085*vec2(sin(t*.43+phase),cos(t*.32+phase));
+    float drift=t*(.29+.045*seed);
+    xz=loopPoint(petal.x,petal.z,drift)+.085*vec2(sin(t*.43+phase),cos(t*.32+phase));
     lift=.009+.002*sin(phase+t*2.);
     q.yz=rot(1.57+.09*sin(t+phase))*q.yz;
     q.xz=rot(phase+t*.31)*q.xz;
-    size*=1.34;
+    size*=1.62;
    }else if(petal.y<0.){
     float sweep=smoothstep(.35,1.05,w)*(.2+.8*gust);
     lift=sweep*(.35+.35*sin(t*4.+phase));

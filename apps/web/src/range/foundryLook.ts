@@ -1,5 +1,14 @@
 import * as THREE from "three";
 
+// A single invalid half-float would otherwise spread across the five
+// successive bloom blurs, obscuring even the separately lit weapon.
+export function protectBloom(bright: THREE.ShaderMaterial) {
+  bright.fragmentShader = bright.fragmentShader.replace("float v = luminance", `
+    if (any(isnan(texel)) || any(isinf(texel))) texel = vec4(0.);
+    texel = clamp(texel, 0., 128.);
+    float v = luminance`);
+}
+
 // Linear-light grade before the shared ACES output. Multiply shadows to keep
 // black neutral and preserve dark leather, especially on the entrance side.
 export const FOUNDRY_GRADE = {
@@ -26,12 +35,16 @@ export const FOUNDRY_GRADE = {
       vec2 px = 1. / vec2(textureSize(tDiffuse,0));
       vec3 blur = (texture2D(tDiffuse,vUv + px.xy).rgb + texture2D(tDiffuse,vUv - px.xy).rgb
                  + texture2D(tDiffuse,vUv + vec2(px.x,-px.y)).rgb + texture2D(tDiffuse,vUv - vec2(px.x,-px.y)).rgb)*.25;
+      if (any(isnan(blur)) || any(isinf(blur))) blur = vec3(0.);
+      if (any(isnan(rgb)) || any(isinf(rgb))) rgb = blur;
+      rgb = clamp(rgb, 0., 512.);
       rgb += clamp((rgb-blur)*.36,-.22*rgb,.26*rgb);
       float y = dot(rgb,vec3(.2126,.7152,.0722));
       vec2 uv = 2. * vUv - 1.;
       if(dot(shutter,shutter)>1.e-7){
         vec2 offset=shutter*smoothstep(.22,1.,dot(uv,uv));
         rgb=mix(rgb,(texture2D(tDiffuse,vUv+offset).rgb+texture2D(tDiffuse,vUv-offset).rgb)*.5,.38);
+        if (any(isnan(rgb)) || any(isinf(rgb))) rgb = blur;
         y=dot(rgb,vec3(.2126,.7152,.0722));
       }
       rgb = mix(vec3(y),rgb,1.099);

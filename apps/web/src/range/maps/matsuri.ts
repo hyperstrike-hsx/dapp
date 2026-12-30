@@ -1,3 +1,4 @@
+import { glazeSurface } from "../glazing";
 import { surface, relief } from "./surfaces";
 import { shirakawa } from "./shirakawa";
 import * as section from "../sections";
@@ -11,7 +12,7 @@ import * as T from "three";
 import { gateCraft, petalStorm } from "./sakura";
 import { createWind } from "../wind";
 import { createLife } from "../life";
-import { createTrees } from "../trees";
+import { createTrees, type TreeItem } from "../trees";
 import type { SetDress } from "./expedition";
 import { distant, type HorizonLight, type Hardware } from "./horizons";
 
@@ -290,17 +291,18 @@ export function festival(
   const washi = s.photo("painted_plaster_wall", 0xffd5a5, 0.68);
   Object.assign(washi, {
     transparent: true,
-    opacity: 0.46,
+    opacity: 0.31,
     depthWrite: false,
     roughness: 0.89,
   });
   const glass = mat(0x84a4b9, 0.085, 0.38);
   Object.assign(glass, {
     transparent: true,
-    opacity: 0.26,
+    opacity: 0.12,
     depthWrite: false,
     envMapIntensity: 1.55,
   });
+  glazeSurface(glass);
   const street = s.photo("cobblestone_floor_04", 0xe7d2bb, 0.37);
   street.roughness = 0.54;
   // Pools beneath the lantern brackets on the front street. The light falls
@@ -331,7 +333,21 @@ export function festival(
   reliefBand.emissive.setHex(0x240b04);
   const crest = mat(0xffefd4, 0.42);
   crest.emissive.setHex(0x441509);
+  // Approximate interior bounce in the furniture batch alone. Preserve
+  // the baked contact shading in the vertex colours and the cedar grain.
+  const interior = relief(mat(0xffffff), cedar, 0.003);
+  const finishInterior = interior.onBeforeCompile;
+  interior.onBeforeCompile = (shader, renderer) => {
+    finishInterior.call(interior, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <emissivemap_fragment>",
+      `#include <emissivemap_fragment>
+       totalEmissiveRadiance += vec3(.51,.32,.19) * vColor.rgb * (.72+.28*transformDirectionByInverseViewMatrix(normal,viewMatrix).y);`,
+    );
+  };
+  interior.customProgramCacheKey = () => "matsuri-room-bounce";
   exterior(kit, options.loadingManager, "lantern-quarter", undefined, {
+    Interior: interior,
     Signs: crest,
     Ranma: carving,
     Waves: reliefBand,
@@ -352,26 +368,92 @@ export function festival(
     sun: new T.Vector3(-0.58, 0.56, -0.88).normalize(),
   });
   const bank = new T.CylinderGeometry(0.87, 1.08, 0.56, 14);
-  trees.place(
-    "plane",
-    Array.from({ length: 14 }, (_, i) => {
-      const x = (i % 2 ? 1 : -1) * (11.02 + rand() * 0.16);
-      const z =
-        [7.97, 1.16, -4.82, -12.24, -18.4, -25.5, -30.8][Math.floor(i / 2)] +
-        rand() * 0.63;
-      put(bank, stone, [x, 0.025, z], [1, 1, 1.32]);
-      return {
-        at: [x, 0.29, z] as [number, number, number],
-        yaw: rand() * 6.28,
+  const cherries: TreeItem[] = [],
+    broadleaf: TreeItem[] = [];
+  for (let i = 0; i < 14; i++) {
+    const side = i % 2 ? 1 : -1;
+    const x = side * (11.02 + rand() * 0.16);
+    const z =
+      [7.97, 1.16, -4.82, -12.24, -18.4, -25.5, -30.8][Math.floor(i / 2)] +
+      rand() * 0.63;
+    put(bank, stone, [x, 0.025, z], [1, 1, 1.32]);
+    const green = [2, 5, 8, 11].includes(i);
+    (green ? broadleaf : cherries).push({
+      at: [x, 0.305, z],
+      yaw: rand() * 6.28,
+      variant: i % 3,
+      detail: i < 4 ? "hero" : "mid",
+      lean: [-side * 0.14, 0.026],
+      scale: (green ? 1.18 : 0.86) + rand() * 0.22,
+      tint: green ? 0xd4eab7 : [0xfffaff, 0xffeff8, 0xffffff][i % 3],
+      bloom: green ? 0 : 1,
+    });
+  }
+  trees.place("plane", cherries, { hit: false });
+  // Tree wells occupy the side alleys between 8 m plots. Keep both
+  // approaches to the canal crossings and their sightlines open.
+  const pots: TreeItem[] = [],
+    ferns: TreeItem[] = [],
+    flowers: TreeItem[] = [],
+    beds: TreeItem[] = [];
+  for (const side of [-1, 1]) {
+    for (const [i, z] of [10, 2, -6, -14, -30].entries()) {
+      if (i === 4 && side < 0) continue;
+      const x = side * 16.62;
+      broadleaf.push({
+        at: [x, 0.4, z],
+        scale: [0.85, 1.08 + i * 0.065, 0.82],
         variant: i % 3,
-        detail: i < 4 ? ("hero" as const) : ("mid" as const),
-        lean: [(i % 2 ? -1 : 1) * 0.14, 0.026] as [number, number],
-        scale: 0.86 + rand() * 0.22,
-        tint: [0xfffaff, 0xffeff8, 0xffffff][i % 3],
-      };
-    }),
-    { hit: false },
-  );
+        yaw: i * 2.39,
+        bloom: 0,
+        lean: [-side * 0.13, 0.02],
+      });
+      beds.push({ at: [x, 0.381, z], scale: 0.68, variant: 1 });
+      ferns.push({
+        at: [side * 16.15, 0.382, z + 0.54],
+        scale: 0.76,
+        yaw: i,
+        variant: i % 3,
+      });
+    }
+    for (const [i, z] of [6.68, -1.65, -9.6, -17.66, -25.72].entries()) {
+      const at = (offset: number): [number, number, number] => [
+        side * 16.08,
+        0.382,
+        z + offset,
+      ];
+      pots.push({
+        at: at(0),
+        scale: 0.67 + 0.12 * (i % 3),
+        variant: 2,
+        yaw: i * 1.6,
+      });
+      flowers.push({
+        at: at(-0.92),
+        yaw: (side * Math.PI) / 2,
+        scale: 1.13,
+        variant: i % 3,
+        bloom: 0.93,
+      });
+      if (i % 2) ferns.push({ at: at(0.81), scale: 0.83, variant: 1 });
+    }
+    for (const [i, z] of [
+      3.16, -2.61, -7.2, -13.66, -19.64, -28.19,
+    ].entries()) {
+      flowers.push({
+        at: [side * 10.094, 0.12, z],
+        yaw: (side * Math.PI) / 2,
+        variant: i % 3,
+        bloom: 1,
+      });
+    }
+  }
+  const dress = { hit: false, detail: "mid" as const };
+  trees.place("orange", broadleaf, dress);
+  trees.place("treePit", beds, dress);
+  trees.place("potLaurel", pots, dress);
+  trees.place("potFern", ferns, dress);
+  trees.place("flowerBox", flowers, dress);
   trees.place(
     "spruce",
     Array.from({ length: 44 }, (_, i) => ({

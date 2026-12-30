@@ -1,3 +1,4 @@
+import {furnishedWindows} from "./rooms";
 import { builtForm } from "../sections";
 import * as section from "../sections";
 import { architecture } from "../architecture";
@@ -792,8 +793,17 @@ export function buildCanal(options: RangeOptions, kit = createKit(options)): Ran
     return part;
   };
   const split = (given: Paint | THREE.Material): Paint => ("colour" in given ? given : { material: given, colour: WHITE });
+  const litRooms:import("../kit").Transform[]=[],dimRooms:import("../kit").Transform[]=[];
+  function captureRoom(g:THREE.BufferGeometry,m:THREE.Matrix4){
+    const pane=g.userData.residence;
+    if(!pane)return false;
+    const pos=new THREE.Vector3().setFromMatrixPosition(m);
+    const rot=new THREE.Euler().setFromRotationMatrix(m);
+    (pane.lit?litRooms:dimRooms).push({position:[pos.x,pos.y,pos.z],rotation:[rot.x,rot.y,rot.z],scale:[pane.w,pane.h,1]});
+    return true;
+  }
   const putInto = (sink: Sink, geometry: THREE.BufferGeometry, given: Paint | THREE.Material, matrix: THREE.Matrix4, opt: Opt) => {
-    if (opt.fine && !high) return;
+    if (captureRoom(geometry,matrix) || (opt.fine && !high)) return;
     const { material, colour } = split(given), shadow = opt.shadow ?? false, hit = opt.hit ?? false, mirror = opt.mirror ?? false;
     const key = `${material.uuid}|${+shadow}${+hit}${+mirror}`;
     let batch = sink.get(key);
@@ -815,10 +825,11 @@ export function buildCanal(options: RangeOptions, kit = createKit(options)): Ran
   const farFrame = (matrix: THREE.Matrix4, mirrored: boolean): Add => (geometry, given, x = 0, y = 0, z = 0, rotation, scale) => {
     const { material, colour } = split(given), tone = FAR_TONE.get(material), placed = matrix.clone().multiply(mat4(x, y, z, rotation, scale));
     const part = bake(geometry, tone ? colour.clone().multiply(tone) : colour, placed);
-    far.direct.push(part);
+    const furnished=captureRoom(geometry,placed);
+    if (!furnished) far.direct.push(part);
     if (mirrored) far.mirrored.push(part);
     // A lit window is drawn again, unlit, a finger in front of itself: the wall's own light would grey it.
-    if (material === M.lit) far.lamps.push(bake(geometry, new THREE.Color(1.5, 0.82, 0.36), placed.multiply(mat4(0, 0, 0.012))));
+    if (!furnished && material === M.lit) far.lamps.push(bake(geometry, new THREE.Color(1.5, 0.82, 0.36), placed.multiply(mat4(0, 0, 0.012))));
   };
   /** A copy for the canal to mirror of something that is drawn with its own textures. */
   const reflectFrame = (matrix: THREE.Matrix4): Add => (geometry, given, x = 0, y = 0, z = 0, rotation, scale) => {
@@ -906,7 +917,9 @@ export function buildCanal(options: RangeOptions, kit = createKit(options)): Ran
       const { x, y, w, h } = hole;
       if (hole.fill === "window") {
         const curve = Math.min(hole.arch ?? 0, w / 2), square = h - curve, f = 0.055, lit = next() < (s.lit ?? 0);
-        add(lit ? remap(new THREE.PlaneGeometry(w, h), "window") : new THREE.PlaneGeometry(w, h), lit ? LIT : GLASS[Math.floor(next() * GLASS.length)], x, y + h / 2, -0.15);
+        const pane=new THREE.PlaneGeometry(w,h);
+        if(detail>0)pane.userData.residence={w,h,lit};
+        add(lit ? remap(pane,"window") : pane, lit ? LIT : GLASS[Math.floor(next()*GLASS.length)], x,y+h/2,-.15);
         for (const side of [-1, 1]) add(bar(f, h, 0.07), s.trim, x + side * (w / 2 - f / 2), y + h / 2, -0.115);
         add(bar(w, f, 0.07), s.trim, x, y + f / 2, -0.115);
         add(bar(w, f, 0.07), s.trim, x, y + square - f / 2, -0.115);
@@ -2088,6 +2101,7 @@ export function buildCanal(options: RangeOptions, kit = createKit(options)): Ran
 
   flush();
 
+  furnishedWindows(kit,litRooms,dimRooms);
   // The far bank as one mesh, and the same triangles again for the water to mirror.
   {
     const direct = mergeGeometries(far.direct)!;
@@ -2096,7 +2110,7 @@ export function buildCanal(options: RangeOptions, kit = createKit(options)): Ran
     bank.receiveShadow = true;
     scene.add(bank);
     kit.mirrorHidden.push(bank);
-    const lamps = mergeGeometries(far.lamps);
+    const lamps = far.lamps.length ? mergeGeometries(far.lamps) : null;
     if (lamps) unreflected([scene.add(new THREE.Mesh(lamps, M.glow)).children[scene.children.length - 1]]);
     mirror.show(mergeGeometries([...far.mirrored, ...far.near])!);
     far.direct.forEach((part) => part.dispose());

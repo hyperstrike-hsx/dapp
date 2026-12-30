@@ -78,6 +78,19 @@ for idx,(y,color) in enumerate([(25,red),(12,teal),(-1,ochre),(-14,teal)]):
         pole((x+.73,a,3.46),(x+.73,a,2.95),.016,dark)
         paint.tube([(V((x+.73,a,h)),r) for h,r in [(3,.06),(2.87,.18),(2.68,.22),(2.62,.14)]],rgb(ochre),14)
 
+    # Fitted back-bar cabinetry and stools tucked under the serving hatch.
+    box(wood,(x-1.42,y,1.23),(.61,3.54,.78),dark)
+    for k in range(6):
+        cy=y+(k-2.5)*.58
+        box(wood,(x-1.095,cy,1.23),(.04,.553,.72),color)
+        for l in range(6):
+            box(wood,(x-1.06,cy,.975+l*.098),(.031,.467,.078),0xd59658,(0,.24,0))
+        pole((x-1.069,cy+.246,1.35),(x-1.025,cy+.246,1.35),.021,ivory)
+    for dy in [-1.22,.96]:
+        for a in [-1,1]:
+            for b in [-1,1]:
+                pole((x+.38+a*.19,y+dy+b*.19,.84),(x+.38+a*.127,y+dy+b*.127,1.32),.032,dark)
+        wood.tube([(V((x+.38,y+dy,h)),r) for h,r in [(1.32,.23),(1.39,.24),(1.4,.001)]],rgb(ivory),16)
     # Weathered platform and crossed tidal bracing. Exterior stair faces the sand.
     for i in range(23):
         box(wood,(x+.12,y+(i-11)*.218,.78),(4.34,.212,.12),rng.choice([0xffdbab,0xffe6c6,0xe8c59d]))

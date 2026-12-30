@@ -1,3 +1,5 @@
+import { poolLife } from "./crayfish";
+import { riverSurface } from "./river";
 import * as T from "three";
 import type { SetDress } from "./expedition";
 import type { Trees, TreeItem } from "../trees";
@@ -5,7 +7,12 @@ import { distant } from "./horizons";
 
 // Each contour shares its boundary vertices with the next. The sinuous
 // retaining banks are steep, but flooded paddies must remain horizontal.
-export function riverValley(s: SetDress, trees: Trees) {
+export function riverValley(
+  s: SetDress,
+  trees: Trees,
+  mirror: import("../floor").FloorReflection,
+  sun: T.Vector3,
+) {
   const { kit, photo } = s;
   const compact = matchMedia("(pointer: coarse)").matches;
   const clock = { value: 0 };
@@ -148,34 +155,99 @@ export function riverValley(s: SetDress, trees: Trees) {
  `;
   const vs = `varying vec3 world;varying vec2 st;
  void main(){st=uv;world=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);}`;
-  const water = distant(
-    s,
-    new T.PlaneGeometry(61, 82),
-    new T.ShaderMaterial({
-      uniforms: { clock },
-      vertexShader: vs,
-      fragmentShader: `varying vec3 world; uniform float clock;
- ${flow}
- void main(){
- vec2 q=world.xz;vec2 p=q*vec2(3.2,1.37)+vec2(0.,-clock*.92);
- float fine=n(p*5.+clock*.34);
- float h=n(p+fine*.55)+.35*n(p*2.-clock*.6);
- vec3 eye=normalize(cameraPosition-world);
- float fres=pow(max(0.,1.-abs(eye.y)),4.);
- vec3 sky=mix(vec3(.047,.14,.08),vec3(.21,.41,.38),smoothstep(.26,.88,h));
- vec3 c=mix(vec3(.009,.108,.085),sky,.1+.54*fres);
- float d=length((q+vec2(19.,10.))*vec2(1.,.72));
- float bore=sin(d*12.-clock*4.+h*3.);
- float foam=1.-smoothstep(.5,4.,d+h*1.1-.28*bore);
- c+=vec3(.38,.57,.53)*foam*(.5+.7*fine);
- c+=vec3(.68,.75,.66)*smoothstep(1.05,1.22,h)*fine;
- gl_FragColor=vec4(c,1.);}`,
-    }),
+  // The plunge pool ejects water normal to the curtain and splits
+  // downstream around the terrace. Distance to the two banks controls
+  // optical depth and the narrow line of bubbles along the shore.
+  const surface = riverSurface(s, mirror, {
+    key: "jungle-pool",
+    time: clock,
+    toSun: sun,
+    deep: 0x075954,
+    bed: 0x96a66a,
+    clarity: 1.75,
+    caustics: 1.45,
+    causticSize: 0.68,
+    bedGrain: 0.28,
+    wind: [0.34, 0.83],
+    steep: 0.019,
+    span: 1.84,
+    rate: 0.73,
+    ripple: 0.018,
+    flowRipple: 0.047,
+    lap: 0.021,
+    roughness: 0.088,
+    shoreReach: 0.28,
+    shoreFoam: 0.42,
+    driftFoam: 0.055,
+    foamSize: 0.22,
+    glare: 1.85,
+    envMapIntensity: 0.85,
+    field: `
+    void wField(vec2 p,float t,out float depth,out float shore,out vec2 flow,out float churn){
+      vec2 c=p+vec2(0.,10.);
+      vec2 hit=vec2(c.x+17.85,c.y-clamp(c.y,-1.85,1.85));
+      float r=length(hit);
+      vec2 delta=c-clamp(c,vec2(-9.,-19.),vec2(9.,19.));
+      vec2 path=vec2(-delta.y,delta.x)/max(.1,length(delta));
+      float inner=length(max(abs(c)-vec2(10.68,21.),0.));
+      float outer=max(.0,1.-length(c/vec2(25.,37.)))*21.;
+      shore=max(.0,min(inner,outer)+.32*(wNoise(p*1.67)-.5));
+      depth=.13+1.63*smoothstep(.04,4.2,shore)+.42*wNoise(p*.47);
+      float wash=exp(-r*.47);
+      flow=path*(.44+.21*wNoise(p*.28))+hit/max(.28,r)*wash*2.;
+      float pulse=.5+.5*sin(r*10.-t*5.+wNoise(p*2.)*3.);
+      churn=clamp(wash*(.66+.48*pulse+.65*wNoise(p*1.8-t*.46)),0.,1.);
+    }`,
+    finish: `
+     // Reveal only the submerged ledge, fully screened by the bed below.
+     // Follow the view ray to the shelf. At grazing angles a mask at
+     // the surface would reveal a straight cut through the far edge.
+     vec2 floorSample=p-toEye.xz*max(.0,vWaterWorld.y+.37)/max(.08,toEye.y);
+     vec2 poolEdge=(floorSample+vec2(12.54,9.3))/vec2(2.36,5.25);
+     float shelfEdge=length(poolEdge)+.21*(wNoise(p*.95)-.5)+.19*dot(slope,vec2(.7,.5));
+     float shallows=(1.-smoothstep(.48,1.08,shelfEdge))*smoothstep(.08,.31,toEye.y);
+     diffuseColor.a=mix(1.,clamp(.32+.58*foam+.49*pow(1.-clamp(dot(wNormal,toEye),0.,1.),4.),.32,1.),shallows);
+     float reach=length(vec2(p.x+17.85,max(0.,abs(p.y+10.)-1.95)));
+     float aerated=exp(-reach*.52);
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.39,.8,.71),aerated*.48*(1.-foam));
+     totalEmissiveRadiance+=vec3(.015,.085,.073)*(.31+1.3*aerated);
+    `,
+  });
+  surface.transparent = true;
+  poolLife(s, clock, compact);
+  const inject = surface.onBeforeCompile;
+  surface.onBeforeCompile = (shader, renderer) => {
+    inject.call(surface, shader, renderer);
+    shader.vertexShader =
+      "uniform float waterTime;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        `
+      #include <begin_vertex>
+      vec2 p=vec2(position.x,-position.y);
+      float r=length(vec2(p.x+17.85,max(0.,abs(p.y)-1.95)));
+      transformed.z+=.098*exp(-r*.41)*sin(r*6.4-waterTime*4.4)+.017*sin(p.y*3.1-waterTime*1.8+p.x);
+    `,
+      );
+  };
+  // Keep the walk clear of the water raycast.
+  const water = kit.place(
+    new T.Mesh(
+      kit.track(
+        new T.PlaneGeometry(61, 82, compact ? 110 : 224, compact ? 144 : 300),
+      ),
+      surface,
+    ),
     0,
-    -0.17,
+    -0.116,
     -10,
+    false,
+    true,
   );
+  water.renderOrder = -2;
   water.rotation.x = -PI / 2;
+  water.userData.walkThrough = water.userData.lagoon = true;
+  kit.mirrorHidden.push(water);
   // Outcrop and a stepped spill face. Leave a slit between the buttresses.
   const shelf = kit.track(new T.IcosahedronGeometry(1, 3));
   const pos = shelf.attributes.position;
@@ -318,11 +390,14 @@ export function riverValley(s: SetDress, trees: Trees) {
  ${flow}
  void main(){
  float drop=1.-st.y;
- vec2 p=vec2(st.x*18.,sqrt(max(.001,drop))*5.-clock*4.);
+ vec2 p=vec2(st.x*18.,drop*7.-clock*5.7);
  float f=n(p)+.42*n(p*3.)+.26*n(p*6.);
  float edge=smoothstep(.0,.13,min(st.x,1.-st.x));
  float ribbons=smoothstep(.21,.6,n(vec2(st.x*14.,clock*.6))+.3*f);
- gl_FragColor=vec4(mix(vec3(.065,.24,.21),vec3(1.,1.16,1.15),smoothstep(.1,1.55,f)),edge*ribbons*(.32+.41*f)*(.19+.81*smoothstep(.03,.13,abs(st.x-.64))));
+ float air=smoothstep(.22,1.47,f+.42*drop);
+ float gap=smoothstep(.015,.086,abs(st.x-.64+.016*f));
+ vec3 tint=mix(vec3(.032,.15,.13),vec3(.89,1.,.98),air);
+ gl_FragColor=vec4(tint,edge*ribbons*(.3+.59*air)*(.06+.94*gap));
  }`,
     }),
   );
@@ -358,7 +433,44 @@ export function riverValley(s: SetDress, trees: Trees) {
       compact ? 39 : 76,
     ),
   );
-  spray.frustumCulled = false;
-  spray.userData.infrastructure = true;
-  kit.scene.add(spray);
+  // Launch at the lip of the impact basin and align the spray with
+  // projected velocity so the streaks turn over at the top of each arc.
+  const drops = kit.track(
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { clock },
+      vertexShader: `uniform float clock; varying vec2 st; varying float fade;
+    void main(){
+      float seed=float(gl_InstanceID);
+      vec3 u=fract(seed*vec3(.61803,.75488,.41421));
+      float life=.31+.55*u.x;
+      float t=life*fract(clock/life+u.y);
+      vec3 v=vec3(.52+1.91*u.z,4.905*life,.82*cos(seed));
+      vec3 p=vec3(-17.85+.22*sin(seed),-.10,-10.+4.84*(u.y-.5))+v*t;
+      p.y-=4.905*t*t;
+      v.y-=9.81*t;
+      vec4 view=viewMatrix*vec4(p,1.);
+      vec2 vel=(mat3(viewMatrix)*v).xy;
+      vec2 dir=vel/max(.001,length(vel));
+      view.xy+=vec2(dir.y,-dir.x)*position.x*.021+dir*position.y*(.023+.017*length(vel));
+      fade=smoothstep(.0,.09,p.y+.10);
+      st=uv*2.-1.;
+      gl_Position=projectionMatrix*view;
+    }`,
+      fragmentShader: `varying vec2 st;varying float fade;void main(){
+      gl_FragColor=vec4(.83,.98,1.,.72*fade*(1.-smoothstep(.04,1.,dot(st,st))));
+    }`,
+    }),
+  );
+  const beads = kit.track(
+    new T.InstancedMesh(spray.geometry, drops, compact ? 240 : 780),
+  );
+  for (const batch of [spray, beads]) {
+    batch.frustumCulled = false;
+    batch.userData.infrastructure = batch.userData.walkThrough = true;
+    batch.raycast = () => {};
+    kit.mirrorHidden.push(batch);
+    kit.scene.add(batch);
+  }
 }

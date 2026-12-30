@@ -10,6 +10,7 @@ rng = random.Random(942)
 town, lamps, tiles, wood, stone = [
     Part(key) for key in ("Town", "Shoji", "Kawara", "Lattice", "Masonry")
 ]
+interior = Part("Interior")
 paper = Part("Washi")
 glass = Part("Glazing")
 road = Part("Street")
@@ -38,10 +39,16 @@ def house(side, row, j, quay=None):
     style = (j + side + row) % 4
     if near:
         floors = [1, 2, 2, 3][style]
+    # Residential edges alternate with the more ornate festival businesses.
+    home = style in (1, 3)
     detailed = near or (row == 1 and not mobile)
     lacquer = rng.choice([0xB97139, 0xAF6345, 0x855047, 0x794736])
     plaster = rng.choice([0xFFDBAD, 0xE1B786, 0xF5EBCA, 0xD1936E])
     curtain = rng.choice([0xB92320, 0x23505B, 0x344163, 0xE29B39])
+
+    if home:
+        lacquer = [0x604339, 0x413537, 0x6A4D3D][j % 3]
+        plaster = [0xFFF4D8, 0xF5ECD9, 0xCCD2CC][j % 3]
 
     def at(u, v, z):
         if quay is not None:
@@ -83,15 +90,32 @@ def house(side, row, j, quay=None):
             for i in range(19):
                 block(wood, 3.29, (i - 9) * 0.157, 0.25, 0.045, 0.099, 0.65, lacquer)
             block(wood, 3.04, 0, 0.9, 0.68, 3.14, 0.074, 0xE5A25E)
-            for i in range(9):
-                oval(
+            # Nested lacquer trays, bento boxes, chopstick sleeves.
+            for i in range(5):
+                v = (i - 2) * 0.55
+                for n in range(1 + (i + j) % 3):
+                    block(
+                        wood,
+                        3.04,
+                        v,
+                        0.974 + n * 0.076,
+                        0.34,
+                        0.43,
+                        0.076,
+                        0x953629 if i % 2 else ink,
+                    )
+                    block(signs, 3.215, v, 1.027 + n * 0.076, 0.013, 0.43, 0.012, gold)
+                block(
                     town,
-                    at(3.12, (i - 4) * 0.311, 1.08),
-                    (0.127, 0.131, 0.115),
-                    [0xAD250E, 0xFFD186, 0x33716D][i % 3],
-                    steps=8,
+                    3.04,
+                    v,
+                    0.974 + (1 + (i + j) % 3) * 0.076,
+                    0.36,
+                    0.065,
+                    0.008,
+                    0xFFEDCF,
                 )
-        for d in (-1, 1):
+        for d in () if home else (-1, 1):
             # Projecting shop lanterns and their brass fastenings.
             v = d * (w / 2 - 0.23)
             block(wood, 3.14, v, 2.89, 1.49, 0.088, 0.106, ink)
@@ -122,6 +146,7 @@ def house(side, row, j, quay=None):
                     rgb(ink),
                     4,
                 )
+    if near and not home:
         # Carved projecting shop plaques with relief crests. The sign
         # brackets anchor to the outer columns, clear of the lanterns.
         v = (w / 2 - 0.62) * (-1 if style % 2 else 1)
@@ -216,15 +241,192 @@ def house(side, row, j, quay=None):
                 block(town, 1.61, sign * (w / 2 - 0.044), z, 1.58, 0.088, 3, plaster)
             block(wood, 1.6, 0, z, 1.6, w, 0.38, ink)
             block(town, 1.6, 0, z + 2.32, 1.6, w, 0.68, plaster)
-            block(wood, 1.23, 0, z + 0.49, 0.36, w, 0.38, ink)
-            for i in range(6):
+            # Recessed tokonoma, hanging textile and ink landscape print.
+            mount = -0.90 if home else 0.14
+            block(
+                interior,
+                0.86,
+                mount,
+                z + 1.39,
+                0.035,
+                0.68,
+                0.886,
+                0x444955 if home else 0x7D482D,
+            )
+            block(interior, 0.884, mount, z + 1.52, 0.016, 0.564, 0.633, 0xE8DBC4)
+            for h in (1.39, 2.273):
+                block(interior, 0.893, mount, z + h, 0.046, 0.73, 0.027, ink)
+            for band in range(3):
+
+                def ridge(u, v):
+                    h = (
+                        0.42
+                        - 0.105 * band
+                        + 0.063 * sin(u * 8 + band * 2 + j)
+                        + 0.024 * cos(u * 21 + band)
+                    )
+                    return at(
+                        0.895 + 0.003 * band,
+                        mount + 0.56 * (u - 0.5),
+                        z + 1.521 + v * h,
+                    ), rgb([0x95969B, 0x506075, 0x263244][band])
+
+                interior.grid(11, 1, ridge, False)
+            # Archive shelves and linen-bound volumes away from the table.
+            if (j + level) % 2:
+                for h in (1.36, 1.71, 2.06):
+                    block(interior, 1.042, 1.36, z + h, 0.36, 1.5, 0.04, lacquer)
+                for k in (-1, 1):
+                    block(
+                        interior,
+                        1.042,
+                        1.36 + k * 0.76,
+                        z + 1.36,
+                        0.36,
+                        0.04,
+                        0.74,
+                        ink,
+                    )
+                for i in range(13):
+                    block(
+                        interior,
+                        1.046,
+                        0.76 + i * 0.092,
+                        z + 1.40,
+                        0.27,
+                        0.078,
+                        0.215 + (i * 7 % 5) * 0.021,
+                        [0x577876, 0xCFA474, 0x983F38, 0xEED4B3][i % 4],
+                    )
+            # Low lacquer tea tables, woven cushions and glazed tea service.
+            for seat in (-1, 1) if not home else ():
+                center = seat * w * 0.245
+                block(interior, 1.94, center, z + 0.69, 0.66, 1.12, 0.055, lacquer)
+                for a in (-1, 1):
+                    block(
+                        interior,
+                        1.94,
+                        center + a * 0.86,
+                        z + 0.38,
+                        0.52,
+                        0.48,
+                        0.097,
+                        [0x345268, 0xB74830, 0xC68E55][(j + level + a) % 3],
+                    )
+                    for b in (-1, 1):
+                        block(
+                            interior,
+                            1.94 + a * 0.25,
+                            center + b * 0.46,
+                            z + 0.38,
+                            0.068,
+                            0.068,
+                            0.31,
+                            ink,
+                        )
+                    interior.tube(
+                        [
+                            (at(2.04, center + a * 0.33, z + h), r)
+                            for h, r in [
+                                (0.745, 0.041),
+                                (0.837, 0.068),
+                                (0.837, 0.056),
+                                (0.79, 0.039),
+                            ]
+                        ],
+                        rgb(0xFFEFD7),
+                        10,
+                    )
                 oval(
-                    town,
-                    at(1.25, (i - 2.5) * 0.62, z + 1.07),
-                    (0.14, 0.155, 0.235),
-                    [0x965042, 0x263344, 0xEFE9CE][(i + j) % 3],
+                    interior,
+                    at(1.86, center, z + 0.846),
+                    (0.122, 0.124, 0.105),
+                    0x30555A,
+                    steps=10,
+                )
+                oval(
+                    interior,
+                    at(1.86, center, z + 0.957),
+                    (0.074, 0.074, 0.021),
+                    gold,
                     steps=8,
                 )
+                beam(
+                    interior,
+                    at(1.86, center + 0.08, z + 0.843),
+                    at(1.86, center + 0.195, z + 0.923),
+                    0.026,
+                    ink,
+                    8,
+                )
+            if home:
+                # Deep picture window onto a reading room. Exposed oak
+                # bench frame, linen back cushions and walnut writing desk.
+                for k in (-1, 1):
+                    for a in (-1, 1):
+                        block(
+                            interior,
+                            1.43 + 0.26 * a,
+                            -1.13 + 0.83 * k,
+                            z + 0.38,
+                            0.08,
+                            0.08,
+                            0.24,
+                            ink,
+                        )
+                        block(
+                            interior,
+                            1.76 + 0.27 * a,
+                            1.04 + 0.56 * k,
+                            z + 0.38,
+                            0.063,
+                            0.07,
+                            0.69,
+                            lacquer,
+                        )
+                    block(
+                        interior,
+                        1.42,
+                        -1.13 + 0.46 * k,
+                        z + 0.71,
+                        0.74,
+                        0.897,
+                        0.16,
+                        0xDED4B5,
+                    )
+                    block(
+                        interior,
+                        1.12,
+                        -1.13 + 0.46 * k,
+                        z + 0.87,
+                        0.16,
+                        0.897,
+                        0.48,
+                        0xAFBBB4,
+                    )
+                block(interior, 1.43, -1.13, z + 0.62, 0.78, 1.93, 0.09, ink)
+                block(interior, 1.76, 1.04, z + 1.07, 0.75, 1.34, 0.062, lacquer)
+                for n in range(3):
+                    block(
+                        interior,
+                        1.73,
+                        1.42 + n * 0.023,
+                        z + 1.132 + 0.055 * n,
+                        0.3,
+                        0.22,
+                        0.055,
+                        [0x905D42, 0xFFFFDC, 0x465482][n],
+                    )
+                block(interior, 1.72, 0.65, z + 1.132, 0.167, 0.167, 0.25, ink)
+                block(lamps, 1.72, 0.65, z + 1.382, 0.26, 0.26, 0.313, 0xFFE6AF)
+            else:
+                # A stepped cabinet against one side, with sliding doors.
+                for i in range(3):
+                    h = 0.52 + i * 0.23
+                    v = -1.98 + i * 0.54
+                    block(interior, 1.08, v, z + 0.38, 0.395, 0.534, h, lacquer)
+                    block(interior, 1.283, v, z + 0.414, 0.024, 0.48, h - 0.08, ink)
+                    block(signs, 1.306, v, z + 0.31 + h, 0.028, 0.106, 0.019, gold)
         else:
             block(town, 0, 0, z, 4.8, w, 3, plaster)
         # Exposed gable ends are visible between neighboring verandas.
@@ -249,18 +451,30 @@ def house(side, row, j, quay=None):
                             ink,
                         )
         for k in range(5):
+            if k == 2 and near and style == 1:
+                continue
             block(wood, 2.51, w * (k / 4 - 0.5), z, 0.23, 0.135, 3, lacquer)
         for k in range(4):
             v = w * (k / 4 - 0.375)
             light = rng.choice([0xFFC073, 0xFF963F, 0x44202B, 0xFFD485, 0xE16526])
-            # A lamp behind translucent paper falls off toward the frame.
+            if near:
+                light = (
+                    [0xFFCE8A, 0xFDE3B5, 0xEBB062, 0xFFD8A8][style]
+                    if not level or (j + level) % 3
+                    else 0x524E56
+                )
+            # Warm bounce on a continuous rear wall, no circular spot per pane.
             if detailed:
 
                 def screen(a, b):
-                    glow = 0.24 + 0.8 * sin(pi * a) * sin(pi * b) ** 0.75
+                    glow = (
+                        (0.085 + 0.26 * b + 0.068 * cos((a + k - 2) * 1.6))
+                        if near
+                        else 0.25 + 0.45 * b
+                    )
                     return at(
                         (0.84 if near else 2.456),
-                        v + w * 0.218 * (a - 0.5),
+                        v + w * (0.25 if near else 0.218) * (a - 0.5),
                         z + 0.38 + 1.94 * b,
                     ), rgb(light) * glow
 
@@ -272,7 +486,7 @@ def house(side, row, j, quay=None):
                             2.449, v + w * 0.227 * (a - 0.5), z + 0.38 + 1.94 * b
                         ), rgb(0xFFEAC7)
 
-                    (glass if style == 2 or (k + j) % 3 == 0 else paper).grid(
+                    (glass if k in (1, 2) or style == 2 else paper).grid(
                         1, 1, pane, False
                     )
                     if (k + j + level) % 4 == 1:
@@ -287,19 +501,37 @@ def house(side, row, j, quay=None):
                                 0.051,
                                 0x98633E,
                             )
-                    if k % 2 == 0:
+                    if not home and k == 2:
                         beam(
-                            wood, at(1.7, v, z + 2.32), at(1.7, v, z + 1.89), 0.016, ink
+                            wood, at(1.7, v, z + 2.32), at(1.7, v, z + 1.97), 0.013, ink
                         )
-                        oval(
-                            lamps,
-                            at(1.7, v, z + 1.72),
-                            (0.15, 0.16, 0.22),
-                            0xFFBD59,
-                            steps=8,
-                        )
+                        block(lamps, 1.7, v, z + 1.73, 0.46, 0.54, 0.24, 0xFFD596)
+                        for h in (1.71, 1.97):
+                            block(wood, 1.7, v, z + h, 0.49, 0.57, 0.022, ink)
             else:
                 block(lamps, 2.43, v, z + 0.38, 0.052, w * 0.218, 1.94, light)
+            if near and k in (1, 2):
+                block(wood, 2.5, v, z + 0.38, 0.096, w * 0.235, 0.071, ink)
+                block(wood, 2.5, v, z + 2.06, 0.096, w * 0.235, 0.046, ink)
+                if style == 3:
+                    block(town, 2.51, v, z + 0.38, 0.117, w * 0.25, 0.426, plaster)
+                    block(wood, 2.61, v, z + 0.806, 0.34, w * 0.25, 0.077, lacquer)
+                continue
+            if home and near and k == (3 if j % 2 else 0):
+                block(town, 2.39, v, z + 0.38, 0.17, w * 0.24, 1.94, plaster)
+                if not level:
+                    for n in range(10):
+                        block(
+                            wood,
+                            2.52,
+                            v + (n - 4.5) * w * 0.024,
+                            z + 0.38,
+                            0.076,
+                            w * 0.022,
+                            1.94,
+                            lacquer if n % 3 else ink,
+                        )
+                continue
             for dz in [0.81, 1.34, 1.89] if detailed else [1.32]:
                 block(wood, 2.48, v, z + dz, 0.052, w * 0.22, 0.042, ink)
             for t in [-1, 0, 1] if detailed else [0]:
@@ -308,7 +540,11 @@ def house(side, row, j, quay=None):
             block(wood, 2.49, 0, z + dz, 0.37, w + 0.28, 0.134, lacquer)
         if not detailed:
             continue
-        if near:
+        if near and home:
+            block(town, 2.43, 0, z + 2.48, 0.112, w, 0.49, plaster)
+            for i in range(16):
+                block(wood, 2.97, (i - 7.5) * w / 16, z + 2.59, 1.26, 0.084, 0.093, ink)
+        if near and not home:
             # Raised asanoha lattice over a shadowed wave panel. The two
             # rails are mitred into the projecting posts below the windows.
             block(waves, 2.52, 0, z + 0.055, 0.087, w - 0.08, 0.278, 0xFFEAC0)
@@ -372,7 +608,14 @@ def house(side, row, j, quay=None):
             beam(
                 wood, at(3.65, -v, z + 2.62), at(3.65, v, z + 2.62), 0.078, 0x77958B, 8
             )
-            beam(wood, at(3.65, v, z + 2.62), at(3.65, v, 0), 0.044, 0x799086, 6)
+            beam(
+                wood,
+                at(3.65, v, z + 2.62),
+                at(3.65, v, z if level else 0),
+                0.044,
+                0x799086,
+                6,
+            )
             if level and style in (1, 3):
                 # rolled bamboo sunshade with binding cords
                 for i in range(23):
@@ -410,7 +653,7 @@ def house(side, row, j, quay=None):
                     0.8,
                     lacquer,
                 )
-        elif level == 0 and style != 1:
+        elif level == 0 and not home:
             for i in range(5):
                 v = (i - 2) * 0.586
                 block(town, 2.82, v, z + 1.59, 0.04, 0.57, 0.94, curtain)
@@ -423,7 +666,7 @@ def house(side, row, j, quay=None):
                         0xFFD595,
                         steps=10,
                     )
-        for d in (-1, 1):
+        for d in () if home or near else (-1, 1):
             v = d * w * 0.4
             block(wood, 3.11, v, z + 2.29, 0.04, 0.04, 0.44, ink)
             oval(lamps, at(3.11, v, z + 1.95), (0.198, 0.198, 0.32), 0xFF6224, steps=8)
@@ -433,9 +676,59 @@ def house(side, row, j, quay=None):
     width = w * 0.5 + 0.65
     height = [1.32, 2.55, 1.86, 1.62][style]
 
+    # Turn selected ridges toward the canal, with boarded gable ends.
+    if style == 1:
+
+        def peak(u, v):
+            return at(
+                u * 3.54, v * width, eave + height * (1 - abs(v)) ** 1.15 + 0.10 * u**6
+            )
+
+        for d in (-1, 1):
+            tiles.grid(
+                5, 9, lambda a, b: (peak(2 * a - 1, b * d), rgb(0x69717D)), False
+            )
+            town.grid(
+                1,
+                9,
+                lambda a, b: (
+                    at(
+                        2.42 * d,
+                        b * w - w / 2,
+                        eave + a * (peak(0.68, (b - 0.5) * w / width).z - eave),
+                    ),
+                    rgb(plaster),
+                ),
+                False,
+            )
+            if near:
+                for i in range(-10, 11):
+                    v = i * w / 21
+                    block(
+                        wood,
+                        2.49 * d,
+                        v,
+                        eave,
+                        0.121,
+                        w / 22,
+                        peak(0.68, v / width).z - eave,
+                        ink if i % 3 else lacquer,
+                    )
+                for i in range(17 if mobile else 31):
+                    u = i / (8 if mobile else 15) - 1
+                    tiles.tube(
+                        [(peak(u, d * k / 6), 0.061) for k in range(7)],
+                        rgb(0x89919B),
+                        6,
+                    )
+            wood.tube([(peak(1, d * k / 9), 0.121) for k in range(10)], rgb(lacquer), 6)
+            beam(wood, peak(-1, d), peak(1, d), 0.105, ink)
+        beam(tiles, peak(-1, 0), peak(1, 0), 0.14, 0x878893)
+        return
+
     def roof(a, b):
         return at(
-            (3.64 - 0.98 * (1 - abs(a)) * (style == 1)) * a,
+            3.64 * a,
             width * b * (1 - 0.45 * (1 - abs(a)) * (style == 3)),
             eave + height * (1 - abs(a)) ** 1.45 + 0.4 * b**6,
         )
@@ -663,5 +956,18 @@ for side, center, extent in [(1, -5, 9), (-1, -25, 6)]:
         beam(tiles, canopy(0, 0), canopy(0, 1), 0.121, 0xA7A5A9)
 export(
     "lantern-quarter" + ("-mobile" if mobile else ""),
-    [town, lamps, tiles, wood, stone, road, paper, glass, signs, waves, carved],
+    [
+        town,
+        lamps,
+        tiles,
+        wood,
+        stone,
+        road,
+        interior,
+        paper,
+        glass,
+        signs,
+        waves,
+        carved,
+    ],
 )

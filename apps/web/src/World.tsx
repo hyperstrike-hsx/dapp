@@ -31,7 +31,7 @@ import { FXAAShader } from "three/addons/shaders/FXAAShader.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { flashTexture } from "./range/foundryFx";
-import { FOUNDRY_GRADE, foundryBounce, classifyFoundryDetails } from "./range/foundryLook";
+import { FOUNDRY_GRADE, protectBloom, foundryBounce, classifyFoundryDetails } from "./range/foundryLook";
 import { paintFoundryPanel, stationHardware } from "./range/foundryStation";
 import { handling } from "./range/weaponDetails";
 import { createBallistics } from "./range/ballistics";
@@ -760,6 +760,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     composer.addPass(weaponPass);
     const bloomStrength = (art?.bloom ?? .128) * .81;
     const bloomPass = new UnrealBloomPass(new THREE.Vector2(mount.clientWidth, mount.clientHeight), bloomStrength, .28, 1.32);
+    protectBloom(bloomPass.materialHighPassFilter);
     composer.addPass(bloomPass);
     const bodycamPass = new ShaderPass(FOUNDRY_GRADE);
     if (art) {

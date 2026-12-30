@@ -111,6 +111,13 @@ export const WATER_GLSL = /* glsl */`
       wTrain(p, wTurn(wind, 0.9553, 0.2955), span * 0.082, fine, w * 3.49 * t, footprint, slope, height, lost);
       wTrain(p, wTurn(wind, 0.4536, -0.8912), span * 0.05, fine * 0.85, w * 4.47 * t, footprint, slope, height, lost);
     #endif
+    #ifndef W_LEAN
+    // Crossing, shorter trains on the lee side of a crest. The footprint
+    // filter in wTrain transfers unresolved slope into specular roughness.
+    float lee=smoothstep(-.032,.046,dot(slope,wind));
+    wTrain(q,wTurn(wind,.342,.9397),span*.186,fine*(.23+.46*lee),w*t*2.319,footprint,slope,height,lost);
+    wTrain(q,wTurn(wind,-.5,.866),span*.101,fine*.37,w*t*3.149,footprint,slope,height,lost);
+    #endif
     return vec3(slope, height);
   }
   /** The slope of fine ripples of about \`size\` metres, for water too sheltered or too small for a sea. */
@@ -135,7 +142,10 @@ export const WATER_GLSL = /* glsl */`
     float bubbles=1.-smoothstep(.0,.51,abs(r-.16-age*.19));
     froth+=ring.w*exp(-age*2.55)*(exp(-u*u*160.)+2.35*exp(-r*r*22.)
       +bubbles*(.4+.88*sin(54.*r-age*11.+sin(d.y*39.))*.5));
-    return (d/r)*(primary+.64*fine)*ring.w*(1.-age/8.)/(1.+front*1.35);
+    // A dispersive wake stretches behind the expanding front.
+    float train=sin(26.*u+8.*u*u)*exp(-4.3*u*u-age*.53)
+                *(1.-smoothstep(-.17,.0,u))*(1.-smoothstep(.043,.16,pixel));
+    return (d/r)*(primary+.64*fine+.5*train)*ring.w*(1.-age/8.)/(1.+front*1.35);
   }
   /** Rings that never stop, round where a jet or a fall lands: xy where, z how hard, w how far they carry (metres). */
   vec2 wSource(vec2 p, vec4 source, float t) {
@@ -192,8 +202,11 @@ export const WATER_GLSL = /* glsl */`
     float speed = length(flow);
     vec2 along = speed > 0.001 ? flow / speed : vec2(1.0, 0.0), across = vec2(-along.y, along.x);
     float draw = mix(1.0, 0.36, smoothstep(0.3, 4.0, speed));
+    // Rotating the entire world position by a local velocity makes the
+    // foam spin around the origin at bends. Stretch the offsets only.
+    vec2 shear = along*(1.-draw)*size*wNoise(p/size*.63);
     vec2 qa = p - flow * phase.x, qb = p - flow * phase.y;
-    float a = wFoamBody(vec2(dot(qa, along) * draw, dot(qa, across)) / size), b = wFoamBody(vec2(dot(qb, along) * draw, dot(qb, across)) / size + 19.3);
+    float a = wFoamBody((qa+shear)/size), b = wFoamBody((qb+shear)/size + 19.3);
     // Blended as heights and cut afterwards, so the edge of the foam stays crisp through the change-over.
     float body = mix(b, a, phase.z);
     return vec2(wFoamCover(body, amount), body);
@@ -234,9 +247,10 @@ export const WATER_GLSL = /* glsl */`
   vec3 wThrough(float run, float clarity) { return exp(-run / (clarity * vec3(0.42, 1.0, 0.82))); }
   /** A sharp glint of the sun off a surface of the given roughness. */
   float wGlint(vec3 normal, vec3 toEye, vec3 toSun, float rough) {
-    float d = max(dot(normal, normalize(toEye + toSun)), 0.0), a = max(rough * rough, 0.0004);
+    vec3 halfRay=toEye+toSun;
+    float d = clamp(dot(normal,halfRay*inversesqrt(max(1.e-8,dot(halfRay,halfRay)))),0.,1.), a=max(rough*rough,.0004);
     float k = d * d * (a * a - 1.0) + 1.0;
-    return a * a / (3.14159 * k * k);
+    return a * a / max(1.e-10,3.14159 * k * k);
   }
 `;
 
@@ -432,11 +446,11 @@ export function waterMaterial(options: WaterOptions) {
       float size = 0.5 + speed * 0.12, seen = 1.0 - smoothstep(0.25 * size, 0.9 * size, footprint);
       vec2 along = flow / speed, across = vec2(-along.y, along.x);
       vec2 a = p - flow * phase.x, b = p - flow * phase.y + 13.7;
-      vec2 ua = vec2(dot(a, along) * 0.45, dot(a, across) * 1.6) / size, ub = vec2(dot(b, along) * 0.45, dot(b, across) * 1.6) / size;
+      vec2 ua=a/size, ub=b/size;
       vec3 na = wNoiseD(ua) + 0.5 * wNoiseD(ua * 2.3 + 5.1), nb = wNoiseD(ub) + 0.5 * wNoiseD(ub * 2.3 + 5.1);
       vec2 g = mix(nb.yz, na.yz, phase.z);
       float hard = waterSkin.y * min(0.35 + speed * 0.3, 1.6) * (1.0 + churn * 1.5) * seen;
-      slope += (along * g.x * 0.45 + across * g.y * 1.6) * hard;
+      slope += (along * dot(along,g) * .45 + across * dot(across,g) * 1.6) * hard;
       lost += (1.0 - seen) * hard * hard * 0.4;
       height += (mix(nb.x, na.x, phase.z) - 0.75) * hard * 0.3;
     }
@@ -476,6 +490,16 @@ export function waterMaterial(options: WaterOptions) {
     vec2 bedAt = p + into.xz * run;
     float grain = wNoise(bedAt / waterBody.w) * 0.55 + wNoise(bedAt * 3.1 / waterBody.w + 8.0) * 0.3 + wNoise(bedAt * 0.23 / waterBody.w) * 0.15;
     vec3 bed = waterBed * (0.5 + grain);
+    #ifndef W_LEAN
+    // Refracted pebbles: dark occluded joints, brighter gravel crowns.
+    float visibleBed=(1.-smoothstep(.007,.052,footprint))*exp(-run/max(.01,waterBody.x));
+    if(visibleBed>.015){
+      vec2 stones=wCells(bedAt/max(.055,waterBody.w*.27),0.);
+      float joint=1.-smoothstep(.0,.13,stones.y-stones.x);
+      float crown=1.-smoothstep(.08,.51,stones.x);
+      bed*=1.+visibleBed*(.35*crown-.46*joint);
+    }
+    #endif
     if (waterBody.y > 0.0) {
       vec2 focusAt=(bedAt+waterSun.xz*depth*.46)/waterBody.z;
       float sunNet=wCaustic(focusAt,t);
@@ -522,7 +546,11 @@ export function waterMaterial(options: WaterOptions) {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\nvarying vec3 vWaterWorld;${options.mirror ? "\nvarying vec4 vWaterClip;" : ""}`)
-      .replace("#include <project_vertex>", `#include <project_vertex>\nvWaterWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;${options.mirror ? "\nvWaterClip = gl_Position;" : ""}`);
+      .replace("#include <project_vertex>", `#include <project_vertex>\nvec4 surfacePoint=vec4(transformed,1.);
+      #ifdef USE_INSTANCING
+        surfacePoint=instanceMatrix*surfacePoint;
+      #endif
+      vWaterWorld = (modelMatrix * surfacePoint).xyz;${options.mirror ? "\nvWaterClip = gl_Position;" : ""}`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\n${pars}`)
       .replace("#include <normal_fragment_maps>", body)
@@ -803,7 +831,7 @@ export function fallMaterial(options: FallOptions) {
         vec3 colour = mix(glass, torn, white);
         float alpha = mix(0.82, 1.0, white);
         // Thin places in the white water let what is behind it show.
-        alpha *= 1.0 - 0.55 * white * smoothstep(0.5, 0.3, water);
+        alpha *= 1.0 - 0.55 * white * (1.0 - smoothstep(0.3, 0.5, water));
         #ifdef FALL_ROUND
           // A rod of water: bright down its middle, dark at its rims, the way it bends what is behind it.
           float facing = abs(normalize(vFallNormal).z);

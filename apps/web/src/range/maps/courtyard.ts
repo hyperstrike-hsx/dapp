@@ -1,3 +1,4 @@
+import { waterMaterial } from "../water";
 import { builtForm } from "../sections";
 import * as section from "../sections";
 import { architecture } from "../architecture";
@@ -900,7 +901,11 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
   const linen = standard({ color: 0xb9b09a, normalMap: fabricSet.normalMap, roughnessMap: fabricSet.roughnessMap, side: THREE.DoubleSide });
   const indigo = standard({ color: 0x3d5f86, normalMap: fabricSet.normalMap, roughnessMap: fabricSet.roughnessMap, side: THREE.DoubleSide });
   const lampGlass = standard({ color: 0xa8905c, emissive: 0xffb45a, emissiveIntensity: 0.12, roughness: 0.2, transparent: true, opacity: 0.8 });
-  const water = standard({ color: 0x0c2022, roughness: 0.06, envMapIntensity: 1.6 });
+  const wellClock={value:0};
+  kit.updates.push(now=>{wellClock.value=now*.001});
+  const water=track(waterMaterial({key:"courtyard-well", time:wellClock,lean:!high,
+    span:.48,steep:.003,ripple:.007,depth:.43,deep:0x102828,bed:0x46534a,
+    clarity:.73,causticSize:.22,caustics:.42,envMapIntensity:1.28}));
   const frieze = track(friezeTexture());
   frieze.anisotropy = anisotropy;
 

@@ -202,7 +202,7 @@ export function expedition(id: Site) {
         `
           : undefined,
       },
-      !outside && kit.high,
+      (!outside || jungle) && kit.high,
     );
     const fills: T.PointLight[] = [];
     const light = (
@@ -357,7 +357,7 @@ export function expedition(id: Site) {
         longhouses(s, options);
         const timber = photo("weathered_brown_planks", 0x986c42);
         const stilt = joinery("cedar", 1, 1, 1, 1);
-        riverValley(s,trees);
+        riverValley(s,trees,reflection,sunward);
         grove(s, trees);
         stranglers(s, options, trees);
         life.soaring("swift", {

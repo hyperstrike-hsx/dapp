@@ -1,3 +1,4 @@
+import { glazeSurface } from "../glazing";
 import * as section from "../sections";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
@@ -267,6 +268,10 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
   const gasPaint = pbrMaterial(keep(paintedSteel(anisotropy, [0.06, 0.2, 0.2], 311, 0.8, 512)), { envMapIntensity: 1 });
   const amberPaint = pbrMaterial(keep(paintedSteel(anisotropy, [0.5, 0.24, 0.05], 811, 0.6, 512)), { envMapIntensity: 0.9 });
   const glass = new THREE.MeshStandardMaterial({ color: 0xa8cfe0, transparent: true, opacity: 0.17, roughness: 0.04, metalness: 0, envMapIntensity: 1.8, depthWrite: false });
+  glazeSurface(glass);
+  const servicePane = glass.clone();
+  servicePane.opacity = .065;
+  glazeSurface(servicePane);
   const flat = (colour: number, roughness: number, metalness = 0) => new THREE.MeshStandardMaterial({ color: colour, roughness, metalness, envMapIntensity: 0.8 });
   const redPaint = flat(0x9a1c14, 0.45, 0.2), rubber = flat(0x0d0e10, 0.7), soil = flat(0x17120e, 1), feather = flat(0x6c7078, 0.9), voidDark = flat(0x050608, 0.9);
   const emissive = (colour: number, gain: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).multiplyScalar(gain), toneMapped: false });
@@ -493,6 +498,7 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
       box(metals.darkMetal, w, 0.05, 0.07, 0, side * (h / 2 - 0.025), 0.035);
     }
     const rect = sheetCell(cell);
+    add(servicePane, new THREE.PlaneGeometry(w - .1, h - .1), 0, 0, .032);
     card(serviceGlow, w - 0.08, h - 0.08, 0, 0, 0.022, [rect[0], rect[1], 480, Math.min(480, 480 * h / w)], [1024, 1024]);
     for (let i = 1; i < columns; i += 1) box(metals.darkMetal, 0.028, h - 0.1, 0.035, -w / 2 + i * w / columns, 0, 0.042);
     for (let i = 1; i < rows; i += 1) box(metals.darkMetal, w - 0.1, 0.028, 0.035, 0, -h / 2 + i * h / rows, 0.042);

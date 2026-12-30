@@ -59,6 +59,30 @@ for side in [-1,1]:
 for j in range(6):
     bar(timber,(-2.31+.087*j,-.49,.14+j*.186),(-2.31+.087*j,.49,.14+j*.186),.044,0xcca57b)
 bar(timber,(0,-2.75,4.98),(0,2.75,4.98),.16,brown)
+# Sleeping platform and indigo blanket, opposite a dining table and a jar rack.
+def furniture(x,y,h,w,d,t,c):
+    plank(timber,(x,y,1.1675+h+t*.5),(w,d,t),c)
+for side in [-1,1]:
+    y=side*1.07
+    for a in [-1,1]:
+        for b in [-1,1]:
+            furniture(a*.87,y+b*.31,0,.088,.088,.52,brown)
+    furniture(0,y,.52,1.94,.83,.08,0x713C20)
+    if side<0:
+        furniture(0,y,.6,1.91,.81,.11,0xf7deaf)
+        furniture(.68,y,.71,.38,.65,.13,0xffddb4)
+        furniture(-.36,y,.71,1.16,.83,.061,0x29466a)
+        for k in range(3):
+            furniture(.04+.058*k,y,.771,.023,.829,.004,0xf5c584)
+    else:
+        for i in [-1,0,1]:
+            bamboo.tube([(V((i*.38,y,1.7675+h)),r) for h,r in [(0,.07),(.09,.128),(.115,.13),(.117,.115),(.053,.081)]],rgb(0xffe6bc),12)
+        for h in [.66,1.23]:
+            furniture(1.26,y,h,.39,1.44,.05,brown)
+            for k in [-1,0,1]:
+                bamboo.tube([(V((1.26,y+k*.426,1.2175+h+t)),r) for t,r in [(0,.102),(.18,.17),(.305,.14),(.352,.066),(.38,.083)]],rgb([0xa5492a,0x284b51,0xecc78e][k]),12)
+        for k in [-1,1]:
+            furniture(1.26,y+k*.68,0,.33,.06,1.48,brown)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 for p in [timber,roof,bamboo]:
     m=p.mesh(.43,8).data

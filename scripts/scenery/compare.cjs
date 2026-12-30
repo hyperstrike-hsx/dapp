@@ -11,6 +11,8 @@ const views = [
 ];
 const street = process.env.STREET;
 const streetViews = {
+  dam: [[3,-40,.54,.35],[-9,-3,1.51,-.47]],
+  basin: [[-9.7,-9.6,1.57,-.66],[-9.4,-12,1.31,-.34]],
   jungle: [
     [-6.2, -11, 1.52, 0.15],
     [-8.42, -3.35, 1.08, 0.11],
@@ -73,15 +75,15 @@ const dir =
             : r.abort(),
         );
         await page.routeWebSocket("**/*", () => {});
-        await page.addInitScript(() => {
+        await page.addInitScript((fov) => {
           localStorage.setItem("hyperstrike.range.quality", "HIGH");
-          localStorage.setItem("hyperstrike.range.fov", "76");
-        });
+          localStorage.setItem("hyperstrike.range.fov", fov);
+        }, street && (map === "dam" || map === "basin") ? "90" : "76");
         await page.goto(
           "http://127.0.0.1:" +
             (process.env.BEFORE ? 5161 : street ? 5158 : 5162) +
             "/?map=" +
-            (map === "quay" ? "matsuri" : map),
+            (map === "quay" ? "matsuri" : map === "basin" ? "jungle" : map),
         );
         const start = page.locator(".arrival button.range-enter");
         await start.waitFor({ timeout: 75000 });

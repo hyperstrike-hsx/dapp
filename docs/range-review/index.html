@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HyperStrike · Architecture review</title>
+<title>HyperStrike · Range review</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0b0f10;color:#e3ebe9;font:15px system-ui}
@@ -33,7 +33,7 @@ footer{border-top:1px solid #293233;padding-top:14px;line-height:1.6}#num{color:
 @media(max-width:680px){nav{gap:7px}h1{width:100%}button,select{padding:9px;font-size:12px}select{max-width:70%}.badge{font-size:9px;padding:4px}small{font-size:10px}#wide{margin-left:0}}
 </style>
 <main>
-<header><strong>HYPERSTRIKE</strong><small>Architecture review &nbsp; / &nbsp; High · 76° · 1280 × 720</small></header>
+<header><strong>HYPERSTRIKE</strong><small>Range review &nbsp; / &nbsp; High · <span id="fov">76°</span> · 1280 × 720</small></header>
 <div class="actions" style="margin-top:12px"><button id="recent">Range updates</button><button id="previous">Archive · 24 counters</button></div>
 <nav><h1 id="title"></h1><label id="num" for="list"></label><select aria-label="Range" id="list"></select><button id="prev" aria-label="Previous range">←</button><button id="next" aria-label="Next range">→</button></nav>
 <div id="photo"><img alt="Updated gallery" id="after"><div id="mask"><img alt="Earlier gallery" id="before"></div><span class="badge" id="lhs">Before</span><span class="badge right" id="rhs">After</span><div id="bar"></div><input id="cut" type="range" min="0" max="100" step=".1" value="50" aria-label="Reveal original image"></div>
@@ -70,8 +70,10 @@ const archive=[
 ];
 const $=id=>document.getElementById(id);
 const recent=[
+ ["dam","Spillway · barrage","Follow the discharge over the gate sill into the basin. Switch angles to see the downstream current from the rail."],
+ ["basin","Jungle · crayfish pool","Look down from the rock shelf for freshwater crayfish moving among the stones."],
  ["quay","Matsuri · rear canal","Look past the bell for the new return street. Switch angles for the covered lantern gallery at the foot of the pagoda."],
- ["matsuri","Matsuri","Look across the canal for the timber galleries, recessed shop windows and tiled hoods beneath the flowering branches."],
+ ["matsuri","Matsuri","Compare the gabled homes and open shopfronts across the canal. Look for low tea tables, reading lamps, potted ferns and street trees."],
  ["jungle","Jungle","A cascade feeds the river below flooded rice terraces. Look through the opening in the bamboo."],
  ["eclipse","Eclipse","The planet fills the orbital window. Look for storm clouds, the illuminated night side and the foreground station."],
  ["atoll","Atoll","Coral & Coal on the west shore. Look for the thatched roof, shutters, painted sign and smoking grill."],
@@ -100,6 +102,7 @@ function show(i){
  const [key,name,note]=shots[index];
  $('title').textContent=name;$('num').textContent=(index+1)+' / '+shots.length;
  $('note').textContent=note;
+ $('fov').textContent=shots===recent && (key==='dam'||key==='basin')?'90°':'76°';
  for(const tag of ['before','after'])$(tag).src=(shots===recent?'street/':'')+tag+'/'+key+angle+'.jpg';
  $('list').value=index;$('photo').style.removeProperty('--origin');
  $('wide').classList.toggle('active',!angle);$('detail').classList.toggle('active',!!angle);

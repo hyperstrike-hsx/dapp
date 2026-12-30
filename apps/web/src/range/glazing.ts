@@ -28,7 +28,8 @@ export function glazeSurface(m: T.MeshStandardMaterial) {
       vec3 eyeRay=normalize(-vViewPosition);
       float rim=pow(1.-clamp(abs(dot(eyeRay,normal)),0.,1.),4.);
       vec2 band=abs(fract(paneUV+.5)-.5)/max(fwidth(paneUV),vec2(.0001));
-      float bevel=1.-smoothstep(.0,1.35,min(band.x,band.y));
+      // Unwrapped Blender panes can have no UVs. Never tint the entire face as an edge.
+      float bevel=step(1e-8,length(fwidth(paneUV)))*(1.-smoothstep(.0,1.35,min(band.x,band.y)));
       #if defined(USE_ENVMAP) && defined(ENVMAP_TYPE_CUBE_UV)
         vec3 insideRay=refract(eyeRay,normal,1./1.52);
         vec3 transmit=textureCubeUV(envMap,envMapRotation*normalize(insideRay*mat3(viewMatrix)),.085).rgb;

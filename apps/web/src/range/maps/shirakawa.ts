@@ -1,3 +1,5 @@
+import { canalLife } from "./canalLife";
+import { riverSurface } from "./river";
 import { FOCUS_GLSL } from "../water";
 import * as T from "three";
 import type { FloorReflection } from "../floor";
@@ -6,7 +8,6 @@ import type { SetDress } from "./expedition";
 // The tangent to a rounded rectangle turns continuously through each bend.
 // Blend two short advections to avoid a seam or ever-stretching UVs.
 const flow = /* glsl */ `
-${FOCUS_GLSL}
 vec2 canalVelocity(vec2 p){
  vec2 c=p+vec2(0.,10.3);
  vec2 d=c-clamp(c,vec2(-8.1,-19.),vec2(8.1,19.));
@@ -22,107 +23,56 @@ float canalLight(vec2 p,vec2 velocity,float t){
 
 // One continuous current around the shrine. Reuse the stone walk's mirror
 // camera at the waterline and keep the river out of its own reflection.
-export function shirakawa({ kit }: SetDress, mirror: FloorReflection) {
+export function shirakawa(s: SetDress, mirror: FloorReflection) {
+  const { kit } = s;
   const time = { value: 0 };
   kit.updates.push((now) => {
     time.value = now * 0.001;
   });
-  const { reflectionMatrix, tReflection, reflectionStrength } = mirror.uniforms;
-  const rings = Array.from({ length: 4 }, () => new T.Vector3(0, 0, -10));
-  const water = kit.track(
-    new T.ShaderMaterial({
-      uniforms: {
-        rings: { value: rings },
-        time,
-        reflectionMatrix,
-        tReflection,
-        reflectionStrength,
-      },
-      vertexShader: `
- uniform mat4 reflectionMatrix;
- varying vec3 world;
- varying vec4 projected;
- void main(){
- vec4 p=modelMatrix*vec4(position,1.);
- world=p.xyz;
- projected=reflectionMatrix*p;
- gl_Position=projectionMatrix*viewMatrix*p;
- }`,
-      fragmentShader: `
- ${flow}
- uniform sampler2D tReflection;
- uniform vec3 rings[4];
- uniform float time,reflectionStrength;
- varying vec3 world;
- varying vec4 projected;
- float hash(vec2 p){
- vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
- q+=dot(q,q.yzx+33.33);
- return fract((q.x+q.y)*q.z);
- }
- float noise(vec2 p){
- vec2 a=floor(p),b=fract(p); b=b*b*(3.-2.*b);
- return mix(mix(hash(a),hash(a+vec2(1,0)),b.x),mix(hash(a+vec2(0,1)),hash(a+1.),b.x),b.y);
- }
- vec2 swell(vec2 p,float t){
-   vec2 bend=vec2(noise(p*1.6+t*.11),noise(p*2.7-t*.13))-.5;
-   vec2 v=p+.14*bend;
-   vec2 fine=vec2(noise(v*12.),noise(v*9.+8.))-.5;
-   return .55*bend+.29*fine+.14*sin(v*vec2(8.9,13.3)+v.yx*6.+t*.73);
- }
- void main(){
- vec2 pos=world.xz,velocity=canalVelocity(pos);
- vec2 phase=fract(time/6.+vec2(0.,.5));
- vec2 ripple=mix(swell(pos-velocity*phase.x*6.,time),
-                 swell(pos-velocity*phase.y*6.+17.,time),abs(2.*phase.x-1.));
- vec2 eyeXZ=cameraPosition.xz-pos;
- float dist=max(.1,length(eyeXZ));
- vec2 along=eyeXZ/dist;
- vec2 acrossView=vec2(along.y,-along.x);
- float grazing=pow(1.-clamp(normalize(cameraPosition-world).y,0.,1.),4.);
- for(int i=0;i<4;i++){
-   float age=time-rings[i].z;
-   if(age>1.6) continue;
-   vec2 offset=world.xz-rings[i].xy;
-   float ring=length(offset)-age*1.14;
-   ripple+=offset/max(.05,length(offset))*sin(43.*ring)*exp(-25.*ring*ring)*(1.-age/1.6);
- }
- vec3 sky=mix(vec3(.016,.052,.059),vec3(.18,.22,.33),grazing);
- float weight=0.;
- if(reflectionStrength>0. && projected.w>.0){
- vec2 tilt=vec2(dot(ripple,acrossView),dot(ripple,along));
- vec2 uv=projected.xy/projected.w+tilt*vec2(.012,.036)*min(1.,10./dist);
- vec2 f=smoothstep(vec2(0.),vec2(.035),min(uv,1.-uv));
- weight=f.x*f.y;
- sky=mix(sky,textureLod(tReflection,uv,.35+.7*length(ripple)).rgb,weight*(.25+.71*grazing));
- }
- // Broken lantern streaks also give the non-mirrored mobile surface depth.
- vec2 c=abs(pos+vec2(0.,10.3));
- float edge=min(min(15.55-c.x,25.6-c.y),length(max(c-vec2(10.45,21.),0.)));
- float lamp=abs(mod(world.z+6.+ripple.x*1.12+ripple.y*.42,8.)-4.)-2.52;
- float shimmer=exp(-lamp*lamp*5.)*smoothstep(10.,15.7,c.x);
- float endLamp=mod(world.x+1.+ripple.y,4.)-2.;
- shimmer+=exp(-endLamp*endLamp*3.)*smoothstep(21.,25.6,c.y);
- float glint=smoothstep(.15,.43,dot(ripple,along));
- sky+=vec3(1.,.34,.08)*shimmer*(.1+.77*(1.-weight))*(.2+glint);
- sky+=vec3(.11,.15,.19)*glint*grazing;
- // Shallow, refracted gravel bed. Caustic contrast dies away at glancing angles.
- vec2 bed=pos-.29*along+.09*ripple;
- float gravel=noise(bed*19.)*.54+noise(bed*4.)*.46;
- float net=canalLight(bed,velocity,time);
- vec3 bottom=vec3(.028,.079,.065)*(.28+gravel)+vec3(.112,.17,.138)*net;
- sky=mix(sky,bottom,(1.-grazing)*(.42+.45*exp(-edge)));
- sky*=.47+.53*smoothstep(0.,.51,edge);
- gl_FragColor=vec4(sky,1.);
- #include <tonemapping_fragment>
- #include <colorspace_fragment>
- }`,
-    }),
-  );
-  let next = 0;
-  water.userData.waterStrike = (p: T.Vector3) =>
-    rings[next++ % rings.length].set(p.x, p.z, time.value);
-  water.userData.impact = "water";
+  canalLife(kit, time);
+  const water = riverSurface(s, mirror, {
+    key: "shirakawa",
+    time,
+    wind: [0.08, 1],
+    deep: 0x0d4743,
+    bed: 0x65664e,
+    envMapIntensity: 0.51,
+    span: 1.55,
+    steep: 0.008,
+    rate: 0.38,
+    ripple: 0.009,
+    flowRipple: 0.026,
+    lap: 0.017,
+    caustics: 0.82,
+    causticSize: 0.67,
+    clarity: 1.45,
+    shoreFoam: 0.13,
+    shoreReach: 0.14,
+    roughness: 0.064,
+    glare: 1.3,
+    field: `
+    ${flow}
+    void wField(vec2 p,float t,out float depth,out float shore,out vec2 flow,out float churn){
+      vec2 c=abs(p+vec2(0.,10.3));
+      shore=max(.0,min(min(15.55-c.x,25.6-c.y),length(max(c-vec2(10.45,21.),0.))));
+      flow=canalVelocity(p);
+      churn=.0;
+      depth=.23+.62*smoothstep(0.,1.44,shore)+.11*wNoise(p*2.);
+    }`,
+    finish: `
+      vec2 c=abs(p+vec2(0.,10.3));
+      float lamp=abs(mod(p.y+6.+slope.x*4.+slope.y*3.,8.)-4.)-2.52;
+      float shimmer=exp(-lamp*lamp*5.)*smoothstep(10.,15.7,c.x);
+      float endLamp=mod(p.x+1.+slope.y*6.,4.)-2.;
+      shimmer+=exp(-endLamp*endLamp*3.)*smoothstep(21.,25.6,c.y);
+      totalEmissiveRadiance+=vec3(.85,.29,.061)*shimmer*(.1+.71*(1.-riverGain))*(.21+smoothstep(.0,.08,length(slope)));
+      totalEmissiveRadiance+=vec3(.067,.126,.103)*canalLight(bedAt,flow,t);
+      diffuseColor.a=clamp(.24+.57*pow(1.-clamp(dot(wNormal,toEye),0.,1.),2.)+.56*foam,.24,.92);
+    `,
+  });
+  water.transparent = true;
+  const gravel = s.photo("sandstone_cracks", 0x507063, 0.38);
+  gravel.emissive.setHex(0x071811);
   for (const [x, z, width, depth] of [
     [-13, -10.3, 5.1, 51.2],
     [13, -10.3, 5.1, 51.2],
@@ -130,7 +80,7 @@ export function shirakawa({ kit }: SetDress, mirror: FloorReflection) {
     [0, -33.6, 20.9, 4.6],
   ]) {
     const river = kit.place(
-      new T.Mesh(new T.PlaneGeometry(width, depth), water),
+      new T.Mesh(kit.track(new T.PlaneGeometry(width, depth)), water),
       x,
       0,
       z,
@@ -139,7 +89,18 @@ export function shirakawa({ kit }: SetDress, mirror: FloorReflection) {
     );
     river.rotation.x = -Math.PI / 2;
     river.userData.walkThrough = river.userData.lagoon = true;
-    kit.mirrorHidden.push(river);
+    river.renderOrder = -2;
+    const bottom = kit.place(
+      new T.Mesh(river.geometry, gravel),
+      x,
+      -0.74,
+      z,
+      false,
+      false,
+    );
+    bottom.rotation.x = -Math.PI / 2;
+    bottom.userData.walkThrough = bottom.userData.infrastructure = true;
+    kit.mirrorHidden.push(river, bottom);
   }
 
   // Project the same moving light up the wet stone, in world space for
@@ -160,6 +121,7 @@ export function shirakawa({ kit }: SetDress, mirror: FloorReflection) {
         quayPoint=(modelMatrix*qp).xyz;`,
         );
       shader.fragmentShader =
+        FOCUS_GLSL +
         flow +
         "\nuniform float canalTime; varying vec3 quayPoint;\n" +
         shader.fragmentShader.replace(

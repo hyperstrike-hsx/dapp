@@ -1,3 +1,4 @@
+import {glazeSurface} from "../glazing";
 import { builtForm } from "../sections";
 import * as section from "../sections";
 import { architecture } from "../architecture";
@@ -688,7 +689,8 @@ export function buildVault(options: RangeOptions, kit = createKit(options)): Ran
   const velvet = standard({ color: 0x6a0f16, roughness: 0.95 });
   const leather = standard({ color: 0x1c3a2a, roughness: 0.55 });
   const paintGreen = standard({ color: 0x16301f, roughness: 0.45, metalness: 0.3, envMapIntensity: 1 });
-  const darkGlass = new THREE.MeshStandardMaterial({ color: 0x14160f, roughness: 0.12, metalness: 0, envMapIntensity: 1.4, emissive: 0x2a1c0a, emissiveIntensity: 0.6 });
+  const darkGlass = new THREE.MeshStandardMaterial({ color: 0x779088, transparent:true, opacity:.31, depthWrite:false, roughness:.09, envMapIntensity:1.55 });
+  glazeSurface(darkGlass);
   const windowGlass = new THREE.MeshStandardMaterial({ color: 0x5a7a9a, roughness: 0.06, metalness: 0, transparent: true, opacity: 0.2, envMapIntensity: 1.5, depthWrite: false });
   const street = standard({ color: 0x0c0f14, roughness: 0.6 });
   const paper = standard({ color: 0xe2dac0, roughness: 0.9 });
@@ -1088,19 +1090,19 @@ export function buildVault(options: RangeOptions, kit = createKit(options)): Ran
     world(box(0.25, 0.02, TELLER.z1 - TELLER.z0), gilt, 9.24, 3.0, (TELLER.z0 + TELLER.z1) / 2);
     // The bank's name in gilt letters on a frieze of green marble over the screens.
     const F = wallFrame(1, (TELLER.z0 + TELLER.z1) / 2);
-    F(wbox(7.3, 0.5, 0.03), green, 0, 4.25, 0.015);
-    for (const y of [3.985, 4.515]) F(box(7.36, 0.03, 0.045), gilt, 0, y, 0.0225);
-    F(sign("bank", 6.6), signMaterial, 0, 4.25, 0.036);
+    F(wbox(7.3, 0.5, 0.49), green, 0, 4.25, 0.245);
+    for (const y of [3.985, 4.515]) F(box(7.36, 0.03, 0.51), gilt, 0, y, 0.255);
+    F(sign("bank", 6.6), signMaterial, 0, 4.25, 0.504);
     // The room behind: boards underfoot, shelves of ledgers on the back wall, a long desk under them.
     const midZ = (TELLER.z0 + TELLER.z1) / 2, wide = TELLER.z1 - TELLER.z0, deep = TELLER.back - WALL_X, midX = (TELLER.back + WALL_X) / 2;
     world(wbox(deep + 0.7, 0.04, wide, 1.6), timber, midX + 0.35, 0.0, midZ);
     world(wbox(deep + 0.7, 0.1, wide, 3), ceilingPlaster, midX + 0.35, TELLER.top + 0.05, midZ);
-    world(remap(new THREE.PlaneGeometry(wide, wide * 0.375).rotateY(-Math.PI / 2), signs, "tellerBack"), signMaterial, TELLER.back, 0.9 + wide * 0.1875, midZ);
+    world(remap(new THREE.PlaneGeometry(wide, wide * 0.375).rotateY(-Math.PI / 2), signs, "tellerBack"), signMaterial, TELLER.back - 0.018, 0.9 + wide * 0.1875, midZ);
     world(wbox(0.1, TELLER.top, wide, 1.6), timber, TELLER.back + 0.05, TELLER.top / 2, midZ);
     for (const z of [TELLER.z0, TELLER.z1]) world(wbox(deep + 0.7, TELLER.top, 0.1, 3), plaster, midX + 0.35, TELLER.top / 2, z + Math.sign(z - midZ) * 0.05);
     world(wbox(0.6, 0.9, wide - 0.4, 1.6), timber, TELLER.back - 0.3, 0.45, midZ);
     world(wbox(0.66, 0.04, wide - 0.3, 1.6), timber, TELLER.back - 0.3, 0.92, midZ);
-    world(sign("calendar", 0.4).rotateY(-Math.PI / 2), signMaterial, TELLER.back - 0.01, 2.75, -9.1);
+    world(sign("calendar", 0.4).rotateY(-Math.PI / 2), signMaterial, TELLER.back - 0.036, 2.75, -9.1);
     // A safe at the far end of the desk, and the things left out on it.
     world(rbox(0.7, 1.2, 0.8, 0.03), paintGreen, TELLER.back - 0.4, 0.6, TELLER.z1 - 0.6);
     world(cyl(0.07, 0.03, "x", 16), brass, TELLER.back - 0.76, 0.8, TELLER.z1 - 0.6);
@@ -1232,7 +1234,7 @@ export function buildVault(options: RangeOptions, kit = createKit(options)): Ran
     const P = wallFrame(1, 1.75);
     P(sign("porter", 0.9), signMaterial, 0, 2.5, 0.012);
     P(sign("bonus", 1.25), signMaterial, 0, 2.02, 0.012);
-    P(picture("poster", 0.72), pictures, -1.25, 2.3, 0.03);
+    P(picture("poster", 0.72), pictures, -1.25, 2.3, 0.039);
     P(wbox(0.8, 1.16, 0.025, 1.4), timber, -1.25, 2.3, 0.0125);
     bankerLamp(9.12, 0.69, 2.3, -Math.PI / 2 - 0.5, 2.8, 0.8);
     P(lathe([[0, 0.06], [0.03, 0.055], [0.055, 0.03], [0.07, 0], [0, 0]], 14).rotateX(Math.PI / 2), brass, 0.62, 1.5, 0);
@@ -1286,9 +1288,9 @@ export function buildVault(options: RangeOptions, kit = createKit(options)): Ran
   const CARD = { x: 8.36, y: 1.52, z: 0.42, yaw: -0.5 };
   {
     const S = frame(mat4(CARD.x, 0, CARD.z, [0, CARD.yaw, 0]));
-    S(lathe([[0, 0], [0.19, 0], [0.19, 0.02], [0.1, 0.05], [0.03, 0.07], [0.022, 0.12], [0.022, 1.56], [0, 1.57]], 14), brass, 0, 0, 0, undefined, undefined, { hit: true });
-    S(cyl(0.012, 0.5, "x", 8), brass, 0, 1.54, 0);
-    for (const x of [-0.25, 0.25]) S(new THREE.SphereGeometry(0.02, 8, 6), brass, x, 1.54, 0);
+    S(lathe([[0, 0], [0.19, 0], [0.19, 0.02], [0.1, 0.05], [0.03, 0.07], [0.022, 0.12], [0.022, 1.56], [0, 1.57]], 14), brass, -0.265, 0, 0, undefined, undefined, { hit: true });
+    S(cyl(0.012, 0.55, "x", 8), brass, 0, 1.54, 0);
+    for (const x of [-0.275, 0.275]) S(new THREE.SphereGeometry(0.02, 8, 6), brass, x, 1.54, 0);
   }
 
   // Palms in brass-bound tubs in the back corners, against the windows.
@@ -1492,7 +1494,7 @@ export function buildVault(options: RangeOptions, kit = createKit(options)): Ran
   {
     const front = sign("closed", 0.42).translate(0, -0.31, 0.004), back = sign("closed", 0.42).rotateY(Math.PI).translate(0, -0.31, -0.004);
     const face = new THREE.Mesh(mergeGeometries([front, back])!, signMaterial);
-    const links = mergeGeometries([-0.17, 0.17].map((x) => new THREE.BoxGeometry(0.006, 0.1, 0.006).translate(x, -0.05, 0)))!;
+    const links = mergeGeometries([-0.17, 0.17].map((x) => new THREE.BoxGeometry(0.006, 0.12, 0.006).translate(x, -0.04, 0)))!;
     card.add(face, new THREE.Mesh(links, brass));
     card.children.forEach((child) => { child.userData.walkThrough = true; });
   }

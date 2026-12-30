@@ -9,7 +9,8 @@ import { createProps } from "../props";
 import { createLife } from "../life";
 import { createTrees, type TreeItem } from "../trees";
 import { createWind } from "../wind";
-import { fallMaterial, waterMaterial } from "../water";
+import { discharge, runningWater } from "./spillway";
+import { waterMaterial } from "../water";
 import type { Glow } from "../volumetric";
 
 const cutStock = architecture("dam");
@@ -552,21 +553,25 @@ const RIVER_FIELD = /* glsl */`
     float channelBank = mouth;
     shore = max(p.y < ${glsl(APRON_END)} ? basinBank : channelBank, 0.0);
     depth = mix(3.2, 2.2, channel);
-    vec2 from = p - vec2(-20.0, -64.5);
-    float r = length(from) + 0.001;
-    float out_ = exp(-r / 8.0);
-    vec2 drain = normalize(vec2(${glsl((CHANNEL.x0 + CHANNEL.x1) / 2)} - p.x, ${glsl(APRON_END + 4)} - p.y));
-    vec2 inBasin = (from / r) * 6.5 * out_ + drain * (0.5 + 1.6 * smoothstep(${glsl(BASIN.z0)}, ${glsl(APRON_END)}, p.y)) * (1.0 - out_);
-    float race = 2.3 + 2.4 * exp(-(p.y - ${glsl(APRON_END)}) / 38.0);
-    vec2 inChannel = vec2(0.0, race * (0.5 + 0.5 * smoothstep(0.0, 3.0, max(mouth, 0.0))));
-    flow = mix(inBasin, inChannel, channel);
-    // Torn water: the boil under the chute, the roller round it, the streaks it sends off, the race in the channel.
-    float surge = 0.75 + 0.5 * wNoise(vec2(p.x * 0.09, p.y * 0.09 - t * 0.55));
-    float boil = exp(-pow(r / 6.0, 2.0)) * 1.15;
-    float roller = exp(-pow((r - 9.5 - 1.5 * wNoise(vec2(atan(from.y, from.x) * 2.0, t * 0.4))) / 2.6, 2.0)) * 0.62;
-    float wash = 0.5 * exp(-r / 17.0);
-    float rapids = channel * (0.1 + 0.22 * exp(-(p.y - ${glsl(APRON_END)}) / 44.0));
-    churn = clamp(max(max(boil, roller), max(wash, rapids)) * surge, 0.0, 1.0);
+    vec2 drop=p-vec2(-20.,-64.);
+    vec2 delta=vec2(drop.x-clamp(drop.x,-4.,4.),drop.y);
+    float r=length(delta);
+    float wash=exp(-r*.145);
+    vec2 toMouth=vec2(-18.07-p.x,-37.-p.y);
+    vec2 drain=toMouth/max(.1,length(toMouth));
+    vec2 basin=delta/max(.42,r)*wash*3.6+vec2(0.,4.7)*wash+drain*(1.-wash)*2.6;
+    float race=2.46+1.62*exp(-max(.0,p.y+42.)*.062);
+    float current=race*(.29+.71*smoothstep(0.,2.8,mouth));
+    float eddy=wNoise(p*vec2(.57,.31)-vec2(.0,t*.73))-.5;
+    flow=mix(basin,vec2(eddy*.95,current+eddy*.56),channel);
+    float jump=r-4.1-1.6*eddy;
+    float roller=exp(-.37*jump*jump);
+    float boil=1.36*wash+.49*roller;
+    vec2 run=vec2(p.x+.42*eddy,p.y-t*2.72);
+    float lace=wFbm(run*vec2(1.13,.205)+1.4*eddy);
+    float streak=smoothstep(.49,.74,lace);
+    churn=clamp(boil*(.82+.53*eddy)+streak*(.35+.35*channel)+channel*.037,0.,1.);
+    depth-=1.5*(1.-smoothstep(.0,2.1,shore));
   }
 `;
 
@@ -1450,33 +1455,49 @@ export function buildDam(options: RangeOptions, kit = createKit(options)): Range
   // ---- Water -----------------------------------------------------------------
   {
     // Glacier melt: milky, green where the sun gets into it, white where it is torn.
+    const compact = !high || matchMedia("(pointer: coarse)").matches;
     const river = track(waterMaterial({
-      time: clock, key: "dam-river", lean: !high, field: RIVER_FIELD,
-      wind: [0.2, 0.98], span: 2.4, steep: 0.03, rate: 0.6, ripple: 0.035, flowRipple: 0.11, lap: 0.035,
-      deep: 0x1d4a40, bed: 0x7d8a7a, clarity: 0.9, caustics: 0, bedGrain: 0.8,
-      foam: 0x929d9d, foamSize: 1.1, shoreReach: 0.7, shoreFoam: 0.5, driftFoam: 0.2,
-      roughness: 0.08, envMapIntensity: 1.1, toSun: TO_SUN, sunColour: 0xfff1d6,
+      time: clock, key: "dam-river", lean: compact, field: RIVER_FIELD,
+      wind: [0.2, 0.98], span: 2.4, steep: 0.047, rate: 0.84, ripple: 0.028, flowRipple: 0.069, lap: 0.035,
+      deep: 0x0b3841, bed: 0x819f88, clarity: 1.18, caustics: .84, causticSize:.84, bedGrain: 0.42,
+      foam: 0x9cafb3, foamSize: .31, shoreReach: .6, shoreFoam: .53, driftFoam: .048,
+      finish: `
+        float shadow=exp(-shore*.8)*(1.-foam);
+        diffuseColor.rgb*=1.-.53*shadow;
+        float bubbles=wNoise((p-vec2(0.,2.7*t))*vec2(7.,3.)+slope*1.7);
+        diffuseColor.rgb*=1.-.34*foam*bubbles;
+        totalEmissiveRadiance+=vec3(.012,.062,.054)*(1.-foam)*smoothstep(.02,.18,length(slope));
+      `,
+      glare:1.75, roughness: 0.08, envMapIntensity: 1.1, toSun: TO_SUN, sunColour: 0xfff1d6,
     }));
-    const surface = mergeGeometries([flat(CHANNEL.x0, CHANNEL.x1, APRON_END, 230, WATER_Y), flat(BASIN.x0 - 0.6, BASIN.x1 + 0.6, BASIN.z0, APRON_END, WATER_Y)]);
-    // Not in the sun's shadow map, like everything else beyond the range: the map ends half-way across the basin.
-    scene.add(new THREE.Mesh(surface, river));
+    runningWater(river);
+    // Match the vertices along the mouth so there is no split in moving water.
+    const panels: THREE.PlaneGeometry[] = [];
+    function reach(x0:number,x1:number,z0:number,z1:number,step:number){
+      const size=compact ? .76:.39;
+      const panel=new THREE.PlaneGeometry(x1-x0,z1-z0,Math.ceil((x1-x0)/size),Math.ceil((z1-z0)/step));
+      panel.rotateX(-Math.PI/2).translate((x0+x1)/2,WATER_Y,(z0+z1)/2);
+      panels.push(panel);
+    }
+    const bounds=[BASIN.x0-.6,CHANNEL.x0,CHANNEL.x1,BASIN.x1+.6];
+    for(let i=0;i<3;i++) reach(bounds[i],bounds[i+1],BASIN.z0,APRON_END,compact ? .64:.32);
+    reach(CHANNEL.x0,CHANNEL.x1,APRON_END,40,compact ? .63:.31);
+    reach(CHANNEL.x0,CHANNEL.x1,40,230,3);
+    const surface = new THREE.Mesh(track(mergeGeometries(panels)),river);
+    panels.forEach(panel=>panel.dispose());
+    scene.add(surface);
     // The sheet on the chute under the raised gate: over the sill, down the parabola, down the face and out into the basin.
     const x = GATES[OPEN_GATE], path: Array<[number, number]> = [[-92.6, DAM.sill + 2.6], [-91, DAM.sill + 2.2]];
     for (let i = 1; i <= 9; i += 1) { const d = OGEE.reach * i / 9; path.push([-91 + d + 0.25, DAM.sill - OGEE.k * d * d + lerp(1.7, 0.5, i / 9)]); }
     for (let y = 20; y >= 6; y -= 2) path.push([faceZ(y) + 0.4, y + 0.15]);
     path.push([-70.6, 3.4], [-69.5, 1.5], [-67.8, -0.1], [-65.6, -1.3], [-63, -1.9]);
-    const sheet = ribbon(path, x - 4.4, x + 4.4, 1, 1.1);
-    const uv = sheet.attributes.uv;
-    for (let i = 0; i < uv.count; i += 1) uv.setX(i, i % 2);
-    // Over the sill at a walk, then gathering speed all the way down the face: glass for the first few metres, white after.
-    const chute = new THREE.Mesh(sheet, track(fallMaterial({ time: clock, width: 9.4, speed: 6.5, gain: 5.6, glass: 1.5, breakup: 10, strand: 1.15, sheet: 0x1c4f4c, white: 0xffffff, shade: 0x7f95a9, gain2: 1.05, edge: 0.075, lean: !high })));
-    chute.renderOrder = 1;
-    scene.add(chute);
+    path.push([-61,-2.62]);
+    discharge(kit,clock,path,x,compact);
   }
   // Spray: a standing cloud where the chute meets the basin, a low bank of mist over the jump, and thin
   // veils that the wind lifts off the tailrace and carries over the training wall and across the range.
-  life.plume("steam", [[-24, -1, -57], [-20, -1, -56], [-16, -1, -57], [-20, 0, -63], [-22, -1.5, -50], [-17, -1.5, -50]], { rise: 26, size: [6, 21], life: 10, opacity: 0.4, density: 14, lean: 24, color: 0x9aa3a8, cue: null });
-  life.plume("steam", [[-27, -1.5, -52], [-13, -1.5, -52], [-20, -1.5, -46]], { rise: 8, size: [8, 16], life: 7, opacity: 0.28, density: 7, lean: 12, color: 0x99a2a7, cue: null });
+  life.plume("steam", [[-24, -1, -57], [-20, -1, -56], [-16, -1, -57], [-20, 0, -63], [-22, -1.5, -50], [-17, -1.5, -50]], { rise: 11, size: [3, 10], life: 5, opacity: 0.24, density: 9, lean: 9, color: 0x9aa3a8, cue: null });
+  life.plume("steam", [[-27, -1.5, -52], [-13, -1.5, -52], [-20, -1.5, -46]], { rise: 5, size: [5, 11], life: 6, opacity: 0.16, density: 7, lean: 12, color: 0x99a2a7, cue: null });
   life.plume("steam", [[-19, -1.8, -40], [-18, -1.8, -30], [-19, -1.8, -20]], { rise: 9, size: [6, 15], life: 9, opacity: 0.1, density: 5, lean: 30, color: 0x9ea6aa, cue: null });
   life.plume("steam", [[-18, -1.8, -9], [-19, -1.8, 1]], { rise: 7, size: [7, 14], life: 9, opacity: 0.06, density: 3, lean: 22, color: 0x9ea6aa, cue: null });
   // The relief on the last riser of the manifold lets go now and then.

@@ -1,3 +1,4 @@
+import {furnishedWindows, windowGlass} from "./rooms";
 import { builtForm } from "../sections";
 import * as section from "../sections";
 import { architecture } from "../architecture";
@@ -2314,7 +2315,12 @@ export function buildBazaar(options: RangeOptions, kit = createKit(options)): Ra
   instances(new THREE.PlaneGeometry(3.3, 2.1), litRoom(track(roomTexture(true, 37))), orielGlow, false, false);
   instances(windowTimber, darkOak, windowSpots, false);
   instances(new THREE.PlaneGeometry(1.7, 2.1), litRoom(track(roomTexture(false, 31))), litPanes, false, false);
-  instances(new THREE.PlaneGeometry(1.7, 2.1), shade, darkPanes, false, false);
+  furnishedWindows(kit, [], darkPanes.map(t => ({...t, scale: [1.7, 2.1, 1]})));
+  // Retain the painted souk interiors behind the lit windows.
+  windowGlass(kit, [
+    ...litPanes.map((t): Transform => ({...t, scale: [1.7, 2.1, 1]})),
+    ...orielGlow.map((t): Transform => ({...t, scale: [3.3, 2.1, 1]})),
+  ]);
   const shutterLeaf = shutterGeometry();
   instances(shutterLeaf, paintedWood, leaves, false, true, leafColours);
   // The loose leaves work on their hinges: the draught down the street swings out the ones that
