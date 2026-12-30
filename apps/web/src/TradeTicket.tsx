@@ -187,11 +187,11 @@ export function TradeTicket({
           >
             ×
           </button>
-          <span className="overline">INDEX MARKET / PAPER SANDBOX</span>
+          <span className="overline">PAPER USD　 /　 {reviewAt ? "02　Confirm order" : "01　Build order"}</span>
           <IndexBadge ticker={market.name} />
           <h2>{market.question}</h2>
           <p className="ticket-expiry">
-            {market.resolves} · Native binary market
+            {market.resolves} · Simulated order
           </p>
         </header>
         <div className="ticket-body">

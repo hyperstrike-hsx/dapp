@@ -67,12 +67,12 @@ import {
 import "./native.css";
 import "./terminal.css";
 import "./ui.css";
+import "./predictions.css";
 import { CHAIN_ENABLED } from "./dataMode";
 import { listMarkets, latestPrices } from "./chainRead";
 import {
   useIndicativeIndexes,
   PreviewSummary, IndexBoard,
-  boardNote,
   previewValue,
   Spark,
   changeLabel,
@@ -137,7 +137,7 @@ const routeView = () =>
     ([, path]) => path !== "/" && window.location.pathname.startsWith(path),
   )?.[0] ?? "Markets") as View;
 const PRIMARY: View[] = ["Markets", "Indexes", "Portfolio"];
-const SECONDARY: View[] = ["Create", "Creators", "HSX / STRIKE", "Sports demo"];
+const SECONDARY: View[] = ["Create", "Creators", "HSX / STRIKE"];
 /** "3d 14h" until trading closes; minutes once inside the last day. */
 const closesIn = (closeTime: number) => {
   const left = closeTime - Date.now() / 1000;
@@ -180,6 +180,7 @@ export default function App() {
   const [portfolioTab, setPortfolioTab] = useState<
     "Paper" | "Onchain" | "Sports demo" | "Archive"
   >("Paper");
+  const [slide, setSlide] = useState(0);
   const [marketFilter, setMarketFilter] = useState("ALL");
   const [managedSide, setManagedSide] = useState<VoteSide | undefined>();
   const [ticketSide, setTicketSide] = useState<VoteSide | undefined>();
@@ -460,6 +461,7 @@ export default function App() {
     setSelected(market);
   };
   const nav = (v: View) => {
+    if (portfolioTab === "Sports demo") setPortfolioTab("Paper");
     setMenuOpen(false);
     setRangePanel(null);
     window.history.pushState({}, "", routes[v]);
@@ -615,7 +617,58 @@ export default function App() {
       ...v,
       [market.id]: { ...(v[market.id] ?? zero), [side]: 0 },
     }));
+    if (!range) setSelected(null);
     setNotice("Paper trade saved to your portfolio.");
+  };
+  const step = (delta: number) =>
+    setSlide(
+      (i) => (i + delta + featuredMarkets.length) % featuredMarkets.length,
+    );
+  const spotlightMarkets = featuredMarkets.map(
+    (first) =>
+      demoMarkets.find(
+        (m) =>
+          m.name === first.name &&
+          m.definition.tradeCloseTime > Date.now() / 1000,
+      ) ?? first,
+  );
+  const focusMarket = spotlightMarkets[slide];
+  const [lead, condition] = focusMarket.question.split(focusMarket.name);
+  const indexPrediction = spotlightMarkets.find(
+    (m) =>
+      m.name === indexDetail && m.definition.tradeCloseTime > Date.now() / 1000,
+  );
+  const showPaper = () => {
+    setPortfolioTab("Paper");
+    setNotice("");
+    nav("Portfolio");
+  };
+  const outcomes = (market: IndexMarket) => {
+    if (Date.now() / 1000 >= market.definition.tradeCloseTime)
+      return (
+        <button className="desk-link" onClick={() => openIndex(market.name)}>
+          Closed · See index ↗
+        </button>
+      );
+    const yes = probability(ledger.reserves[market.id]);
+    return (
+      <div className="market-sides">
+        {(["YES", "NO"] as const).map((side) => {
+          const cents = side === "YES" ? yes : 100 - yes;
+          return (
+            <button
+              key={side}
+              className={side.toLowerCase()}
+              aria-label={`Buy ${side} at ${cents} cents · ${market.question}`}
+              onClick={() => openTicket(market, side)}
+            >
+              <span>BUY {side}</span>
+              <b>{cents}¢</b>
+            </button>
+          );
+        })}
+      </div>
+    );
   };
   const rangePerformance = (
     <RangePerformance
@@ -651,6 +704,9 @@ export default function App() {
                 range && v === "HSX / STRIKE" ? openTokens() : nav(v)
               }
             >
+              {i < PRIMARY.length && <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+                <path d={["M3 18L9 10L14 14L21 5M14 5H21V12","M4 20V12H8V20ZM10 20V4H14V20ZM16 20V8H20V20Z","M3 7H21V20H3ZM8 7V4H16V7M3 12H21M10 12V14H14V12"][i]}/>
+              </svg>}
               {v}
               {v === "Portfolio" && ledger.positions.length > 0 && (
                 <span className="nav-count">{ledger.positions.length}</span>
@@ -893,8 +949,8 @@ export default function App() {
           <SportsDemo
             onBack={() => nav("Markets")}
             onPortfolio={() => {
-              setPortfolioTab("Sports demo");
               nav("Portfolio");
+              setPortfolioTab("Sports demo");
             }}
           />
         </Suspense>
@@ -933,225 +989,167 @@ export default function App() {
                   </div>
                 </section>
               )}
-              <section className="native-hero">
-                <img
-                  className="hero-backdrop"
-                  src="/brand/hyperstrike-world.jpg"
-                  alt=""
-                />
-                <div className="hero-copy">
-                  <div className="overline">
-                    THE BALLISTIC PREDICTION MARKET
+              <section className="spotlight" aria-label="Featured prediction">
+                <IndexArtwork ticker={focusMarket.name} />
+                <div className="spot-copy">
+                  <div className="desk-label">
+                    Featured prediction <span>Paper USD</span>
                   </div>
-                  <h1>
-                    YOUR AIM.
-                    <br />
-                    YOUR <em>EDGE.</em>
+                  <h1 aria-live="polite">
+                    {lead}
+                    <em>{focusMarket.name}</em>
+                    {condition}
                   </h1>
-                  <p>
-                    Call the next move in the CS2 economy. Take a position on
-                    skins, knives and cases—or put your conviction downrange.
-                  </p>
-                  <div className="hero-ctas">
-                    <button className="primary" onClick={toggleRange}>
-                      <span className="reticle" aria-hidden="true" />
-                      ENTER THE RANGE
-                    </button>
-                    <button
-                      className="secondary"
-                      onClick={() => nav("Indexes")}
-                    >
-                      EXPLORE THE INDEXES →
-                    </button>
-                  </div>
-                  <div className="hero-facts">
-                    <span>
-                      <b>05</b> CANONICAL INDEXES
-                    </span>
-                    <span>
-                      <b>02</b> FIXED OUTCOMES
-                    </span>
-                    <span>
-                      <b>0</b> LEVERAGE
-                    </span>
-                  </div>
+                  <button
+                    className="desk-link"
+                    onClick={() => openIndex(focusMarket.name)}
+                  >
+                    {focusMarket.condition} ↗
+                  </button>
+                  <MarketProgress
+                    definition={focusMarket.definition}
+                    index={indicative[focusMarket.definition.indexId]}
+                  />
+                  {outcomes(focusMarket)}
                 </div>
-                <aside className="hero-board" aria-label="Index board">
-                  <header>
-                    <span>
-                      <i /> INDEX BOARD
-                    </span>
-                    <small>{boardNote(Object.values(indicative))}</small>
-                  </header>
-                  {INDEXES.map((i) => (
-                    <button key={i.ticker} onClick={() => openIndex(i.ticker)}>
-                      <IndexBadge ticker={i.ticker} />
-                      <span className="board-name">{i.name}</span>
-                      <Spark index={indicative[i.indexId]} />
-                      <strong>{previewValue(indicative[i.indexId])}</strong>
-                      <em data-trend={trendOf(indicative[i.indexId])}>
-                        {changeLabel(indicative[i.indexId])}
-                      </em>
-                    </button>
-                  ))}
-                  <footer>
-                    <span>MULTI-VENUE USD ASKS · PUBLISHED FEED</span>
-                    <button onClick={() => nav("Indexes")}>
-                      ALL INDEXES →
-                    </button>
-                  </footer>
-                </aside>
+                <div className="spot-controls">
+                  <button
+                    aria-label="Previous prediction"
+                    onClick={() => step(-1)}
+                  >
+                    ←
+                  </button>
+                  <span>
+                    0{slide + 1} / 0{featuredMarkets.length}
+                  </span>
+                  <button aria-label="Next prediction" onClick={() => step(1)}>
+                    →
+                  </button>
+                </div>
               </section>
-              <div className="section-heading">
-                <div>
-                  <span>YOUR NEXT POSITION</span>
-                  <h2>
-                    Pick your next move.<span> / 05</span>
-                  </h2>
-                </div>
-                <span className="sandbox-label">
-                  ILLUSTRATIVE MARKETS · PAPER USD
-                </span>
-              </div>
-              <div className="market-toolbar">
-                <div className="segment-control" aria-label="Filter markets">
-                  {["ALL", ...INDEXES.map((i) => i.ticker)].map((t) => (
-                    <button
-                      key={t}
-                      aria-pressed={marketFilter === t}
-                      onClick={() => setMarketFilter(t)}
-                    >
-                      {t === "ALL" ? "All markets" : t.replace("HS-", "")}
-                    </button>
-                  ))}
-                </div>
-                <span>WEEKLY EXPIRY · SIMULATED PRICES</span>
-              </div>
-              <div
-                className="market-cards"
-                data-count={marketFilter === "ALL" ? featuredMarkets.length : 1}
-              >
-                {featuredMarkets
-                  .filter(
-                    (m) => marketFilter === "ALL" || m.name === marketFilter,
-                  )
-                  .map((m) => {
-                    const yes = probability(ledger.reserves[m.id]);
-                    return (
-                      <article key={m.id} className="market-card">
+              <div className="prediction-layout">
+                <section className="prediction-book">
+                  <header>
+                    <h2>Prediction markets</h2>
+                    <span>Simulated prices</span>
+                  </header>
+                  <div
+                    className="desk-filters"
+                    role="group"
+                    aria-label="Filter by index"
+                  >
+                    {["ALL", ...INDEXES.map((i) => i.ticker)].map((t) => (
+                      <button
+                        key={t}
+                        aria-pressed={marketFilter === t}
+                        onClick={() => setMarketFilter(t)}
+                      >
+                        {t === "ALL" ? "All markets" : t.replace("HS-", "")}
+                      </button>
+                    ))}
+                  </div>
+                  {demoMarkets
+                    .filter(
+                      (m) => marketFilter === "ALL" || marketFilter === m.name,
+                    )
+                    .map((m) => (
+                      <article key={m.id} className="prediction-row">
                         <button
-                          className="market-open"
-                          onClick={() => openTicket(m)}
+                          className="row-question"
+                          onClick={() =>
+                            Date.now() / 1000 >= m.definition.tradeCloseTime
+                              ? openIndex(m.name)
+                              : openTicket(m)
+                          }
                         >
                           <IndexArtwork ticker={m.name} />
-                          <div className="market-heading">
-                            <IndexBadge ticker={m.name} />
-                            <span>MOVE · WEEKLY</span>
-                            <span className="market-closes">
-                              CLOSES IN {closesIn(m.definition.tradeCloseTime)}
-                            </span>
-                          </div>
-                          <h3>{m.question}</h3>
-                          <MarketProgress definition={m.definition} index={indicative[m.definition.indexId]}/>
+                          <span>
+                            <strong>{m.question}</strong>
+                            <small>
+                              {m.resolves} ·{" "}
+                              {closesIn(m.definition.tradeCloseTime) ===
+                              "CLOSED"
+                                ? "Closed"
+                                : "Closes in " +
+                                  closesIn(m.definition.tradeCloseTime)}
+                            </small>
+                          </span>
                         </button>
-                        <div
-                          className="market-conviction"
-                          aria-label={`Paper YES price ${yes} cents`}
-                        >
-                          <i style={{ width: `${yes}%` }} />
-                        </div>
-                        <div className="market-sides">
-                          <button
-                            className="yes"
-                            onClick={() => openTicket(m, "YES")}
-                            aria-label={`Buy YES at ${yes} cents`}
-                          >
-                            <span>BUY YES</span>
-                            <b>{yes}¢</b>
-                          </button>
-                          <button
-                            className="no"
-                            onClick={() => openTicket(m, "NO")}
-                            aria-label={`Buy NO at ${100 - yes} cents`}
-                          >
-                            <span>BUY NO</span>
-                            <b>{100 - yes}¢</b>
-                          </button>
-                        </div>
-                        <div className="market-meta">
-                          <span>RESOLVES {m.resolves}</span>
-                          <span>PAPER · SIMULATED</span>
-                        </div>
+                        {outcomes(m)}
                       </article>
-                    );
-                  })}
-              </div>
-              <section className="methodology-banner">
-                <div>
-                  <span>HOW A MARKET SETTLES</span>
-                  <h3>
-                    Real observations.
-                    <br />A benchmark you can verify.
-                  </h3>
-                  <button onClick={() => nav("Indexes")}>
-                    READ THE METHODOLOGY ↗
-                  </button>
-                </div>
-                <ol>
-                  {[
-                    ["Venue quotes", "Listings observed across venues."],
-                    [
-                      "Reference prices",
-                      "One robust price per constituent.",
-                    ],
-                    ["Canonical index", "Weighted, signed and published."],
-                    ["Settlement", "Markets resolve only against the index."],
-                  ].map(([title, text], i) => (
-                    <li key={title}>
-                      <b>0{i + 1}</b>
-                      <strong>{title}</strong>
-                      <p>{text}</p>
-                    </li>
-                  ))}
-                </ol>
-              </section>
-              <div className="dashboard-bottom">
-                <section>
-                  <h3>Recent settlements</h3>
-                  <p>
-                    Open the onchain portfolio to check resolution and redeem settled positions.
-                  </p>
+                    ))}
                 </section>
-                <section>
-                  <h3>Creator opportunities</h3>
-                  <p>
-                    Claim a canonical slot with STRIKE. Seed a market. Earn 30%
-                    of its trading fees through resolution.
-                  </p>
-                  <button className="text-link" onClick={() => nav("Create")}>
-                    EXPLORE CANONICAL SLOTS →
-                  </button>
-                </section>
-                <section>
-                  <h3>Oracle health</h3>
-                  <span className="status-unavailable">
-                    {oracle?.status ?? "CONNECTING"}
-                  </span>
-                  <p>
-                    {CHAIN_ENABLED ? "Chainlink samples expiring markets only. Charts are indicative." : "Chainlink settlement is disabled in this demo."}
-                  </p>
-                </section>
+                <aside className="desk-rail">
+                  <section>
+                    <div className="desk-label">Paper portfolio</div>
+                    <h2>${human(money(ledger.balance))}</h2>
+                    <p>
+                      Available USD · {ledger.positions.length} open positions
+                    </p>
+                    <button className="desk-link" onClick={showPaper}>
+                      View portfolio →
+                    </button>
+                  </section>
+                  <section className="desk-range">
+                    <div className="desk-label">Range mode</div>
+                    <h2>Take aim</h2>
+                    <p>
+                      Shoot YES or NO to stage a prediction. Review your order
+                      before confirming.
+                    </p>
+                    <button className="desk-link" onClick={toggleRange}>
+                      Enter range →
+                    </button>
+                  </section>
+                  <section>
+                    <div className="desk-label">How it works</div>
+                    <p>
+                      Each contract pays $1 if your side wins and $0 otherwise.
+                      These paper trades use simulated funds and do not settle
+                      onchain.
+                    </p>
+                    <button
+                      className="desk-link"
+                      onClick={() => nav("Indexes")}
+                    >
+                      Explore the indexes ↗
+                    </button>
+                  </section>
+                </aside>
               </div>
             </>
           )}
           {view === "Indexes" && (
             <>
-              <div className="page-intro">
-                <span className="overline">THE BENCHMARK BEFORE THE BET</span>
-                <h1>{indexDetail ?? "Know what moves."}</h1>
+              <div
+                className="page-intro"
+                style={
+                  indexDetail
+                    ? {
+                        backgroundImage: `linear-gradient(90deg, #0b1619 20%, #0b1619e8 43%, #0b161926), url(/indexes/${indexDetail.replace("HS-", "").toLowerCase()}.png)`,
+                      }
+                    : undefined
+                }
+              >
+                <span className="overline">CS2 MARKET DATA</span>
+                <h1>{indexDetail ?? "Skin indexes"}</h1>
                 <p>
-                  Each index tracks a group of skins or cases. Compare how their asking prices moved over the same period.
+                  Each index tracks a group of skins or cases. Compare how their
+                  asking prices moved over the same period.
                 </p>
+                <button
+                  className="desk-link"
+                  onClick={() =>
+                    indexPrediction
+                      ? openTicket(indexPrediction)
+                      : nav("Markets")
+                  }
+                >
+                  {indexPrediction
+                    ? "Review paper prediction · " + indexPrediction.name
+                    : "Browse predictions"}{" "}
+                  →
+                </button>
               </div>
               <section className="index-sources">
                 <strong>Price sources {indicativeFeed?.venues?.length ? `· ${indicativeFeed.venues.filter(v=>v.ok).length}/${indicativeFeed.venues.length} responded at last update` : ""}</strong>
@@ -1221,16 +1219,13 @@ export default function App() {
           {view === "Portfolio" && (
             <>
               <div className="page-intro portfolio-intro">
-                <span className="overline">YOUR CONTROL CENTER</span>
-                <h1>
-                  Conviction, <em>on record.</em>
-                </h1>
-                <p>
-                  Know what you hold. See what it means. Plan your next move.
-                </p>
+                <span className="overline">POSITIONS &amp; HISTORY</span>
+                <h1>Portfolio</h1>
+                <button className="desk-link" onClick={()=>nav("Markets")}>Browse predictions →</button>
               </div>
               <div className="portfolio-tabs" aria-label="Portfolio ledgers">
-                {(["Paper", "Onchain", "Sports demo", "Archive"] as const).map(
+                {(["Paper", "Onchain", "Sports demo", "Archive"] as const)
+                  .filter(t => t !== "Sports demo" || t === portfolioTab).map(
                   (t) => (
                     <button
                       key={t}
@@ -1443,6 +1438,9 @@ export default function App() {
       {notice && (
         <div className="native-toast" role="status">
           {notice}
+          {notice === "Paper trade saved to your portfolio." && !range && (
+            <button className="desk-link" onClick={showPaper}>View portfolio →</button>
+          )}
           <button
             aria-label="Dismiss notification"
             onClick={() => setNotice("")}

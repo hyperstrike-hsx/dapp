@@ -1,0 +1,432 @@
+.native-header nav button svg {
+  flex: none;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.native-header nav button.active svg {
+  color: var(--mint);
+}
+.spotlight,
+.prediction-row,
+.desk-rail section,
+.native-content > .page-intro {
+  position: relative;
+  border: 1px solid #a7edda30;
+  background: #0b1417;
+  overflow: hidden;
+}
+.spotlight {
+  margin-top: 18px;
+  isolation: isolate;
+  padding: clamp(26px, 3vw, 54px);
+}
+.spotlight .index-artwork {
+  margin: 0;
+  aspect-ratio: auto;
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 70%;
+  height: 100%;
+  z-index: -1;
+}
+.spotlight .index-artwork img,
+.row-question img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.spotlight .index-artwork::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      90deg,
+      #0b1417,
+      rgba(11, 20, 23, 0.84) 12%,
+      transparent 55%
+    ),
+    linear-gradient(0deg, #060d10a8, transparent 28%);
+}
+.spotlight .index-artwork small,
+.row-question .index-artwork small {
+  display: none;
+}
+.spot-copy {
+  width: 50%;
+  max-width: 740px;
+}
+.desk-label,
+.prediction-book header span,
+.row-question small,
+.spot-controls,
+.native-app .desk-link {
+  font: 600 11px/1.4 var(--mono);
+  letter-spacing: 0.065em;
+  text-transform: uppercase;
+}
+.desk-label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #efb87c;
+}
+.desk-label::before {
+  content: "";
+  width: 20px;
+  height: 10px;
+  transform: skewX(-26deg);
+  background: repeating-linear-gradient(
+    90deg,
+    currentColor 0 4px,
+    transparent 4px 7px
+  );
+}
+.desk-label span {
+  color: var(--mint);
+  border: 1px solid #a7edda4d;
+  padding: 3px 8px;
+}
+.spot-copy h1 {
+  font:
+    800 clamp(42px, 4.7vw, 86px) / 0.99 "Barlow Condensed",
+    Impact,
+    sans-serif;
+  letter-spacing: -0.012em;
+  margin: 19px 0 10px;
+  text-wrap: balance;
+}
+.spot-copy h1 em {
+  color: var(--mint);
+  margin-right: 0.1em;
+  white-space: nowrap;
+}
+.native-app .desk-link {
+  background: none;
+  border: none;
+  color: var(--mint);
+  padding: 8px 0;
+}
+.native-app .desk-link:hover {
+  color: white;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.spot-copy .market-gap {
+  max-width: 460px;
+  margin: 12px 0 18px;
+  padding: 13px 0 0;
+  border: none;
+  background: none;
+}
+.native-app .spot-copy .market-gap p {
+  font-size: 12px;
+}
+.prediction-layout .market-sides,
+.spot-copy .market-sides {
+  padding: 0;
+  max-width: 460px;
+}
+.spot-copy .market-sides button {
+  color: #08241e;
+  background: var(--mint);
+  font-size: 13px;
+  padding: 0 20px;
+}
+.spot-copy .market-sides .no {
+  background: #f59b90;
+  color: #3a1513;
+}
+.spot-copy .market-sides button:hover {
+  filter: brightness(1.13);
+}
+.spot-controls {
+  position: absolute;
+  bottom: 26px;
+  right: 26px;
+  display: flex;
+  align-items: center;
+  background: #071012dc;
+  border: 1px solid #ffffff3b;
+  gap: 10px;
+}
+.spot-controls button {
+  border: none;
+  background: none;
+  color: var(--paper);
+  width: 44px;
+  height: 44px;
+  font:
+    22px Barlow,
+    sans-serif;
+}
+.spot-controls button:hover,
+.desk-filters button[aria-pressed="true"] {
+  background: var(--mint);
+  color: #08241e;
+}
+.prediction-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(270px, 23vw, 370px);
+  gap: 26px;
+  margin: 32px 0;
+}
+.prediction-book {
+  min-width: 0;
+}
+.prediction-book header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.prediction-book h2,
+.desk-rail h2 {
+  font:
+    700 clamp(32px, 3vw, 48px) / 1 "Barlow Condensed",
+    Impact,
+    sans-serif;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+.prediction-book header span,
+.row-question small {
+  color: #a1b5b4;
+  font-size: 10px;
+}
+.desk-filters {
+  display: flex;
+  overflow: auto;
+  gap: 6px;
+  padding: 18px 0;
+}
+.desk-filters button {
+  background: none;
+  color: #c3d6d4;
+  font: 600 12px var(--mono);
+  white-space: nowrap;
+  padding: 10px 15px;
+  border: 1px solid #a7edda30;
+}
+.desk-filters button:hover,
+.prediction-row:hover {
+  border-color: #a7edda8a;
+}
+.prediction-row {
+  display: grid;
+  grid-template-columns: 1fr 240px;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+  padding: 12px 16px 12px 12px;
+  background: #101b1e;
+}
+.row-question {
+  background: none;
+  border: none;
+  color: var(--paper);
+  padding: 0;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 18px;
+}
+.row-question .index-artwork {
+  margin: 0;
+  aspect-ratio: auto;
+  flex: none;
+  width: 96px;
+  height: 68px;
+}
+.row-question strong {
+  display: block;
+  font:
+    600 clamp(19px, 1.55vw, 26px) / 1.12 "Barlow Condensed",
+    Impact,
+    sans-serif;
+  margin-bottom: 5px;
+}
+.row-question:hover strong {
+  color: var(--mint);
+}
+.prediction-row .market-sides button {
+  min-height: 44px;
+  padding: 0 10px;
+}
+.prediction-row .market-sides b {
+  font-size: 22px;
+}
+.desk-rail {
+  align-self: start;
+  display: grid;
+  gap: 14px;
+}
+.desk-rail section {
+  padding: 24px;
+  background: linear-gradient(145deg, #172b2d, #0c1517);
+}
+.desk-rail h2 {
+  margin-top: 16px;
+}
+.native-app .desk-rail p {
+  color: #cad8d6;
+  font:
+    15px/1.45 Barlow,
+    sans-serif;
+  margin: 8px 0 14px;
+}
+.desk-rail .desk-range {
+  background:
+    linear-gradient(90deg, #081313f5, #08131380),
+    url(/maps/foundry.jpg) center/cover;
+}
+.native-content > .page-intro {
+  padding: clamp(22px, 2.4vw, 40px);
+  margin: 18px 0 24px;
+  background:
+    linear-gradient(90deg, #0b1619 20%, #0b1619e8 43%, #0b161926),
+    url(/indexes/knife20.png) right 48%/65% auto no-repeat;
+}
+.native-content > .portfolio-intro {
+  background-image:
+    linear-gradient(90deg, #0b1619 20%, #0b1619de 45%, #0b161933),
+    url(/maps/vault.jpg);
+}
+.native-content > .page-intro h1 {
+  font-size: clamp(42px, 4vw, 70px);
+  margin: 8px 0;
+}
+.native-content > .page-intro p {
+  font-size: 16px;
+  max-width: 48%;
+  margin: 8px 0;
+}
+.native-app .native-toast .desk-link {
+  font-size: 12px;
+  width: auto;
+  height: auto;
+}
+.native-ticket .ticket-head .overline {
+  color: var(--mint);
+  letter-spacing: 0.09em;
+}
+@media (max-width: 1100px) {
+  .prediction-layout {
+    grid-template-columns: 1fr;
+  }
+  .desk-rail {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .native-header nav button svg {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .spotlight {
+    padding: 0 18px 18px;
+  }
+  .spotlight .index-artwork {
+    position: relative;
+    width: calc(100% + 36px);
+    margin: 0 -18px -28px;
+    height: clamp(155px, 41vw, 240px);
+  }
+  .spotlight .index-artwork::after {
+    background: linear-gradient(0deg, #0b1417, transparent 50%);
+  }
+  .spot-controls {
+    top: 8px;
+    right: 8px;
+    bottom: auto;
+    gap: 0;
+  }
+  .spot-copy {
+    width: 100%;
+  }
+  .spot-copy h1 {
+    font-size: clamp(32px, 8.7vw, 46px);
+    margin: 10px 0 0;
+  }
+  .spot-copy .market-gap {
+    margin: 4px 0 12px;
+  }
+  .spot-copy .market-sides button {
+    padding: 0 12px;
+    min-height: 46px;
+    font-size: 11px;
+  }
+  .desk-label,
+  .native-app .desk-link {
+    font-size: 10px;
+  }
+  .prediction-layout {
+    margin: 22px 0;
+  }
+  .prediction-book h2 {
+    font-size: 28px;
+  }
+  .prediction-book header span {
+    font-size: 9px;
+  }
+  .desk-filters {
+    padding: 12px 0;
+  }
+  .desk-filters button {
+    padding: 12px;
+    font-size: 11px;
+  }
+  .prediction-row,
+  .desk-rail {
+    grid-template-columns: 1fr;
+  }
+  .prediction-row {
+    padding: 12px;
+  }
+  .row-question {
+    gap: 12px;
+  }
+  .row-question .index-artwork {
+    width: 68px;
+    height: 62px;
+  }
+  .row-question small {
+    font-size: 9px;
+  }
+  .native-content > .page-intro {
+    background-size: cover;
+    background-position: center;
+  }
+  .native-content > .page-intro p {
+    max-width: 90%;
+    font-size: 14px;
+  }
+}
+.native-app .native-toast {
+  width: max-content;
+}
+.native-app .native-toast .desk-link {
+  color: #185148;
+  flex: none;
+}
+@media (max-width: 760px) {
+  .native-app .native-toast {
+    gap: 10px;
+  }
+}
+@media (max-width: 380px) {
+  .spot-copy .market-sides button {
+    padding: 0 8px;
+    white-space: nowrap;
+  }
+  .spot-copy .market-sides b {
+    font-size: 23px;
+  }
+  .prediction-book header {
+    align-items: start;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .desk-label {
+    gap: 6px;
+    font-size: 9px;
+  }
+}
