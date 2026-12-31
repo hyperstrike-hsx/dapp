@@ -9,9 +9,9 @@
   {
     "indexId": "0x0f1dac92d468265aad6382e19ca1be355c3f2a3f355eba60801babad68507799",
     "expiry": "MONTHLY",
-    "resolutionTime": 1798732800,
-    "value": 1000,
-    "observedAt": 1797029449
+    "resolutionTime": 1801411200,
+    "value": 1227.83858029,
+    "observedAt": 1798743328
   },
   {
     "indexId": "0x13d0875f8f67df248d63630f61d17836be8f731512a999f09b11b050173a3f13",
@@ -23,9 +23,9 @@
   {
     "indexId": "0x13d0875f8f67df248d63630f61d17836be8f731512a999f09b11b050173a3f13",
     "expiry": "MONTHLY",
-    "resolutionTime": 1798732800,
-    "value": 1000,
-    "observedAt": 1797029449
+    "resolutionTime": 1801411200,
+    "value": 1132.09722991,
+    "observedAt": 1798743328
   },
   {
     "indexId": "0xc530f4224292f265d1b8ba33cb93ed74244f5652078c1180d0b556a32d0f3c13",
@@ -37,9 +37,9 @@
   {
     "indexId": "0xc530f4224292f265d1b8ba33cb93ed74244f5652078c1180d0b556a32d0f3c13",
     "expiry": "MONTHLY",
-    "resolutionTime": 1798732800,
-    "value": 1000,
-    "observedAt": 1797029449
+    "resolutionTime": 1801411200,
+    "value": 1181.6662292,
+    "observedAt": 1798743328
   },
   {
     "indexId": "0xdc2c02f42f13e8dd98afc769248f2c55bf5b03d9625b977be635ef85a7b06372",
@@ -51,9 +51,9 @@
   {
     "indexId": "0xdc2c02f42f13e8dd98afc769248f2c55bf5b03d9625b977be635ef85a7b06372",
     "expiry": "MONTHLY",
-    "resolutionTime": 1798732800,
-    "value": 1000,
-    "observedAt": 1797029449
+    "resolutionTime": 1801411200,
+    "value": 1167.91712305,
+    "observedAt": 1798743328
   },
   {
     "indexId": "0x7aefd3fb14286f26170572602579fa7a061cc6d5f5f7b5089b03bfe3c6a69593",
@@ -65,8 +65,8 @@
   {
     "indexId": "0x7aefd3fb14286f26170572602579fa7a061cc6d5f5f7b5089b03bfe3c6a69593",
     "expiry": "MONTHLY",
-    "resolutionTime": 1798732800,
-    "value": 1000,
-    "observedAt": 1797029449
+    "resolutionTime": 1801411200,
+    "value": 1177.10039182,
+    "observedAt": 1798743328
   }
 ]
