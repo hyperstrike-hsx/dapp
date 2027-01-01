@@ -119,27 +119,27 @@ Open each preview by map name. Use `?map=<id>` to play it. [Venue settings](../a
 
 | Range | Light and material focus | Interaction check |
 | --- | --- | --- |
-| [Dust Court](../apps/web/public/maps/courtyard.jpg) · `courtyard` | Hard sun, cool shade, chalk plaster and sand | Break striped pottery on the spoked cart. Fire into sand for dry dust. |
-| [Core Hall](../apps/web/public/maps/reactor.jpg) · `reactor` | Cold skylight, cyan practicals and wet steel | Shoot a coolant gauge lens. Check the surviving dial and other two lenses. |
-| [Piazza](../apps/web/public/maps/piazza.jpg) · `piazza` | Warm stone and low sun after rain | Shatter individual labelled bottles on the café table. Fire into the fountain. |
-| [Nightline](../apps/web/public/maps/rooftop.jpg) · `rooftop` | Pink neon against a cool skyline | Break the beacon and packing crate over the twin fan grilles. |
-| [Underline](../apps/web/public/maps/metro.jpg) · `metro` | Sodium light, cool tile reflections | Knock out the green turnstile beacon. Check the gate body stays solid. |
-| [Quayside](../apps/web/public/maps/docks.jpg) · `docks` | Violet dusk and amber work lights | Splinter the crate and break the lamp on a mooring spool. |
-| [Airframe](../apps/web/public/maps/hangar.jpg) · `hangar` | Bright door, blue shadows, worn red enamel | Break a tool trolley lamp and shipping crate. Inspect the drawer pulls. |
-| [Bazaar](../apps/web/public/maps/bazaar.jpg) · `bazaar` | Warm cloth-filtered sun and terracotta | Shoot decorated vessels under the striped canopy. |
-| [Whiteout](../apps/web/public/maps/outpost.jpg) · `outpost` | Snow bounce and blue shadows | Break medical supplies on the rescue sled. Verify powder on snow hits. |
-| [Siding](../apps/web/public/maps/yard.jpg) · `yard` | Wet ballast, red signals and rain | Shoot the top signal lens. Compare exposed pavement with the dry shed. |
-| [Vault](../apps/web/public/maps/vault.jpg) · `vault` | Warm brass against cool veined stone | Shatter the two sides of the bullion case separately. Check the bars behind them. |
-| [Backwater](../apps/web/public/maps/canal.jpg) · `canal` | Dawn mist and wet masonry | Break delivery crates independently. Check the wake below the quay. |
-| [Canopy](../apps/web/public/maps/ruin.jpg) · `ruin` | Dappled light, green glaze and stone | Shoot offering jars on stepped altars and splash the trough. |
-| [Glasshouse](../apps/web/public/maps/glasshouse.jpg) · `glasshouse` | Pale sky, iron ribs and irrigation | Shoot through a low palm house pane, a clerestory pane and a vault pane. Inspect the jagged perimeter, then shoot through the same opening again. |
-| [Spillway](../apps/web/public/maps/dam.jpg) · `dam` | Blue spray, concrete and safety orange | Shoot the lens beside the sluice wheel and fire over the kerb into the river. |
-| [Matinee](../apps/web/public/maps/cinema.jpg) · `cinema` | Projector beam, red enamel and carpet | Shatter the concessions case and hit bottles inside. Check carpet dust. |
-| [After Hours](../apps/web/public/maps/office.jpg) · `office` | Amber dusk, dark desks and cool screens | Destroy a demo chart screen. The adjacent screen and trading stations stay live. |
-| [Atoll](../apps/web/public/maps/atoll.jpg) · `atoll` | Reef caustics, a timber jetty and an island horizon | Feed the reef, recall the skiff and signal the pilot. Shoot both sides of each market and its dial from standing and crouched positions near the surf. |
-| [Hospital](../apps/web/public/maps/hospital.jpg) · `hospital` | Failing fluorescents and reflections on wet tile | Switch to backup power, cycle the city shutters and trigger lockdown. Fire through a curtain twice and break a gurney and a skyline window. |
-| [Jungle](../apps/web/public/maps/jungle.jpg) · `jungle` | Filtered sun through bamboo and layered canopy | Crouch in the reeds and walk back to a console. Start the fan, lower the reeds and light the beacons. |
-| [Cathedral](../apps/web/public/maps/cathedral.jpg) · `cathedral` | Stained glass, a backlit rose and jewel-coloured light on the nave floor | Ring the bell, close the sun blind and douse the votives. Check the light cast across the aisle and break a lit candle. |
+| [Dust Court](../apps/web/public/maps/courtyard.webp) · `courtyard` | Hard sun, cool shade, chalk plaster and sand | Break striped pottery on the spoked cart. Fire into sand for dry dust. |
+| [Core Hall](../apps/web/public/maps/reactor.webp) · `reactor` | Cold skylight, cyan practicals and wet steel | Shoot a coolant gauge lens. Check the surviving dial and other two lenses. |
+| [Piazza](../apps/web/public/maps/piazza.webp) · `piazza` | Warm stone and low sun after rain | Shatter individual labelled bottles on the café table. Fire into the fountain. |
+| [Nightline](../apps/web/public/maps/rooftop.webp) · `rooftop` | Pink neon against a cool skyline | Break the beacon and packing crate over the twin fan grilles. |
+| [Underline](../apps/web/public/maps/metro.webp) · `metro` | Sodium light, cool tile reflections | Knock out the green turnstile beacon. Check the gate body stays solid. |
+| [Quayside](../apps/web/public/maps/docks.webp) · `docks` | Violet dusk and amber work lights | Splinter the crate and break the lamp on a mooring spool. |
+| [Airframe](../apps/web/public/maps/hangar.webp) · `hangar` | Bright door, blue shadows, worn red enamel | Break a tool trolley lamp and shipping crate. Inspect the drawer pulls. |
+| [Bazaar](../apps/web/public/maps/bazaar.webp) · `bazaar` | Warm cloth-filtered sun and terracotta | Shoot decorated vessels under the striped canopy. |
+| [Whiteout](../apps/web/public/maps/outpost.webp) · `outpost` | Snow bounce and blue shadows | Break medical supplies on the rescue sled. Verify powder on snow hits. |
+| [Siding](../apps/web/public/maps/yard.webp) · `yard` | Wet ballast, red signals and rain | Shoot the top signal lens. Compare exposed pavement with the dry shed. |
+| [Vault](../apps/web/public/maps/vault.webp) · `vault` | Warm brass against cool veined stone | Shatter the two sides of the bullion case separately. Check the bars behind them. |
+| [Backwater](../apps/web/public/maps/canal.webp) · `canal` | Dawn mist and wet masonry | Break delivery crates independently. Check the wake below the quay. |
+| [Canopy](../apps/web/public/maps/ruin.webp) · `ruin` | Dappled light, green glaze and stone | Shoot offering jars on stepped altars and splash the trough. |
+| [Glasshouse](../apps/web/public/maps/glasshouse.webp) · `glasshouse` | Pale sky, iron ribs and irrigation | Shoot through a low palm house pane, a clerestory pane and a vault pane. Inspect the jagged perimeter, then shoot through the same opening again. |
+| [Spillway](../apps/web/public/maps/dam.webp) · `dam` | Blue spray, concrete and safety orange | Shoot the lens beside the sluice wheel and fire over the kerb into the river. |
+| [Matinee](../apps/web/public/maps/cinema.webp) · `cinema` | Projector beam, red enamel and carpet | Shatter the concessions case and hit bottles inside. Check carpet dust. |
+| [After Hours](../apps/web/public/maps/office.webp) · `office` | Amber dusk, dark desks and cool screens | Destroy a demo chart screen. The adjacent screen and trading stations stay live. |
+| [Atoll](../apps/web/public/maps/atoll.webp) · `atoll` | Reef caustics, a timber jetty and an island horizon | Feed the reef, recall the skiff and signal the pilot. Shoot both sides of each market and its dial from standing and crouched positions near the surf. |
+| [Hospital](../apps/web/public/maps/hospital.webp) · `hospital` | Failing fluorescents and reflections on wet tile | Switch to backup power, cycle the city shutters and trigger lockdown. Fire through a curtain twice and break a gurney and a skyline window. |
+| [Jungle](../apps/web/public/maps/jungle.webp) · `jungle` | Filtered sun through bamboo and layered canopy | Crouch in the reeds and walk back to a console. Start the fan, lower the reeds and light the beacons. |
+| [Cathedral](../apps/web/public/maps/cathedral.webp) · `cathedral` | Stained glass, a backlit rose and jewel-coloured light on the nave floor | Ring the bell, close the sun blind and douse the votives. Check the light cast across the aisle and break a lit candle. |
 
 When there is no wall, give each display a physical support and follow its load down to the floor. Check the base from behind and at crouch height. Place the controls above moving water or vegetation and test all eight sightlines after changing the height.
 

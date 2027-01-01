@@ -945,6 +945,7 @@ export function buildPiazza(options: RangeOptions, kit = createKit(options)): Ra
   const shutterMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, normalMap: plaster.normalMap, normalScale: new THREE.Vector2(0.4, 0.4), roughness: 0.6, metalness: 0, envMapIntensity: 0.7 });
   const glazes = family(offMirror(new THREE.MeshStandardMaterial({ roughness: 0.05, metalness: 0, envMapIntensity: 1.7 })));
   const glass = glazes(0x10171c);
+  glass.userData.fixtureKind = "pane";
   // Window glass by day: a sheet that mirrors the square, with one of four furnishings showing dimly behind it.
   const sash = offMirror(new THREE.MeshStandardMaterial({ color: 0xe9e2d2, roughness: 0.6, metalness: 0 }));
   const iron = new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.55, metalness: 0.85, envMapIntensity: 1 });
@@ -955,6 +956,7 @@ export function buildPiazza(options: RangeOptions, kit = createKit(options)): Ra
   const cafeMetal = pbrMaterial(keep(paintedSteel(anisotropy, [0.5, 0.86, 0.79], 97, 0.35, 256)), { metalness: 0.3, envMapIntensity: 1 });
   // Festoon bulbs and the glass of every lantern glow from one material, so all the town's lamps are a single draw.
   const bulb = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.71, 0.38).multiplyScalar(3.9), toneMapped: false });
+  bulb.userData.fixtureKind = "bulb";
   const rubber = new THREE.MeshStandardMaterial({ color: 0x121212, roughness: 0.85, metalness: 0 });
 
   // ---- Ground --------------------------------------------------------------

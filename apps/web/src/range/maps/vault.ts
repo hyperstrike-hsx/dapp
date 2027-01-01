@@ -659,6 +659,7 @@ export function buildVault(options: RangeOptions, kit = createKit(options)): Ran
   const opal = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.8, 0.52).multiplyScalar(2.4), toneMapped: false });
   const opalFailing = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.8, 0.52).multiplyScalar(2.4), toneMapped: false });
   const layGlass = new THREE.MeshBasicMaterial({ map: drawn(layGlassTexture()), color: new THREE.Color(0.86, 0.93, 1).multiplyScalar(1.25), toneMapped: false });
+  layGlass.userData.fixtureKind = "pane";
   const night = nightAtlas();
   const remap = <T extends THREE.BufferGeometry>(geometry: T, sheet: Atlas, key: string): T => {
     const [u0, v0, u1, v1] = sheet.rects[key], uv = geometry.attributes.uv;
@@ -684,14 +685,18 @@ export function buildVault(options: RangeOptions, kit = createKit(options)): Ran
   const tunnelSteel = practical(pbrMaterial(steelSet, { envMapIntensity: 1.2, side: THREE.DoubleSide }));
   const gold = standard({ color: 0xe2b040, metalness: 0.85, roughness: 0.28, envMapIntensity: 1.6, emissive: 0x4a3000, emissiveIntensity: 0.6 });
   const greenGlass = new THREE.MeshStandardMaterial({ color: 0x0f5a36, emissive: 0x1f9c5c, emissiveIntensity: 1.2, roughness: 0.25, metalness: 0, side: THREE.DoubleSide });
+  greenGlass.userData.fixtureKind = "bulb";
   const lampGlow = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.78, 0.45).multiplyScalar(3), toneMapped: false });
+  lampGlow.userData.fixtureKind = "bulb";
   const vaultGlow = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.92, 0.78).multiplyScalar(2.8), toneMapped: false });
   const velvet = standard({ color: 0x6a0f16, roughness: 0.95 });
   const leather = standard({ color: 0x1c3a2a, roughness: 0.55 });
   const paintGreen = standard({ color: 0x16301f, roughness: 0.45, metalness: 0.3, envMapIntensity: 1 });
   const darkGlass = new THREE.MeshStandardMaterial({ color: 0x779088, transparent:true, opacity:.31, depthWrite:false, roughness:.09, envMapIntensity:1.55 });
+  darkGlass.userData.fixtureKind = "pane";
   glazeSurface(darkGlass);
   const windowGlass = new THREE.MeshStandardMaterial({ color: 0x5a7a9a, roughness: 0.06, metalness: 0, transparent: true, opacity: 0.2, envMapIntensity: 1.5, depthWrite: false });
+  windowGlass.userData.fixtureKind = "pane";
   const street = standard({ color: 0x0c0f14, roughness: 0.6 });
   const paper = standard({ color: 0xe2dac0, roughness: 0.9 });
   const voidDark = new THREE.MeshBasicMaterial({ color: 0x0b1016 });

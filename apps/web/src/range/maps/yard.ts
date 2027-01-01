@@ -1,3 +1,4 @@
+import { furnishedWindows, windowGlass } from "./rooms";
 import { builtForm } from "../sections";
 import * as bakedSection from "../sections";
 import { architecture } from "../architecture";
@@ -648,6 +649,7 @@ export function buildYard(options: RangeOptions, kit = createKit(options)): Rang
   const iron = finish("iron", { roughness: 0.48, metalness: 0.65, envMapIntensity: 1 });
   const slate = finish("slate", { roughness: 0.42, metalness: 0.1, envMapIntensity: 0.9 });
   const glazing = new THREE.MeshStandardMaterial({ color: 0x0a1014, roughness: 0.06, metalness: 0.7, envMapIntensity: 1.5 });
+  glazing.userData.fixtureKind = "pane";
   const glowAny = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   const atlas = buildAtlas();
   track(atlas.texture);
@@ -655,6 +657,7 @@ export function buildYard(options: RangeOptions, kit = createKit(options)): Rang
   const plates = lit(new THREE.MeshStandardMaterial({ map: atlas.texture, emissiveMap: atlas.texture, emissive: 0xffffff, emissiveIntensity: 0.07, vertexColors: true, roughness: 0.42, metalness: 0.1, envMapIntensity: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), "plates");
   const marks = lit(new THREE.MeshStandardMaterial({ map: atlas.texture, vertexColors: true, alphaTest: 0.42, roughness: 0.7, metalness: 0, envMapIntensity: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), "marks");
   const panes = new THREE.MeshBasicMaterial({ map: atlas.texture, vertexColors: true, toneMapped: false });
+  panes.userData.fixtureKind = "pane";
   /** Metres one tile of a photographed finish spans, for the finishes that are projected. */
   const tileOf = new Map<THREE.Material, number>([[brick, 1.6], [concrete, 3.2], [tin, 2], [rust, 1.8], [timber, 1.7], [paint, 2.2], [slate, 2]]);
 
@@ -710,6 +713,7 @@ export function buildYard(options: RangeOptions, kit = createKit(options)): Rang
   };
   const cone = (at: V3, drop: number, radius: number, colour: number, gain: number) => shaft(at, [at[0], at[1] - drop, at[2]], radius, colour, gain);
   const lens = (geometry: THREE.BufferGeometry, colour: number, gain: number, opt: Opt = {}) => {
+    glowAny.userData.fixtureKind="bulb";
     tone.set(colour).multiplyScalar(gain);
     const count = geometry.attributes.position.count, colours = new Float32Array(count * 3);
     for (let i = 0; i < count; i += 1) { colours[i * 3] = tone.r; colours[i * 3 + 1] = tone.g; colours[i * 3 + 2] = tone.b; }
@@ -800,14 +804,25 @@ export function buildYard(options: RangeOptions, kit = createKit(options)): Rang
   // Its end wall is the back of the range. Above the tin roof: a painted name, windows, a hipped slate roof.
   {
     const w = DEPOT.x1 - DEPOT.x0, d = DEPOT.z1 - BACK_Z, cx = (DEPOT.x0 + DEPOT.x1) / 2, cz = (DEPOT.z1 + BACK_Z) / 2;
-    put(brick, box(w, DEPOT.top, d, cx, DEPOT.top / 2, cz), BRICK, SOLID);
+    // Leave real apertures at the office level.
+    put(brick,box(w,8.1,d,cx,4.05,cz),BRICK,SOLID);
+    put(brick,box(w,.6,d,cx,9.9,cz),BRICK,SOLID);
+    put(brick,box(w,1.5,d-3,cx,8.85,cz+1.5),BRICK,SOLID);
+    let jamb=DEPOT.x0;
+    const offices=[-9,-7.3,8.1,9.7,11.3];
+    for(const x of [...offices,DEPOT.x1+.525]){
+      const end=x-.525;
+      put(brick,box(end-jamb,1.5,3,(end+jamb)/2,8.85,BACK_Z+1.5),BRICK,SOLID);
+      jamb=x+.525;
+    }
+    const bay=(x:number):import("../kit").Transform=>({position:[x,8.85,BACK_Z-.02],rotation:[0,PI,0],scale:[1.05,1.5,1]});
+    furnishedWindows(kit,[-9,8.1,9.7].map(bay),[-7.3,11.3].map(bay));
     put(concrete, box(w + 0.3, 0.3, d + 0.3, cx, DEPOT.top - 0.15, cz), STONE, CAST);
     put(slate, roof(d + 0.5, w + 0.5, 2.6, 3.4).rotateY(PI / 2).translate(cx, DEPOT.top, cz), 0x262b31, CAST);
     put(brick, box(16.54, 0.7, 0.06, 1.27, 0.35, BACK_Z - 0.03), BLUE_BRICK, SOLID);
     sign("depot", 12.6, 1.4, 0.6, 8.95, BACK_Z - 0.02, "z-", "plate", 0xffffff, {});
-    for (const x of [-9.0, -7.3, 8.1, 9.7, 11.3]) {
+    for (const x of offices) {
       const dark = x === -7.3 || x === 11.3;
-      sign(dark ? "officeDim" : "office", 1.05, 1.5, x, 8.85, BACK_Z - 0.02, "z-", "pane", dark ? 0x9aa6b8 : 0xffffff, {});
       put(concrete, box(1.3, 0.12, 0.16, x, 8.04, BACK_Z - 0.04), STONE);
       put(concrete, box(1.3, 0.16, 0.1, x, 9.68, BACK_Z - 0.03), STONE);
       if (!dark) halo([x, 8.85, BACK_Z - 0.3], 2.2, WARM, 0.35);
@@ -939,11 +954,24 @@ export function buildYard(options: RangeOptions, kit = createKit(options)): Rang
     // Operating floor: weatherboards below the sill, a band of windows on three sides, boards above.
     put(timber, box(w, 0.85, l, cx, CABIN.floor + 0.425, cz), PLANK, CAST);
     put(timber, box(w, 0.4, l, cx, CABIN.eaves - 0.2, cz), PLANK, CAST);
-    put(timber, box(w - 0.3, 1.4, l - 0.3, cx, CABIN.floor + 1.5, cz), 0x30261c);
     const sill = CABIN.floor + 0.85, head = CABIN.eaves - 0.4, glass = head - sill;
-    sign("levers", l - 0.24, glass, WALL_X - 0.012, sill + glass / 2, cz, "x-", "pane", 0xffffff, {});
-    sign("levers", l - 0.24, glass, CABIN.x1 + 0.012, sill + glass / 2, cz, "x+", "pane", 0xd0d0d0, {});
-    for (const [z, facing] of [[CABIN.z0 - 0.012, "z-"], [CABIN.z1 + 0.012, "z+"]] as Array<[number, Facing]>) lens(quad(w - 0.3, glass, cx, sill + glass / 2, z, facing), WARM, 0.75);
+    const cabin:import("../kit").Transform[]=[];
+    for(const side of [-1,1]){
+      for(let i=0;i<8;i++)cabin.push({position:[cx+side*w/2,sill+glass/2,cz+(i-3.5)*(l-.12)/8],rotation:[0,side*PI/2,0],scale:[(l-.12)/8,glass,1]});
+      for(let i=0;i<2;i++)cabin.push({position:[cx+(i-.5)*(w-.1)/2,sill+glass/2,cz+side*l/2],rotation:[0,side>0?0:PI,0],scale:[(w-.1)/2,glass,1]});
+    }
+    windowGlass(kit,cabin);
+    // A continuous signal room, with a lever bench and overhead task lights.
+    put(timber,box(.64,.12,l-.9,WALL_X+.55,sill-.06,cz),0x6a4831,SOLID);
+    for(let i=0;i<20;i++){
+      const z=cz+(i-9.5)*.32;
+      put(paint,box(.042,.52,.042,WALL_X+.55,sill+.26,z),TRIM,SOLID);
+      put(paint,box(.08,.14,.08,WALL_X+.55,sill+.59,z),[0xb91f19,0xe8c467,0xe5dfcf][i%3],SOLID);
+    }
+    for(const z of [cz-2,cz+2]){
+      put(timber,box(.64,1.44,1.8,CABIN.x1-.58,CABIN.floor+.72,z),0x59402a,SOLID);
+      lens(box(.27,.08,1.3,cx,head-.04,z),WARM,2);
+    }
     for (let i = 0; i <= 8; i += 1) {
       const z = CABIN.z0 + 0.06 + i * (l - 0.12) / 8;
       for (const x of [WALL_X - 0.02, CABIN.x1 + 0.02]) put(paint, box(0.1, glass + 0.1, 0.1, x, sill + glass / 2, z), TRIM, i % 4 === 0 ? CAST : FINE);

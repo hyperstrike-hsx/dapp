@@ -9,8 +9,7 @@ function cluster(geometry: T.BufferGeometry) {
   const count = geometry.index?.count ?? pos.count;
   if (
     count < stride * 2 ||
-    !("usage" in pos) ||
-    pos.usage !== T.StaticDrawUsage
+    ("usage" in pos && pos.usage !== T.StaticDrawUsage && !geometry.userData.dentDepth)
   )
     return;
   const point = new T.Vector3(),
@@ -37,7 +36,7 @@ function cluster(geometry: T.BufferGeometry) {
 // Most shot cost comes from testing objects *behind* the first solid surface.
 // Sort lower bounds first, then ask Three for exact faces only until occluded.
 // Keep zombie penetration and bespoke raycasters in the caller's separate pass.
-export function shotQuery(objects: T.Object3D[]) {
+export function shotQuery(objects: T.Object3D[], brush?: (ray:T.Raycaster, hit:T.Intersection)=>void) {
   const part = new T.Mesh<T.BufferGeometry, T.Material | T.Material[]>();
   const clusters = new Map<T.BufferGeometry, ReturnType<typeof cluster>>();
   const localRay = new T.Ray(),
@@ -149,7 +148,7 @@ export function shotQuery(objects: T.Object3D[]) {
       }
     }
     queue.sort((a, b) => a.near - b.near);
-    let first: T.Intersection | undefined;
+    let first: T.Intersection | undefined, leaves:T.Intersection|undefined;
     for (const { object, batch, slot, near } of queue) {
       if (near > limit) break;
       if (batch) {
@@ -187,12 +186,17 @@ export function shotQuery(objects: T.Object3D[]) {
         if (burnedThrough(object, slot, mesh.matrixWorld, hit.point)) continue;
         hit.object = object;
         if (batch) hit.instanceId = slot;
+        if(object.userData.softLeaves){
+          if(!leaves||hit.distance<leaves.distance)leaves=hit;
+          continue;
+        }
         first = hit;
         limit = hit.distance * hit.distance;
       }
       scratch.length = 0;
     }
     queue.length = 0;
+    if(leaves && leaves.distance**2<=limit)brush?.(caster,leaves);
     if (first) hits.push(first);
     hits.sort((a, b) => a.distance - b.distance);
     return hits;

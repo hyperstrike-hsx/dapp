@@ -186,6 +186,11 @@ export function applyWetFloor(material: THREE.MeshStandardMaterial, reflection: 
       .replace("#include <normal_fragment_maps>", /* glsl */`#include <normal_fragment_maps>
         {
           vec2 slab = vFloorWorld.xz;
+          ${material.userData.impact==="snow"||material.userData.impact==="sand" ? `
+          float compression = smoothstep(.001,.055,-vFloorWorld.y);
+          diffuseColor.rgb *= 1. - .24 * compression;
+          roughnessFactor *= 1. - .19 * compression;
+          ` : ""}
           float wornTexel = texture2D(roughnessMap, vRoughnessMapUv).g;
           float chips = floorFbm(slab * 9.0);
           // Painted markings: a worn centre lane and hazard edging along both walls.
@@ -284,6 +289,6 @@ export function applyWetFloor(material: THREE.MeshStandardMaterial, reflection: 
         #include <opaque_fragment>
       `);
   };
-  material.customProgramCacheKey = () => SHADER_KEY + (paint.surface ?? "") + (paint.water?.hits.length ?? 0);
+  material.customProgramCacheKey = () => SHADER_KEY + (material.userData.impact ?? "") + (paint.surface ?? "") + (paint.water?.hits.length ?? 0);
   material.needsUpdate = true;
 }

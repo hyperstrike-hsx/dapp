@@ -1,3 +1,4 @@
+import { coastalStone } from "./coastalStone";
 import { beachShops } from "./beachShops";
 import type { Props } from "../props";
 import type { Life } from "../life";
@@ -99,6 +100,15 @@ function install(
           ),
         );
         mesh.name = "Sculpture / " + name;
+        if (
+          name === "Headlands" ||
+          name === "Granite" ||
+          name === "ShellSand"
+        ) {
+          mesh.userData.impact = name === "ShellSand" ? "sand" : "concrete";
+        }
+        if (name === "Pandanus") mesh.userData.softLeaves = true;
+        kit.shootable.push(mesh);
         mesh.userData.infrastructure = mesh.userData.walkThrough = true;
       });
       for (const m of defaults) m.dispose();
@@ -110,7 +120,7 @@ function install(
 
 export function longhouses(s: SetDress, options: RangeOptions) {
   const sites = [-25, -12, 1, 14].map((z) => site(12.96, 0, z));
-  const cedar = s.kit.track(surface(options, "cedar", 0.59));
+  const cedar = s.kit.track(surface(options, "cedar", 0.94));
   install(s.kit, options.loadingManager, "longhouse", {
     Ironwood: {
       material: relief(s.mat(0xffffff), cedar, 0.005),
@@ -136,19 +146,27 @@ export function coastline(
   heading: number,
   register: NonNullable<RangeEnvironment["registerBreakable"]>,
 ) {
-  const granite = s.kit.track(surface(options, "granite", 0.53));
-  const cedar = s.kit.track(surface(options, "cedar", 0.59));
+  const granite = s.kit.track(surface(options, "granite", 0.8));
+  const cedar = s.kit.track(surface(options, "cedar", 0.94));
   const canvas = s.kit.track(surface(options, "sailcloth", 1.17));
   const shade = relief(s.mat(0xffffff), canvas, 0.0015);
   shade.side = T.DoubleSide;
-  const thatch = relief(s.mat(0xffedc1, 0.96), canvas, 0.006);
+  const thatch = relief(
+    s.mat(0xfff6df, 0.95),
+    s.kit.track(surface(options, "makuti", 0.72)),
+    0.008,
+  );
+  thatch.userData.impact = "wood";
   thatch.side = T.DoubleSide;
   const enamel = s.mat(0xffffff, 0.48, 0.16);
-  enamel.map = cedar;
-  enamel.bumpMap = cedar;
-  enamel.bumpScale = 0.002;
+  relief(enamel, s.kit.track(surface(options, "limewash", 0.85)), 0.003);
+  enamel.userData.impact = "wood";
   enamel.side = T.DoubleSide;
   const shore = [site(0, 0, 0)];
+  const stone = relief(s.mat(0xfff4e3, 0.82), granite, 0.019);
+  coastalStone(stone);
+  const islandStone = relief(s.mat(0xffffff, 0.79), granite, 0.021);
+  coastalStone(islandStone);
   beachShops(
     s.kit,
     props,
@@ -215,7 +233,7 @@ export function coastline(
       Shutters: { material: enamel, sites: shore, casts: true },
       Sailcloth: { material: shade, sites: shore, casts: true },
       Headlands: {
-        material: relief(s.mat(0xfff4e3, 0.82), granite, 0.019),
+        material: stone,
         sites: shore,
       },
     },
@@ -231,7 +249,7 @@ export function coastline(
   );
   const sites = [site(0, 0, 0, 0)];
   install(s.kit, options.loadingManager, "lagoon-islets", {
-    Granite: { material: relief(s.mat(0xffffff, 0.79), granite, 0.021), sites },
+    Granite: { material: islandStone, sites },
     ShellSand: {
       material: s.photo("shell_sand", 0xfff9f0, 0.32),
       sites,

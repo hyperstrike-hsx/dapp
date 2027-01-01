@@ -150,6 +150,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   const redPaint = new THREE.MeshStandardMaterial({ color: 0x8e1710, roughness: 0.36, metalness: 0.25, envMapIntensity: 1 });
   const conePlastic = new THREE.MeshStandardMaterial({ color: 0xc4521a, roughness: 0.55, metalness: 0, envMapIntensity: 0.7 });
   const darkGlass = new THREE.MeshStandardMaterial({ color: 0x05090a, roughness: 0.08, metalness: 0.2, envMapIntensity: 1.6 });
+  darkGlass.userData.fixtureKind = "pane";
   const concrete = new THREE.MeshStandardMaterial({ ...cast, normalScale: new THREE.Vector2(0.9, 0.9), color: 0xc0bfb4, roughness: 0.85, metalness: 0, envMapIntensity: 0.5 });
   // Lamp light the shadowless point lights cannot give the lower walls is painted once into a light map:
   // a warm pool round every bulkhead lamp and the wash of the LED guide along the foot of each wall.
@@ -289,6 +290,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   }));
   grime.anisotropy = anisotropy;
   const glass = new THREE.MeshPhysicalMaterial({ color: 0xcfe6ea, map: grime, transparent: true, opacity: 0.9, roughness: 0.12, metalness: 0, emissive: 0xffe6c6, emissiveMap: grime, emissiveIntensity: 3.2, envMapIntensity: 1.6, side: THREE.DoubleSide, depthWrite: false });
+  glass.userData.fixtureKind = "pane";
   // The middle roof light has lost the pane in its south-west corner and cracked the one beside it:
   // the same sheet of glazing with two cells cut out and the shards left standing in their frames.
   const brokenGlazing = () => {
@@ -2155,6 +2157,7 @@ export function buildRange(options: RangeOptions): RangeEnvironment {
   const yardPaint = bag(outdoor(greenPaint, new THREE.Color(0.82, 0.95, 1), 0.2), 3);
   const yardHaze = bag(outdoor(concrete, new THREE.Color(0.6, 0.69, 0.8), 0.36), 4);
   const yardGlassMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 0.31, 0.46), fog: false });
+  yardGlassMaterial.userData.fixtureKind = "pane";
   outdoorMaterials.add(yardGlassMaterial);
   const yardGlass = bag(yardGlassMaterial);
   {

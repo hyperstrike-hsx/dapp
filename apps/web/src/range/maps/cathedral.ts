@@ -1,3 +1,5 @@
+import { createTrees } from "../trees";
+import { createWind } from "../wind";
 import * as section from "../sections";
 import { exterior } from "./exteriors";
 import { cathedralSky } from "./cathedralSky";
@@ -82,7 +84,45 @@ export function cathedral(s: SetDress, light: Light, loader: T.TextureLoader) {
     rotation: [number, number, number];
   }[] = [];
   cathedralSky(s);
-  exterior(kit,loader.manager,"cathedral-vista");
+  const grove = createTrees(kit, {
+    seed: 277, wind: createWind({heading: 1.4, strength: .22, gustiness: .5}),
+    sun: new T.Vector3(-.2,.43,.98).normalize(),
+  });
+  kit.track(grove);
+  for (const kind of ["plane","spruce","cypress"] as const) {
+    const row = kind==="plane" ? 0 : kind==="spruce" ? 1 : 2;
+    grove.place(kind, Array.from({length: 21}, (_,i) => ({
+      at: i<13 ? [(i-6)*4.7+row, 0, 17+row*3+Math.sin(i*8)] as T.Vector3Tuple
+        : [-17-row*3,0,(i-13)*6-34+row] as T.Vector3Tuple,
+      scale: 1.25+.46*Math.cos(i*13.9+row)+row*.28, yaw: i*2.39,
+    })), {detail:"mid", shadow:false, hit:false});
+  }
+  // Keep the outside in daylight even though the nave is in deep shade.
+  // Recover the face normal after projection so slate ribs and snow gullies
+  // catch raking light without a second shadow pass or a normal buffer.
+  const town = kit.track(new T.MeshBasicMaterial({map:stone.map,fog:false}));
+  town.onBeforeCompile = shader => {
+    shader.vertexShader = "varying vec3 vistaPosition;\n" + shader.vertexShader.replace(
+      "#include <begin_vertex>",
+      "#include <begin_vertex>\nvistaPosition=(modelMatrix*vec4(position,1.)).xyz;"
+    );
+    shader.fragmentShader = "varying vec3 vistaPosition;\n" + shader.fragmentShader.replace(
+      "#include <map_fragment>",
+      `
+      vec3 stoneGrain = texture2D(map,vMapUv).rgb;
+      vec3 facet = normalize(cross(dFdx(vistaPosition),dFdy(vistaPosition)));
+      float hills = smoothstep(18.,24.,vistaPosition.z);
+      float sun = max(dot(facet,normalize(vec3(-.84,.48,.32-hills*.6))),0.);
+      diffuseColor.rgb *= (.68 + stoneGrain * 1.15) *
+        (vec3(.69,.75,.93) + vec3(1.7,1.14,.69)*sun);
+      `
+    ).replace("#include <color_fragment>",`
+      #include <color_fragment>
+      float air = smoothstep(14.,84.,distance(cameraPosition,vistaPosition));
+      diffuseColor.rgb += mix(vec3(.09,.15,.23),vec3(.37,.19,.26),hills)*air;
+    `);
+  };
+  exterior(kit,loader.manager,"cathedral-vista",undefined,{CathedralVista:town});
   const frontWall = masonry("rose", 3),
     sideWall = masonry("aisle", 3);
   let roseIntact = true;

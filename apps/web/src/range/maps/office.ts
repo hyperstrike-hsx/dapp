@@ -602,6 +602,7 @@ export function buildOffice(options: RangeOptions, kit = createKit(options)): Ra
   tiles.anisotropy = anisotropy;
   const ceilingTile = standard({ map: tiles, color: 0x8b8f94, roughness: 0.95, envMapIntensity: 0.35 });
   const glass = standard({ color: 0x8fa6b8, transparent: true, opacity: 0.14, roughness: 0.03, metalness: 0, envMapIntensity: 2.2, depthWrite: false, side: THREE.DoubleSide });
+  glass.userData.fixtureKind = "pane";
   const blindLive = seconds, blindGust = { value: 0 };
   const blind = standard({ color: 0xcfc6b4, roughness: 0.5, metalness: 0.25, emissive: new THREE.Color(1, 0.48, 0.2), emissiveIntensity: 0.3, envMapIntensity: 0.6, side: THREE.DoubleSide });
   // The slats tremble in the air handling: each carries its bay's phase in uv.x and how far it hangs
@@ -616,6 +617,7 @@ export function buildOffice(options: RangeOptions, kit = createKit(options)): Ra
   };
   blind.customProgramCacheKey = () => "office-blind";
   const glassIn = standard({ color: 0x9db8c6, transparent: true, opacity: 0.2, roughness: 0.03, metalness: 0, envMapIntensity: 2.6, depthWrite: false, side: THREE.DoubleSide });
+  glassIn.userData.fixtureKind = "pane";
   const frosted = standard({ color: 0x9fb0ba, transparent: true, opacity: 0.62, roughness: 0.55, metalness: 0, envMapIntensity: 0.9, side: THREE.DoubleSide });
   const laminate = standard({ color: 0xb4b9bc, roughness: 0.42, envMapIntensity: 0.8 });
   const plastic = standard({ color: 0x0e1012, roughness: 0.55, envMapIntensity: 0.7 });
@@ -626,7 +628,9 @@ export function buildOffice(options: RangeOptions, kit = createKit(options)): Ra
   const serverWall = standard({ ...plasterSet, color: 0x9aa6ae });
   const cableBlue = standard({ color: 0x1b6fb8, roughness: 0.6 }), cableYellow = standard({ color: 0xc9a21c, roughness: 0.6 }), cableOrange = standard({ color: 0xc8581c, roughness: 0.6 });
   const lampWarm = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.86, 0.66).multiplyScalar(2.1), toneMapped: false });
+  lampWarm.userData.fixtureKind = "bulb";
   const lampCold = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.62, 0.86, 1).multiplyScalar(1.7), toneMapped: false });
+  lampCold.userData.fixtureKind = "bulb";
   const ringGlow = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.8, 0.55).multiplyScalar(1.25), toneMapped: false });
 
   // Lettering: one sheet, drawn lit by the room (boards, notices, key tops) or lit from within (signs, dials, screens).
@@ -1270,6 +1274,7 @@ export function buildOffice(options: RangeOptions, kit = createKit(options)): Ra
 
   // ---- Ceiling fittings --------------------------------------------------------------------------
   const flickerLamp = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.9, 0.74).multiplyScalar(2.1), toneMapped: false });
+  flickerLamp.userData.fixtureKind = "bulb";
   const flickerPool = pool.clone();
   const FLICKER: V3 = [-3.6, CEIL, -5.8];
   {

@@ -330,6 +330,7 @@ export function reedBed(
   }
   const field = new T.Group();
   field.name = "Elephant grass";
+  field.userData.softCover = true;
   field.userData.walkThrough = field.userData.infrastructure = true;
   const tiles = cells.map((slots, index) => {
     const part = kit.track(new T.InstancedMesh(geo, material, slots.length));

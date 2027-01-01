@@ -953,7 +953,9 @@ export function buildHangar(options: RangeOptions, kit = createKit(options)): Ra
   const plainPaint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0 });
   const cabinTrim = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0, envMapIntensity: 0.3 });
   const darkGlass = new THREE.MeshPhysicalMaterial({ color: 0x0a1418, roughness: 0.08, metalness: 0, envMapIntensity: 1.6 });
+  darkGlass.userData.fixtureKind = "pane";
   const clearGlass = new THREE.MeshPhysicalMaterial({ color: 0x9fc0c4, transparent: true, opacity: 0.2, roughness: 0.05, metalness: 0, envMapIntensity: 1.8, side: THREE.DoubleSide, depthWrite: false });
+  clearGlass.userData.fixtureKind = "pane";
   const emissive = (hex: number, gain: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(gain), toneMapped: false });
   const hazardMap = track(hazardTexture());
   hazardMap.anisotropy = anisotropy;
@@ -1093,6 +1095,7 @@ export function buildHangar(options: RangeOptions, kit = createKit(options)): Ra
   const concreteB = batch(concrete, { shadow: true, metres: 2.4, hit: true }), plasterB = batch(plaster, { metres: 3 }), claddingB = batch(cladding, { shadow: true, metres: 2.4, hit: true }), deckB = batch(deckMaterial, { shadow: true });
   const panelB = batch(panel, { shadow: true, metres: 2.8, hit: true }), brickB = batch(brickMaterial, { shadow: true, metres: 2.8, hit: true }), doorB = batch(doorPaint, { shadow: true, metres: 2.2 });
   const glass = new THREE.MeshPhysicalMaterial({ color: 0xd8e8ea, transparent: true, opacity: 0.14, roughness: 0.08, metalness: 0, envMapIntensity: 1.4, side: THREE.DoubleSide, depthWrite: false });
+  glass.userData.fixtureKind = "pane";
   const roofGlass = batch(glass, { mirror: false }), hazardB = batch(hazardPaint, { mirror: false });
   // Everything beyond the doors stands in open sun, outside the shadow frame and the hall's light probe: it is lit once, into its vertices.
   const farMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });

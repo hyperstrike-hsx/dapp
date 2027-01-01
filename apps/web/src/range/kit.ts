@@ -1,6 +1,6 @@
 import { fittedPart, profile, structuralMember } from "./architecture";
 import { masonry, wallKey } from "./masonry";
-import {looseGround} from "./looseGround";
+import {looseGround, soils} from "./looseGround";
 import { indexRoundedGrid } from "./roundedGrid";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -399,15 +399,16 @@ export function createKit(options: RangeOptions) {
 
   /** The mirror-reflecting ground slab every map stands on. */
   const floors: { material: THREE.MeshStandardMaterial; paint: FloorPaint }[] = [];
+  const late: { register?: RangeEnvironment["registerBreakable"] } = {};
   const targets: { parts: THREE.InstancedMesh[]; kind: import("./breakables").BreakableKind }[] = [];
   const floor = (material: THREE.MeshStandardMaterial, size: { width: number; depth: number; z: number }, paint: FloorPaint, reflective = high) => {
     floors.push({ material, paint });
     const reflection = createFloorReflection(renderer, reflective, paint.idleReflectionMs ?? 48);
     applyWetFloor(material, reflection, paint);
     const kind=material.userData.impact;
-    const terrain=kind==="snow"||kind==="sand"?looseGround(size.width,size.depth,size.z,kind==="snow"):null;
+    const terrain=kind==="snow"||kind==="sand"?looseGround(size.width,size.depth,size.z,kind==="snow",!high || leanAssets()):null;
     const mesh = new THREE.Mesh(terrain?.g ?? new THREE.PlaneGeometry(size.width, size.depth), material);
-    if(terrain) mesh.userData.dent=terrain.dent;
+    if(terrain) { mesh.userData.dent=terrain.dent; soils.set(scene,terrain); }
     mesh.userData.infrastructure = true;
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.z = size.z;
@@ -549,5 +550,5 @@ export function createKit(options: RangeOptions) {
     },
   });
 
-  return { scene, renderer, high, anisotropy, atlases, shootable, mirrorHidden, probeHidden, updates, frames, keep, track, photoSet, wall, place, instances, metals, floor, floors, targets, sunLight, motes, furnace, finish };
+  return { scene, renderer, high, anisotropy, atlases, shootable, mirrorHidden, probeHidden, updates, frames, keep, track, photoSet, wall, place, instances, metals, floor, floors, targets, late, sunLight, motes, furnace, finish };
 }

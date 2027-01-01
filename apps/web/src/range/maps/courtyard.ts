@@ -1,3 +1,4 @@
+import { furnishedWindows } from "./rooms";
 import { waterMaterial } from "../water";
 import { builtForm } from "../sections";
 import * as section from "../sections";
@@ -901,6 +902,7 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
   const linen = standard({ color: 0xb9b09a, normalMap: fabricSet.normalMap, roughnessMap: fabricSet.roughnessMap, side: THREE.DoubleSide });
   const indigo = standard({ color: 0x3d5f86, normalMap: fabricSet.normalMap, roughnessMap: fabricSet.roughnessMap, side: THREE.DoubleSide });
   const lampGlass = standard({ color: 0xa8905c, emissive: 0xffb45a, emissiveIntensity: 0.12, roughness: 0.2, transparent: true, opacity: 0.8 });
+  lampGlass.userData.fixtureKind = "bulb";
   const wellClock={value:0};
   kit.updates.push(now=>{wellClock.value=now*.001});
   const water=track(waterMaterial({key:"courtyard-well", time:wellClock,lean:!high,
@@ -1045,6 +1047,7 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
   const eastScars = [[-27.9, 2.7, 0.45], [-8.9, 3.3, 0.4], [-2.3, 2.5, 0.24], [-15.3, 3.62, 0.25]];
   const arcadeScars = [[5.35, 3.3, 0.3]];
   const arcade = scarredWall(10.1, WALL_TOP, 0.8, [{ x: -2.4, width: 3.2, spring: 1.9 }, { x: 2.4, width: 3.2, spring: 1.9 }], arcadeScars.map(([z, y, radius], index) => ({ x: 5.35 - z, y, radius, seed: 300 + index })), 3);
+  const GATE_DOOR = { x: -7.9, width: 1.3, spring: 1.95 }, GATE_WINDOW = { x: 7.9, width: 1.0, sill: 1.4, spring: 2.35 }, LOFT = { width: 0.8, sill: 4.7, spring: 5.5 };
   arcade.rotateY(Math.PI / 2);
   // West wall: a door, a shuttered window and a lamp niche. East wall: two caged windows and a niche.
   const DOOR = { z: -4.5, width: 1.5, spring: 2.05 }, WINDOW = { z: -23.1, width: 1.1, sill: 1.3, spring: 2.3 }, NICHE = { z: -17, width: 0.8, sill: 1.0, spring: 1.35 };
@@ -1091,14 +1094,13 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
   };
   /** Window in a deep reveal: surround, sill, inner leaves and either open louvred shutters or a caged grille. */
   const windowSet = (add: Add, width: number, sill: number, spring: number, kind: "shutters" | "caged" | "barred", seed: number, loose = 0) => {
-    const r = rng(seed), height = spring - sill + width / 2;
+    const height = spring - sill + width / 2;
     add(capPlaster, archFrame(width, spring, 0.15, 0.045, sill), [0, 0, 0.012], undefined, undefined, true);
     // The sill stone stands 12 mm proud of the bottom of the reveal instead of sharing its plane.
     add(capPlaster, softBox(width + 0.5, 0.09, 0.34, 0.025, 3), [0, sill - 0.033, 0.06], undefined, undefined, true);
-    for (const side of kind === "caged" && seed % 2 ? [-1] : [-1, 1]) {
-      add(darkTimber, grain(new THREE.BoxGeometry(width / 2 - 0.012, height, 0.04), 1.8, true, r(), r()), [side * width / 4, sill + height / 2, -0.56]);
-      for (const t of [0.2, 0.75]) add(iron, new THREE.BoxGeometry(width / 2 - 0.06, 0.04, 0.008), [side * width / 4, sill + height * t, -0.535]);
-    }
+    // Keep the ironwork and hinged outer leaves clear of the glass.
+    add(darkTimber,new THREE.BoxGeometry(.046,height,.04),[0,sill+height/2,-.25]);
+    add(darkTimber,new THREE.BoxGeometry(width,.048,.04),[0,spring,-.25]);
     if (kind === "caged") add(iron, grilleGeometry(width + 0.14, height + 0.06, 0.24), [0, sill - 0.03, 0.03], undefined, undefined, true);
     else add(iron, grilleGeometry(width, height, 0), [0, sill, -0.16]);
     if (kind === "shutters") {
@@ -1197,14 +1199,23 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
     plate.anisotropy = anisotropy;
     const number = place(new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.2, 0.2), standard({ map: plate, roughness: 0.25, envMapIntensity: 1 })), -9.53, 2.05, DOOR.z - 1.25, false);
     number.receiveShadow = true;
+    function bay(w:{width:number;sill:number;spring:number},x:number,z:number,yaw:number):import("../kit").Transform {
+      const height=w.spring-w.sill+w.width/2;
+      return {position:[x,w.sill+height/2,z],rotation:[0,yaw,0],scale:[w.width,height,1]};
+    }
+    furnishedWindows(kit,[
+      bay(WINDOW,-9.84,WINDOW.z,Math.PI/2),
+      bay(GATE_WINDOW,GATE_WINDOW.x,10.02,Math.PI),
+    ],[
+      ...CAGED.z.map(z=>bay(CAGED,9.84,z,-Math.PI/2)),
+      ...[-7.9,7.9].map(x=>bay(LOFT,x,10.02,Math.PI)),
+    ]);
     windowSet(west(WINDOW.z), WINDOW.width, WINDOW.sill, WINDOW.spring, "shutters", 4, 1);
-    place(new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.9, WINDOW.width + 0.3), shade), -10.24, 2.2, WINDOW.z, false, true);
     swinging.shutter = looseLeaf([-9.48, WINDOW.sill + 0.6, WINDOW.z - WINDOW.width / 2 - 0.045], Math.PI / 2, 1, WINDOW.width / 2 + 0.03, WINDOW.spring - WINDOW.sill + 0.2, 0.35);
     nicheSet(west(NICHE.z));
     place(new THREE.Mesh(structuralBox(0.3, 1.2, NICHE.width + 0.3, 3), plinthPlaster), -10.17, 1.5, NICHE.z, false, true);
     CAGED.z.forEach((z, index) => {
       windowSet(east(z), CAGED.width, CAGED.sill, CAGED.spring, "caged", 6 + index);
-      place(new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.8, CAGED.width + 0.3), shade), 10.24, 2.1, z, false, true);
     });
     nicheSet(east(NICHE.z));
     place(new THREE.Mesh(structuralBox(0.3, 1.2, NICHE.width + 0.3, 3), plinthPlaster), 10.17, 1.5, NICHE.z, false, true);
@@ -1217,7 +1228,6 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
   instances(grain(structuralBox(0.6, 0.6, 0.7), 1.2), brick, buttressZ.flatMap((z) => [-1, 1].map((side) => ({ position: [side * 9.3, 0.3, z] as V3 }))), false, false);
 
   // Gatehouse behind the firing line and the end wall behind the control centre.
-  const GATE_DOOR = { x: -7.9, width: 1.3, spring: 1.95 }, GATE_WINDOW = { x: 7.9, width: 1.0, sill: 1.4, spring: 2.35 }, LOFT = { width: 0.8, sill: 4.7, spring: 5.5 };
   const gateWall = archedWall(20.7, 7.6, 0.8, [
     { x: GATE_DOOR.x, width: GATE_DOOR.width, spring: GATE_DOOR.spring },
     { x: GATE_WINDOW.x, width: GATE_WINDOW.width, spring: GATE_WINDOW.spring, sill: GATE_WINDOW.sill },
@@ -1233,10 +1243,8 @@ export function buildCourtyard(options: RangeOptions, kit = createKit(options)):
     doorCase(door, GATE_DOOR.width, GATE_DOOR.spring);
     place(new THREE.Mesh(new THREE.BoxGeometry(GATE_DOOR.width + 0.3, 3, 0.2), shade), GATE_DOOR.x, 1.5, 10.42, false, true);
     windowSet(gate(GATE_WINDOW.x), GATE_WINDOW.width, GATE_WINDOW.sill, GATE_WINDOW.spring, "barred", 10);
-    place(new THREE.Mesh(new THREE.BoxGeometry(GATE_WINDOW.width + 0.3, 1.9, 0.2), shade), GATE_WINDOW.x, 2.2, 10.42, false, true);
     for (const x of [-7.9, 7.9]) {
       windowSet(gate(x), LOFT.width, LOFT.sill, LOFT.spring, "shutters", 12 + x, x > 0 ? -1 : 0);
-      place(new THREE.Mesh(new THREE.BoxGeometry(LOFT.width + 0.3, 1.5, 0.2), shade), x, 5.3, 10.42, false, true);
       if (x > 0) swinging.loft = looseLeaf([x + LOFT.width / 2 + 0.045, LOFT.sill + 0.5, 9.66], Math.PI, -1, LOFT.width / 2 + 0.03, LOFT.spring - LOFT.sill + 0.2, 0.4);
     }
     footing(gate(-7.95), -1.45, -GATE_DOOR.width / 2 - 0.2 - 0.05, 17);

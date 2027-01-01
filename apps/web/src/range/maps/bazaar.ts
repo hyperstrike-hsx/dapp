@@ -1,4 +1,4 @@
-import {furnishedWindows, windowGlass} from "./rooms";
+import {furnishedWindows} from "./rooms";
 import { builtForm } from "../sections";
 import * as section from "../sections";
 import { architecture } from "../architecture";
@@ -508,60 +508,6 @@ function boardGeometry(width: number, height: number, thick: number) {
 }
 
 /** A lamp-lit room seen through a window: plastered wall, a hanging lamp, a shelf of jars, a niche and a wall hanging. */
-function roomTexture(wide: boolean, seed: number) {
-  const w = wide ? 1024 : 512;
-  return canvasTexture(w, 512, (context) => {
-    const random = rng(seed);
-    const wall = context.createLinearGradient(0, 0, 0, 512);
-    wall.addColorStop(0, "#f0bd72"); wall.addColorStop(0.6, "#c98440"); wall.addColorStop(1, "#8a4a1c");
-    context.fillStyle = wall;
-    context.fillRect(0, 0, w, 512);
-    for (let i = 0; i < 1400; i += 1) {
-      context.fillStyle = `rgba(${random() < 0.5 ? "255,236,190" : "70,30,8"},${0.02 + random() * 0.05})`;
-      context.fillRect(random() * w, random() * 512, 2 + random() * 10, 2 + random() * 6);
-    }
-    // Ceiling joists.
-    context.fillStyle = "#4a2610";
-    context.fillRect(0, 0, w, 26);
-    for (let x = 20; x < w; x += 92) context.fillRect(x, 0, 26, 44);
-    // A niche with a round head, and a striped hanging.
-    const niche = wide ? w * 0.5 : w * 0.2;
-    context.fillStyle = "rgba(96,44,14,.75)";
-    context.beginPath(); context.moveTo(niche - 46, 330); context.lineTo(niche - 46, 200); context.arc(niche, 200, 46, Math.PI, 0); context.lineTo(niche + 46, 330); context.closePath(); context.fill();
-    context.fillStyle = "#2f6a66"; context.beginPath(); context.ellipse(niche, 300, 20, 30, 0, 0, Math.PI * 2); context.fill();
-    context.fillStyle = "#1f4a48"; context.fillRect(niche - 9, 256, 18, 18);
-    const hang = wide ? w * 0.86 : w * 0.82;
-    ["#8c2f25", "#e3c58f", "#24506a", "#d58a2e", "#8c2f25", "#e3c58f", "#6a2438"].forEach((colour, index) => { context.fillStyle = colour; context.fillRect(hang - 50, 90 + index * 34, 100, 34); });
-    context.fillStyle = "#3a1c08"; context.fillRect(hang - 58, 84, 116, 7);
-    // Shelf of jars and bottles.
-    const from = wide ? w * 0.08 : w * 0.34, span = wide ? w * 0.26 : w * 0.3;
-    context.fillStyle = "#4a2610"; context.fillRect(from - 8, 262, span + 16, 9);
-    for (let x = from; x < from + span - 16; x += 26 + random() * 14) {
-      const tall = 26 + random() * 46, wide2 = 16 + random() * 12;
-      context.fillStyle = ["#6a3013", "#2f5a5a", "#7c2a22", "#b8742a", "#3a3f6e"][Math.floor(random() * 5)];
-      context.beginPath(); context.ellipse(x + wide2 / 2, 262 - tall * 0.45, wide2 / 2, tall * 0.45, 0, 0, Math.PI * 2); context.fill();
-      context.fillRect(x + wide2 / 2 - 4, 262 - tall, 8, tall * 0.4);
-    }
-    // Dado and a low divan.
-    context.fillStyle = "rgba(84,36,12,.6)"; context.fillRect(0, 352, w, 160);
-    context.fillStyle = "#4a2410"; context.fillRect(0, 348, w, 8);
-    context.fillStyle = "#7c2a22"; context.fillRect(0, 430, w, 82);
-    for (let x = 0; x < w; x += 36) { context.fillStyle = x % 72 ? "#d58a2e" : "#e3c58f"; context.fillRect(x + 8, 444, 18, 8); }
-    // Hanging lamps and their light on the wall.
-    for (const x of wide ? [w * 0.27, w * 0.7] : [w * 0.56]) {
-      const glow = context.createRadialGradient(x, 150, 6, x, 150, 330);
-      glow.addColorStop(0, "rgba(255,246,214,1)"); glow.addColorStop(0.22, "rgba(255,214,136,.8)"); glow.addColorStop(1, "rgba(255,180,90,0)");
-      context.fillStyle = glow; context.fillRect(0, 0, w, 512);
-      context.fillStyle = "#2a1406"; context.fillRect(x - 2, 26, 4, 88);
-      context.fillRect(x - 24, 110, 48, 8); context.fillRect(x - 15, 172, 30, 8); context.fillRect(x - 5, 180, 10, 10);
-      context.fillStyle = "#fff6dc"; context.beginPath(); context.ellipse(x, 145, 21, 28, 0, 0, Math.PI * 2); context.fill();
-      context.fillStyle = "rgba(60,26,8,.8)";
-      for (const dx of [-12, 0, 12]) context.fillRect(x + dx - 1.5, 118, 3, 54);
-    }
-  });
-}
-
-/** Turned-spindle window screen with a clear background: square bays with a bead at each crossing. */
 function screenTexture() {
   const texture = canvasTexture(512, 512, (context) => {
     const random = rng(171);
@@ -1521,8 +1467,9 @@ export function buildBazaar(options: RangeOptions, kit = createKit(options)): Ra
   screenMap.generateMipmaps = false;
   screenMap.minFilter = THREE.LinearFilter;
   const screenMaterial = new THREE.MeshStandardMaterial({ map: screenMap, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85, metalness: 0, envMapIntensity: 0.4 });
-  const litRoom = (map: THREE.Texture) => { map.anisotropy = anisotropy; return new THREE.MeshBasicMaterial({ map, color: new THREE.Color(1.3, 1.12, 0.95), toneMapped: false }); };
+
   const bulb = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.68, 0.34).multiplyScalar(4), toneMapped: false });
+  bulb.userData.fixtureKind = "bulb";
   /** Lamp glass colours, bright enough to bloom. */
   const glow = (r: number, g: number, b: number, gain: number) => new THREE.Color(r, g, b).multiplyScalar(gain);
   const AMBER = glow(1, 0.62, 0.26, 3.4), RUBY = glow(1, 0.2, 0.14, 2.6), TEAL = glow(0.2, 0.85, 0.75, 2.2), GREEN = glow(0.5, 0.9, 0.3, 2), HONEY = glow(1, 0.78, 0.4, 3.2);
@@ -2312,15 +2259,11 @@ export function buildBazaar(options: RangeOptions, kit = createKit(options)): Ra
   });
   instances(orielTimber, darkOak, orielSpots, false);
   instances(orielLattice, screenMaterial, orielSpots, false);
-  instances(new THREE.PlaneGeometry(3.3, 2.1), litRoom(track(roomTexture(true, 37))), orielGlow, false, false);
   instances(windowTimber, darkOak, windowSpots, false);
-  instances(new THREE.PlaneGeometry(1.7, 2.1), litRoom(track(roomTexture(false, 31))), litPanes, false, false);
-  furnishedWindows(kit, [], darkPanes.map(t => ({...t, scale: [1.7, 2.1, 1]})));
-  // Retain the painted souk interiors behind the lit windows.
-  windowGlass(kit, [
+  furnishedWindows(kit, [
     ...litPanes.map((t): Transform => ({...t, scale: [1.7, 2.1, 1]})),
     ...orielGlow.map((t): Transform => ({...t, scale: [3.3, 2.1, 1]})),
-  ]);
+  ],darkPanes.map(t => ({...t,scale:[1.7,2.1,1]})));
   const shutterLeaf = shutterGeometry();
   instances(shutterLeaf, paintedWood, leaves, false, true, leafColours);
   // The loose leaves work on their hinges: the draught down the street swings out the ones that

@@ -29,7 +29,8 @@ const fs = require("node:fs");
       const items = await page.evaluate(
         async ([id, forms]) => {
           const T = await import("/node_modules/.vite/deps/three.js");
-          const { buildMap } = await import("/src/range/maps/index.ts");
+          const { loadMap } = await import("/src/range/maps/index.ts");
+          const buildMap = await loadMap(id);
           const items = {};
           window.__captureSection = (key, g) => {
             if (items[key] || forms !== key.includes("/")) return;
@@ -56,7 +57,7 @@ const fs = require("node:fs");
             renderer = new T.WebGLRenderer(),
             loadingManager = new T.LoadingManager();
           for (const quality of forms ? ["HIGH", "PERFORMANCE"] : ["HIGH"])
-            buildMap(id, {
+            buildMap({
               scene,
               renderer,
               loadingManager,

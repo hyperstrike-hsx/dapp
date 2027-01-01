@@ -766,6 +766,7 @@ export function buildDam(options: RangeOptions, kit = createKit(options)): Range
   const timber = standard({ ...photoSet("/textures/weathered_brown_planks-2k", 1, 1, false), color: 0xc9b8a0, envMapIntensity: 0.35 });
   const shutter = standard({ ...photoSet("/textures/corrugated_iron_02-2k", 1, 1, false), color: 0x8fa4ab, metalness: 0.45, envMapIntensity: 0.7 });
   const lampGlass = standard({ color: 0xd9d4c4, emissive: 0xfff0d0, emissiveIntensity: 0.25, roughness: 0.3 });
+  lampGlass.userData.fixtureKind = "bulb";
   const hazardMap = track(hazardTexture());
   hazardMap.anisotropy = anisotropy;
   const hazardPaint = standard({ map: hazardMap, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });

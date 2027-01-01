@@ -1,3 +1,4 @@
+import { pendingFinish } from "./finishCopies";
 import * as T from "three";
 
 // The fire front lives in prop space, so it travels with a falling crate.
@@ -143,6 +144,7 @@ export function burnSurfaces() {
       mat.onBeforeCompile = source.onBeforeCompile;
       mat.customProgramCacheKey = source.customProgramCacheKey;
       patch(mat, uniform);
+      pendingFinish.get(source)?.(mat);
       if (!uniform) materials.set(source, mat);
       return mat;
     };

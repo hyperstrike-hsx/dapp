@@ -141,7 +141,9 @@ export function destruction(
   const eligible = new Set<T.Mesh>(),
     existing = new Set(range.shootable);
   const looseBatches = new Set<T.Mesh>();
-  const stacks = propPhysics(high);
+  const stacks = propPhysics(high, scene, (mouth, direction, contents) => {
+    fx.start("liquid", mouth, .38, direction, contents);
+  });
   const tint = damageTint();
   scene.updateMatrixWorld(true);
   range.furnace.userData.infrastructure = true;
@@ -300,6 +302,8 @@ export function destruction(
     : null;
   const sand=Array.from(eligible).some(m=>m.userData.granular)?grains(scene,high):undefined;
   const fx = hazards(scene, cue, range.reflection, high);
+  const debrisPiles=range.shootable.filter(o=>o.userData.brushFragments);
+  let brushTravel=0;
   if (!high) range.mirrorHidden.push(fx.mesh, fx.smoke);
   const matrix = new T.Matrix4(),
     size = new T.Vector3(),
@@ -754,6 +758,13 @@ export function destruction(
   }
   const api = {
     toss: stacks.toss,
+    brush(position:T.Vector3,dir:T.Vector3,speed:number,dt:number){
+      stacks.brush(position,dir,speed,dt);
+      brushTravel+=speed*dt;
+      if(brushTravel<.13)return;
+      brushTravel=0;
+      for(const pile of debrisPiles)pile.userData.brushFragments(position,dir,speed);
+    },
     transient: [chips.mesh, fx.mesh, fx.smoke],
     changed() {
       const state = dirty;
@@ -781,6 +792,8 @@ export function destruction(
       depth = 0,
     ): boolean {
       const mesh = hit.object;
+      Object.assign(hit,{power:damage});
+      if(hit.direction && !hit.blast)stacks.strike(hit,hit.direction,damage);
       if (mesh.userData.fabric) {
         mesh.userData.fabric.add(hit.point, damage);
         range.struck?.(mesh, hit.point, hit);
@@ -795,7 +808,10 @@ export function destruction(
           matrix.premultiply(mesh.matrixWorld);
         } else matrix.copy(mesh.matrixWorld);
       }
+      // Capture before the breakable batch swaps the last live slot in.
+      const empty = stacks.drained(mesh, hit.instanceId);
       if (range.struck?.(mesh, hit.point, hit)) {
+        if(empty)return true;
         if (mesh.userData.hazard === "liquid") {
           const flow =
             hit.face?.normal
@@ -928,7 +944,7 @@ export function destruction(
         ignite(key, hit.point, depth, erase, trace);
       if (key.userData.barrel && key instanceof T.Mesh && roll() < 0.25)
         fuses.add({ mesh: key, slot, delay: 1.6 + roll() * 1.9, erase, trace });
-      if (hazard) {
+      if (hazard && !empty) {
         const flow = hit.face?.normal.clone().transformDirection(matrix);
         fx.start(
           hazard,
@@ -965,13 +981,13 @@ export function destruction(
         // A late hit collapses embers instead of recreating an intact crate.
         stop(burn);
       } else if (mesh instanceof T.InstancedMesh) {
-        chips.burst(part ?? [mesh], slot, hit.point, hit.direction, hit.blast);
+        chips.burst(part ?? [mesh], slot, hit.point, hit.direction, hit.blast, damage);
       } else {
         const parts: T.Mesh[] = [];
         root.traverseVisible((obj) => {
           if (obj instanceof T.Mesh) parts.push(obj);
         });
-        chips.burst(parts, slot, hit.point, hit.direction, hit.blast);
+        chips.burst(parts, slot, hit.point, hit.direction, hit.blast, damage);
       }
       if (burn && burning.has(burn)) stop(burn);
       retire(mesh, slot, erase, hit.point);

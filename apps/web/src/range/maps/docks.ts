@@ -1669,6 +1669,8 @@ export function buildDocks(options: RangeOptions, kit = createKit(options)): Ran
   // Pools of lamplight painted on walls and ground: they cost nothing per pixel and outlast a power cut.
   const poolMaterial = new THREE.MeshBasicMaterial({ map: haloMap, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   const coldLamp = emissive(COLD, 4.2), sodiumLamp = emissive(SODIUM, 3.4), mintTube = emissive(BRAND, 2.4), amberTube = emissive(STRIKE_ORANGE, 2.8);
+  coldLamp.userData.fixtureKind = "bulb";
+  sodiumLamp.userData.fixtureKind = "bulb";
 
   // Photographed finishes. Rust from one set weathers every box through the paint shader below.
   const rustSet = photoSet("/textures/rusty_metal_02-2k", 1, 1, false);
@@ -1746,7 +1748,9 @@ export function buildDocks(options: RangeOptions, kit = createKit(options)): Ran
   const smooth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0, envMapIntensity: 0.7 });
   const glowAny = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   const glazing = new THREE.MeshStandardMaterial({ color: 0x0a1116, roughness: 0.07, metalness: 0.7, envMapIntensity: 1.5 });
+  glazing.userData.fixtureKind = "pane";
   const clearGlass = new THREE.MeshStandardMaterial({ color: 0x9fb4b8, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.22, depthWrite: false, envMapIntensity: 1.6 });
+  clearGlass.userData.fixtureKind = "pane";
   // Parts sorted by finish; each list becomes one mesh at the end. "Far" lists neither cast shadows nor stop bullets.
   const B = {
     paint: [] as THREE.BufferGeometry[], paintFar: [] as THREE.BufferGeometry[], matte: [] as THREE.BufferGeometry[], matteFar: [] as THREE.BufferGeometry[],

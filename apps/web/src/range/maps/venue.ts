@@ -344,7 +344,7 @@ export function dressVenue(id: Venue, kit: Kit, range: RangeEnvironment, cue?: C
   range.sun.intensity *= art.sun;
   range.look.environmentIntensity *= art.fill;
   const fragile = createBreakables(kit, cue);
-  range.registerBreakable = fragile.add;
+  range.registerBreakable = kit.late.register = fragile.add;
   const fixture = buildFixtures(id, art.fixture, art.sites, art.enamel, art.practical, kit, range);
   for (const target of kit.targets) fragile.add(target.parts, target.kind);
   const { material, paint } = kit.floors[0];

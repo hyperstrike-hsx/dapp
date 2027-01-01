@@ -21,6 +21,24 @@ ink = 0x613530
 gold = 0xFFBB58
 
 
+# Emit one centred mesh per fixture design. Store placements with that
+# mesh so mobile and desktop always use their own exact house coordinates.
+fixtures = {}
+
+
+def fixture(key, center):
+    origin = V(center)
+    if key not in fixtures:
+        prototype = Part("Fixture_" + key)
+        prototype.placements = []
+        prototype.origin = origin
+        fixtures[key] = prototype
+    else:
+        prototype = Part("unused")
+    fixtures[key].placements.extend([origin.x, origin.z, -origin.y])
+    return prototype
+
+
 def house(side, row, j, quay=None):
     x = side * (20 + row * 10)
     y = (j - 4) * 8 + 10 + row % 2 * 4
@@ -120,18 +138,19 @@ def house(side, row, j, quay=None):
             v = d * (w / 2 - 0.23)
             block(wood, 3.14, v, 2.89, 1.49, 0.088, 0.106, ink)
             beam(wood, at(3.78, v, 2.94), at(3.78, v, 2.58), 0.024, gold)
+            light_part = fixture("Shop" + str(style), at(3.78, v, 2.16))
             oval(
-                lamps,
+                light_part,
                 at(3.78, v, 2.16),
                 (0.23, 0.23, 0.47),
                 [0xF43612, 0xFFBF55, 0xFC6634, 0xFFCE88][style],
                 steps=12,
             )
             for h in (1.72, 2.56):
-                block(wood, 3.78, v, h, 0.24, 0.24, 0.066, ink)
+                block(light_part, 3.78, v, h, 0.24, 0.24, 0.066, ink)
             for h in [-2, -1, 0, 1, 2]:
                 r = 0.232 * (1 - (h * 0.14 / 0.47) ** 2) ** 0.5
-                wood.tube(
+                light_part.tube(
                     [
                         (
                             at(
@@ -418,7 +437,8 @@ def house(side, row, j, quay=None):
                         [0x905D42, 0xFFFFDC, 0x465482][n],
                     )
                 block(interior, 1.72, 0.65, z + 1.132, 0.167, 0.167, 0.25, ink)
-                block(lamps, 1.72, 0.65, z + 1.382, 0.26, 0.26, 0.313, 0xFFE6AF)
+                light_part = fixture("Desk", at(1.72, 0.65, z + 1.5385))
+                block(light_part, 1.72, 0.65, z + 1.382, 0.26, 0.26, 0.313, 0xFFE6AF)
             else:
                 # A stepped cabinet against one side, with sliding doors.
                 for i in range(3):
@@ -505,9 +525,10 @@ def house(side, row, j, quay=None):
                         beam(
                             wood, at(1.7, v, z + 2.32), at(1.7, v, z + 1.97), 0.013, ink
                         )
-                        block(lamps, 1.7, v, z + 1.73, 0.46, 0.54, 0.24, 0xFFD596)
+                        light_part = fixture("Room" + str(quay is None), at(1.7, v, z + 1.85))
+                        block(light_part, 1.7, v, z + 1.73, 0.46, 0.54, 0.24, 0xFFD596)
                         for h in (1.71, 1.97):
-                            block(wood, 1.7, v, z + h, 0.49, 0.57, 0.022, ink)
+                            block(light_part, 1.7, v, z + h, 0.49, 0.57, 0.022, ink)
             else:
                 block(lamps, 2.43, v, z + 0.38, 0.052, w * 0.218, 1.94, light)
             if near and k in (1, 2):
@@ -669,9 +690,10 @@ def house(side, row, j, quay=None):
         for d in () if home or near else (-1, 1):
             v = d * w * 0.4
             block(wood, 3.11, v, z + 2.29, 0.04, 0.04, 0.44, ink)
-            oval(lamps, at(3.11, v, z + 1.95), (0.198, 0.198, 0.32), 0xFF6224, steps=8)
+            light_part = fixture("Balcony", at(3.11, v, z + 1.95))
+            oval(light_part, at(3.11, v, z + 1.95), (0.198, 0.198, 0.32), 0xFF6224, steps=8)
             for h in (1.63, 2.23):
-                block(wood, 3.11, v, z + h, 0.19, 0.19, 0.069, ink)
+                block(light_part, 3.11, v, z + h, 0.19, 0.19, 0.069, ink)
     eave = floors * 3 + 0.38
     width = w * 0.5 + 0.65
     height = [1.32, 2.55, 1.86, 1.62][style]
@@ -889,7 +911,8 @@ for side, front in [(1, -20.3), (-1, 40.9)]:
                 beam(wood, (x - 2, edge, z), (x, edge, z), 0.046, 0xBF3926)
         if i % 2 == 0:
             beam(wood, (x, edge, 1.06), (x, edge, 1.46), 0.065, ink)
-            beam(lamps, (x, edge, 1.45), (x, edge, 1.94), 0.167, 0xFFA048, 6)
+            light_part = fixture("Quay", (x, edge, 1.695))
+            beam(light_part, (x, edge, 1.45), (x, edge, 1.94), 0.167, 0xFFA048, 6)
             for j in range(6):
                 a = j * pi / 3
                 p = (x + 0.17 * cos(a), edge + 0.17 * sin(a))
@@ -921,8 +944,9 @@ for side, center, extent in [(1, -5, 9), (-1, -25, 6)]:
             beam(
                 wood, (side * 16.5, a + t, 2.94), (side * 16.5, a + t, 2.59), 0.022, ink
             )
+            light_part = fixture("Gallery" + str(i % 2), (side * 16.5, a + t, 2.29))
             oval(
-                lamps,
+                light_part,
                 (side * 16.5, a + t, 2.29),
                 (0.196, 0.196, 0.319),
                 0xFE602B if i % 2 else 0xFFD680,
@@ -930,7 +954,7 @@ for side, center, extent in [(1, -5, 9), (-1, -25, 6)]:
             )
             for h in (1.97, 2.55):
                 beam(
-                    wood,
+                    light_part,
                     (side * 16.5, a + t, h),
                     (side * 16.5, a + t, h + 0.055),
                     0.113,
@@ -954,6 +978,9 @@ for side, center, extent in [(1, -5, 9), (-1, -25, 6)]:
                 )
             beam(wood, canopy(1, 0), canopy(1, 1), 0.093, ink)
         beam(tiles, canopy(0, 0), canopy(0, 1), 0.121, 0xA7A5A9)
+for prototype in fixtures.values():
+    prototype.points = [p - prototype.origin for p in prototype.points]
+
 export(
     "lantern-quarter" + ("-mobile" if mobile else ""),
     [
@@ -969,5 +996,6 @@ export(
         signs,
         waves,
         carved,
+        *fixtures.values(),
     ],
 )

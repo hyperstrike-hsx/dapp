@@ -1,3 +1,4 @@
+import {cityDamage} from "./cityDamage";
 import * as THREE from "three";
 import {expressway} from "./traffic";
 import type {Kit,RangeOptions} from "../kit";
@@ -42,6 +43,9 @@ const CITY_VERTEX = /* glsl */`
   varying vec2 vUv;
   varying vec3 vWorld;
   varying vec3 vFaceNormal;
+  attribute vec2 aDamage;
+  varying vec2 vDamage;
+  uniform sampler2D damageMask;
   varying vec4 vCell;
   varying vec4 vWin;
   varying vec4 vLook;
@@ -50,7 +54,7 @@ const CITY_VERTEX = /* glsl */`
   #include <common>
   #include <fog_pars_vertex>
   void main() {
-    vUv = uv; vCell = aCell; vWin = aWin; vLook = aLook; vTint = aTint; vWash = aWash;
+    vDamage = aDamage; vUv = uv; vCell = aCell; vWin = aWin; vLook = aLook; vTint = aTint; vWash = aWash;
     vWorld = position;
     vFaceNormal = normal;
     vec4 mvPosition = viewMatrix * vec4(position, 1.0);
@@ -80,6 +84,8 @@ const CITY_FRAGMENT = /* glsl */`
   varying vec2 vUv;
   varying vec3 vWorld;
   varying vec3 vFaceNormal;
+  varying vec2 vDamage;
+  uniform sampler2D damageMask;
   varying vec4 vCell;
   varying vec4 vWin;
   varying vec4 vLook;
@@ -240,6 +246,12 @@ const CITY_FRAGMENT = /* glsl */`
           C = vec3(0.45, 0.62, 1.0);
           L = 0.16 * (0.55 + 0.45 * vnoise(vec2(time * 2.3 + r2.y * 40.0, r2.z * 9.0)));
         }
+        float damage = 0.0;
+        if (vDamage.y > 0.0) {
+          float slot = vDamage.x + id.x + id.y*vDamage.y;
+          damage = texture2D(damageMask,(vec2(mod(slot,1024.),floor(slot/1024.))+.5)/1024.).r;
+        }
+        if (damage > .75) { lit = 0.; L = 0.; }
         L *= cityGain;
 
         // The room: a box behind the pane.
@@ -284,23 +296,26 @@ const CITY_FRAGMENT = /* glsl */`
         float irr = 0.2 + 1.1 / (1.0 + 0.28 * dl * dl);
         vec3 leak = amb * (kind == 4 ? 0.7 : 0.22) * exp(hit.z / 3.0);
         vec3 room = sa * (C * L * irr + leak) + C * fitting * lit * 5.5 * cityGain;
-        #ifndef CITY_LITE
-          // Furniture and people, on a plane part way in, so they slide against the back wall as you move.
-          float tm = (0.42 * deep) / -rd.z;
-          if (tm < t && detail > 0.01) {
-            vec3 m = ro + rd * tm;
-            float shade = 0.0;
-            for (int i = 0; i < 3; i++) {
-              vec3 r = h23(rid + float(i) * 7.7 + 3.3);
-              float cx = (float(i) + 0.25 + 0.5 * r.x) * roomW / 3.0;
-              shade = max(shade, step(0.3, r.z) * step(abs(m.x - cx), mix(0.35, 0.8, r.y)) * step(m.y - yf, mix(0.7, 1.15, r.z)));
-              float px = cx + (r.z - 0.5) * 0.9, tall = step(0.72, r.y);
-              shade = max(shade, tall * step(length(vec2(m.x - px, m.y - yf - 1.58)), 0.12));
-              shade = max(shade, tall * step(abs(m.x - px), 0.2 - 0.06 * step(1.0, m.y - yf)) * step(m.y - yf, 1.44));
+        // Slab intersections give the sofa, backrest, table and cupboard
+        // physical depth and correct mutual occlusion at oblique angles.
+        if (detail > 0.01) {
+          vec3 inv = 1.0 / rd;
+          for (int i=0; i<4; i++) {
+            vec3 size = i==0 ? vec3(.32,.23,.44) : i==1 ? vec3(.32,.31,.095) :
+                        i==2 ? vec3(.21,.18,.28) : vec3(.14,.86,.27);
+            vec3 mid = i<2 ? vec3(.38, i==0?.28:.68, i==0?-2.25:-2.61) :
+                       i==2 ? vec3(.44,.23,-1.13) : vec3(.84,.91,-deep+.34);
+            mid.x *= roomW; size.x *= roomW;
+            vec3 oa = (mid-ro)*inv, ob = abs(inv)*size;
+            vec3 start = oa-ob, end = oa+ob;
+            float enter = max(max(start.x,start.y),start.z);
+            if (enter>0. && enter<t && enter<min(min(end.x,end.y),end.z)) {
+              t=enter;
+              vec3 cloth=mix(vec3(.12,.22,.28),vec3(.44,.18,.08),r1.z);
+              room=(i<2?cloth:vec3(.23,.13,.06))*(C*L+leak)*(enter==start.y?1.:enter==start.x?.44:.66);
             }
-            room = mix(room, vec3(0.07, 0.06, 0.055) * (C * L * 0.6 + leak), shade);
           }
-        #endif
+        }
 
         // Blinds and curtains hang at the glass.
         float oh = hi.y - lo.y;
@@ -325,6 +340,7 @@ const CITY_FRAGMENT = /* glsl */`
         float F = F0 + (1.0 - F0) * pow(1.0 - cosG, 5.0);
         vec3 glass = kind == 4 ? inside : inside * (kind == 2 ? vTint : vec3(0.92)) * (1.0 - F) + refl * F;
 
+        if (damage > .25) glass = room;
         // Frames, a meeting rail and a glazing bar on sashes.
         float fw = kind == 1 ? 0.06 : kind == 3 ? 0.045 : 0.035;
         float edge = min(min(p2.x - lo.x, hi.x - p2.x), min(p2.y - lo.y, hi.y - p2.y));
@@ -450,7 +466,8 @@ const HORIZON_FRAGMENT = /* glsl */`
 
 /** Collects the quads of the city and bakes them into one mesh per wall texture. */
 function createCity(elevation:number,sheets: Array<{ map: THREE.Texture; normalMap: THREE.Texture }>, lite: boolean, halo:Halo, packed?:Float32Array) {
-  const uniforms = { time: { value: 0 }, skyGain: { value: 1 }, moonDir: { value: TO_MOON.clone() } };
+  const damage=cityDamage();
+  const uniforms = { damageMask:{value:damage.mask}, time: { value: 0 }, skyGain: { value: 1 }, moonDir: { value: TO_MOON.clone() } };
   const fogUniforms = () => ({ fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 }, fogNear: { value: 1 }, fogFar: { value: 2000 } });
   const materials = sheets.map((sheet, index) => new THREE.ShaderMaterial({
     name: `city-${["brick", "concrete", "plaster", "metal"][index]}`,
@@ -485,6 +502,7 @@ function createCity(elevation:number,sheets: Array<{ map: THREE.Texture; normalM
       geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, -9), 900);
       const mesh = new THREE.Mesh(geometry, materials[sheet]);
       mesh.userData.infrastructure = true;
+      damage.attach(mesh);
       mesh.name = `city ${materials[sheet].name}${mirror ? "" : " detail"}`;
       mesh.frustumCulled = false;
       mesh.matrixAutoUpdate = false;
@@ -495,6 +513,7 @@ function createCity(elevation:number,sheets: Array<{ map: THREE.Texture; normalM
       for (; offset < packed.length; offset+=6)
         halo([packed[offset],packed[offset+1],packed[offset+2]],packed[offset+3],packed[offset+4],!!packed[offset+5]);
     }
+    track(damage);
     materials.forEach(track);
   };
   return { uniforms, fogUniforms, bake };

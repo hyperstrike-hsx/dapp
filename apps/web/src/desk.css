@@ -219,7 +219,7 @@
 .native-content:has(.creator-form) > .page-intro {
   background-image:
     linear-gradient(90deg, #0b1619 20%, #0b1619dc 50%, #0b16194a),
-    url(/maps/foundry.jpg);
+    url(/maps/foundry.webp);
 }
 .native-content:has(.creator-steps) > .page-intro {
   background-image:
@@ -229,7 +229,7 @@
 .native-content:has(.strike-layout) > .page-intro {
   background-image:
     linear-gradient(90deg, #0b1619 20%, #0b1619dc 50%, #0b16194a),
-    url(/maps/eclipse.jpg);
+    url(/maps/eclipse.webp);
 }
 /* Order composition and review */
 .native-ticket .ticket-head {
@@ -349,7 +349,7 @@
 .paper-portfolio .portfolio-empty {
   background:
     linear-gradient(90deg, #091618f0, #091618ae, #091618f0),
-    url(/maps/foundry.jpg) center/cover;
+    url(/maps/foundry.webp) center/cover;
 }
 @media (max-width: 760px) {
   .analytics {

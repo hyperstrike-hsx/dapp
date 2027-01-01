@@ -1,3 +1,5 @@
+import { prepareContacts } from "./range/contactSurfaces";
+import { soils } from "./range/looseGround";
 import { present } from "./range/presentation";
 import {practicals} from "./range/practicals";
 import { dressSurfaces } from "./range/grain";
@@ -44,7 +46,7 @@ import { addLandmarks } from "./range/maps/landmarks";
 import { loadDistrict } from "./range/skyline";
 import { profile } from "./range/architecture";
 import { loadSections, withSections, type Pack } from "./range/sections";
-import { buildMap } from "./range/maps";
+import { loadMap, type BuildMap } from "./range/maps";
 import { batchVisibility } from "./range/batchVisibility";
 import { leanShadowMaps, releasePictures } from "./range/memory";
 import { createRangeSound } from "./range/sound";
@@ -528,7 +530,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     return () => { control.current = null; document.removeEventListener("pointerlockchange", answered); };
   }, [control, touch]);
 
-  const [sections, setSections] = useState<{id: RangeMapId; pack: Pack; skyline?: Float32Array; high:boolean}>();
+  const [sections, setSections] = useState<{id: RangeMapId; pack: Pack; build: BuildMap; skyline?: Float32Array; high:boolean}>();
   useEffect(() => {
     const controller = new AbortController();
     const {signal} = controller;
@@ -539,8 +541,13 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     }), loadDistrict(map, high, signal).catch(error => {
       if (!signal.aborted) console.warn("Using fallback skyline", error);
       return undefined;
-    })]).then(([pack,skyline]) => {
-      if (!signal.aborted) setSections({id:map,pack,skyline,high});
+    }), loadMap(map)]).then(([pack,skyline,build]) => {
+      if (!signal.aborted) setSections({id:map,pack,skyline,high,build});
+    }).catch(error => {
+      if (!signal.aborted) {
+        console.error("Could not load range", map, error);
+        onStartError?.("Could not load this range. Please retry.");
+      }
     });
     return () => controller.abort();
   }, [map,quality]);
@@ -620,7 +627,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       blocked: (x:number, z:number) => solids?.blocked(x, z) ?? false,
     };
     const surfaces = surfaceQueue(loadingManager);
-    const range = withSections(sections.pack, () => surfaces.build(() => buildMap(map, mapOptions)));
+    const range = withSections(sections.pack, () => surfaces.build(() => sections.build(mapOptions)));
     setScore(null);
     setFinishEvent(null);
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -690,6 +697,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     range.mirrorHidden.push(...strikeFx.transient);
     let strikeId = 0, strikeStreak = 0, lastStrikeAt = -1e6;
     const strikeNormal = new THREE.Vector3();
+    const soil = soils.get(scene);
     const shootableObjects = range.shootable;
     const furnaceMeshes = range.furnaceMeshes;
     const environmentTextures: THREE.Texture[] = [];
@@ -1349,7 +1357,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     const reticle = new THREE.Vector2();
     const focusHits: THREE.Intersection[] = [];
     const tracerRaycaster = new THREE.Raycaster();
-    raycaster.far = 60;
+    raycaster.far = Infinity;
     let yaw = 0;
     let pitch = 0.06;
     let lastYaw = yaw, lastPitch = pitch;
@@ -1386,7 +1394,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
     let autoReloadAt = -1;
     let climbDebt = 0;
     let forceFire = false;
-    let lastStride = 0;
+    let lastStride = 0, strideTravel = 0;
     // Aiming: held on the right mouse button. `aim` eases 0→1; looking slows by the magnification.
     let forceScope = false, aim = 0, lookScale = 1, hideCrosshair = false, aimHeld = false;
     // Stance: eye height standing and ducked, and a jump (height off the floor, and how fast it is changing).
@@ -1755,6 +1763,7 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       ambience.bang();
       range.startle?.(camera.position, 1);
       alarm = true;
+      raycaster.far = Infinity;
       raycaster.setFromCamera(reticle, camera);
       const plate = drill.target();
       const direct = raycaster.intersectObjects([...voteMeshes, ...dialMeshes.filter((dial) => dial.visible), ...targetMeshes, ...interactiveMeshes, ...(plate ? [plate] : []), ...(horde.active ? horde.targets : [])], false);
@@ -1812,7 +1821,16 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       }
       const claimed = purchase || scored || hit !== undefined && range.shootable.includes(hit.object) &&
         damage.strike(Object.assign(hit, { direction: raycaster.ray.direction.clone() }), power, ballistics.erase, traceRoom);
-      spawnShotEffects(now, endpoint, claimed && !hit?.object.userData.pulp ? undefined : hit, modes[current] !== "BOLT");
+      if (map === "jungle" && range.footfall) {
+        // Brush the reeds along the shot without treating individual blades as armour.
+        const ray = raycaster.ray;
+        const reach = Math.min(7, ray.origin.distanceTo(endpoint));
+        for (let d = .6; d < reach; d += 1.15) {
+          const y = ray.origin.y + d * ray.direction.y;
+          if (y > .04 && y < 1.25) range.footfall(ray.at(d, strikeNormal), -.46);
+        }
+      }
+      spawnShotEffects(now, endpoint, claimed && !(hit && "scar" in hit) && !hit?.object.userData.pulp ? undefined : hit, modes[current] !== "BOLT");
       // What the action does after the shot. A bolt is only worked if there is a round to chamber, and throws
       // its case out as it opens; a self-loader has already thrown its own.
       const manual = modes[current] === "BOLT";
@@ -2006,11 +2024,15 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
           // The far limit stops short of the control desk, whose front edge is at z = -24.4.
           camera.position.z = THREE.MathUtils.clamp(camera.position.z, -24.4 - BODY, 8);
           keepOut(camera.position);
+          if (!airborne) damage.brush(camera.position,moveDirection,(ducking ? CREEP : walking ? WALK : RUN)*pace,dt);
           // Slide along props rather than stopping dead; a body already inside one may always leave.
           if (solids && !solids.blocked(fromX, fromZ) && solids.blocked(camera.position.x, camera.position.z)) {
             if (!solids.blocked(camera.position.x, fromZ)) camera.position.z = fromZ;
             else if (!solids.blocked(fromX, camera.position.z)) camera.position.x = fromX;
             else { camera.position.x = fromX; camera.position.z = fromZ; }
+          }
+          if (soil && !airborne) {
+            strideTravel += Math.hypot(camera.position.x-fromX,camera.position.z-fromZ);
           }
         }
       }
@@ -2018,7 +2040,12 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       if (airborne) {
         rise -= GRAVITY * dt;
         lift += rise * dt;
-        if (lift <= 0) { lift = 0; rise = 0; airborne = false; landedAt = now; ambience.step(true); range.footfall?.(camera.position, .78); }
+        if (lift <= 0) {
+          strideTravel = 0;
+          const load = Math.min(1.8, .8 - rise * .14);
+          soil?.step(camera.position, yaw, -1, load);
+          soil?.step(camera.position, yaw, 1, load);
+          lift = 0; rise = 0; airborne = false; landedAt = now; ambience.step(true); range.footfall?.(camera.position, .78); }
       }
       eye += ((ducking ? DUCK : EYE) - eye) * Math.min(1, dt * 11);
       const quiet = ducking || walking, grounded = moving && !airborne;
@@ -2027,6 +2054,10 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       const stride = Math.floor(gait / Math.PI);
       if (grounded && stride !== lastStride) {
         if (!quiet) ambience.step(false);
+        if (soil && now - landedAt > 150 && strideTravel > .2) {
+          soil.step(camera.position, yaw, stride % 2 ? 1 : -1, quiet ? .8 : 1.15);
+          strideTravel = 0;
+        }
         range.footfall?.(camera.position, quiet ? .24 : .45);
       }
       lastStride = stride;
@@ -2431,6 +2462,9 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       }
       range.beforeRender(camera);
       if (dome) { scene.background = flatBackground; dome.setIntensity(scene.backgroundIntensity); dome.mesh.visible = true; }
+      // Keep firing lanes readable. Open the aperture on the range tour
+      // and pull focus forward while handling the weapon.
+      volumetricPass.lens.set(preview.current ? 5.2 : 1.65 + aim * 1.4, inspect.up);
       // Never cull potential off-camera shadow casters on a shadow refresh.
       if (!renderer.shadowMap.needsUpdate) batches.cull(camera);
       try {
@@ -2527,7 +2561,11 @@ export function World({ quality="HIGH", map="foundry", markets, quotes, onSelect
       if (disposed) return;
       // Include authored GLBs delivered through the loading manager. Keep
       // independent slot lists for the camera and its mirror.
-      traceRoom = shotQuery(shootableObjects);
+      extinguishLights.refresh();
+      prepareContacts(scene);
+      traceRoom = shotQuery(shootableObjects,(ray,hit)=>{
+        if(ray===raycaster)ballistics.brush(performance.now(),hit);
+      });
       batches = batchVisibility(scene);
       if (range.reflection.uniforms.tReflection.value) reflectedBatches = batchVisibility(scene);
       // Light the room by itself: capture the lit scene, then again so the second

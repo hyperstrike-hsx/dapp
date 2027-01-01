@@ -788,7 +788,9 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
   const tubeGlow = glow(TUBE, 2.2);
   const tubeFailing = [glow(TUBE, 3.4), glow(TUBE, 3.4)];
   const sodiumGlow = glow(SODIUM, 6);
+  sodiumGlow.userData.fixtureKind = "bulb";
   const sodiumFailing = glow(SODIUM, 6);
+  sodiumFailing.userData.fixtureKind = "bulb";
 
   /** A flat panel standing in the world, turned about the vertical. */
   const panel = (width: number, height: number, material: THREE.Material, x: number, y: number, z: number, turn: number) => {
@@ -825,12 +827,15 @@ export function buildMetro(options: RangeOptions, kit = createKit(options)): Ran
   const redPaint = selfLit(0xa3201a, 0.4, 0.12);
   const whiteGlaze = new THREE.MeshStandardMaterial({ color: 0xe9e5d8, roughness: 0.32, metalness: 0, envMapIntensity: 0.9 });
   const glass = new THREE.MeshStandardMaterial({ map: sharp(glassTexture()), transparent: true, roughness: 0.05, metalness: 0, envMapIntensity: 3, side: THREE.DoubleSide, depthWrite: false });
+  glass.userData.fixtureKind = "pane";
   const posterGlass = new THREE.MeshStandardMaterial({ color: 0xcfe0dc, transparent: true, opacity: 0.1, roughness: 0.06, metalness: 0, envMapIntensity: 3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  posterGlass.userData.fixtureKind = "pane";
   const selfLitPaper = (map: THREE.Texture, amount: number) => new THREE.MeshStandardMaterial({ map: sharp(map), roughness: 0.6, metalness: 0, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: amount, envMapIntensity: 0.5, ...DECAL });
   const adverts = selfLitPaper(advertTexture(), 0.34);
   const diagram = selfLitPaper(lineDiagramTexture(), 0.4);
   const saloonGlow = glow(new THREE.Color(0.92, 0.97, 1), 1.35);
   const doorLamp = glow(SODIUM, 2.4), doorButton = glow(new THREE.Color(0.2, 1, 0.5), 1.5);
+  doorLamp.userData.fixtureKind = "bulb";
   const headGlow = glow(new THREE.Color(1, 0.95, 0.82), 7);
   const tailLens = new THREE.MeshStandardMaterial({ color: 0x5a0806, roughness: 0.15, metalness: 0, envMapIntensity: 1.4 });
   const blind = lit(ledTexture([["B SITE EXPRESS", ""], ["", ""], ["", ""]]), 1.5);

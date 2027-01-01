@@ -2721,7 +2721,13 @@ export function createTrees(kit: Kit, options: TreesOptions): Trees {
         mesh.computeBoundingBox();
         mesh.name = `tree:${kind}:${part}:${group.variant}:${group.detail}`;
         if (part === "foliage") { mesh.customDepthMaterial = depth!; mesh.customDistanceMaterial = distance!; }
-        if (!stands) mesh.userData.walkThrough = true;
+        if (!stands || o.hit === false) mesh.userData.walkThrough = true;
+        if (spec.trunk && (part === "foliage" || (part === "bark" && o.hit === false))) {
+          mesh.userData.fixed = true;
+          mesh.userData.softLeaves = part === "foliage";
+          mesh.userData.impact = "wood";
+          kit.shootable.push(mesh);
+        }
         owned.push(geometry);
         meshes.push(mesh); added.push(mesh); plant.push(mesh);
       }

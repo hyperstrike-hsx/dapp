@@ -1,3 +1,4 @@
+import {coastalStone} from "./coastalStone";
 import {riverValley} from "./valley";
 import { architecture } from "../architecture";
 import { joinery } from "../joinery";
@@ -270,6 +271,7 @@ export function expedition(id: Site) {
       });
       const limestone = beach ? kit.track(surface(options, "limestone", 3.5)) : null;
       const stone = limestone ? relief(mat(0xece3d6), limestone, .04) : photo("sandstone_cracks", 0x52603b);
+      if(beach)coastalStone(stone);
       const rock = new T.DodecahedronGeometry(1, 3);
       const vertices = rock.attributes.position;
       for (let i = 0; i < vertices.count; i++) {

@@ -1,3 +1,4 @@
+import { furnishedWindows } from "./rooms";
 import { glazeSurface } from "../glazing";
 import * as section from "../sections";
 import { architecture } from "../architecture";
@@ -268,15 +269,15 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
   const gasPaint = pbrMaterial(keep(paintedSteel(anisotropy, [0.06, 0.2, 0.2], 311, 0.8, 512)), { envMapIntensity: 1 });
   const amberPaint = pbrMaterial(keep(paintedSteel(anisotropy, [0.5, 0.24, 0.05], 811, 0.6, 512)), { envMapIntensity: 0.9 });
   const glass = new THREE.MeshStandardMaterial({ color: 0xa8cfe0, transparent: true, opacity: 0.17, roughness: 0.04, metalness: 0, envMapIntensity: 1.8, depthWrite: false });
+  glass.userData.fixtureKind = "pane";
   glazeSurface(glass);
-  const servicePane = glass.clone();
-  servicePane.opacity = .065;
-  glazeSurface(servicePane);
   const flat = (colour: number, roughness: number, metalness = 0) => new THREE.MeshStandardMaterial({ color: colour, roughness, metalness, envMapIntensity: 0.8 });
   const redPaint = flat(0x9a1c14, 0.45, 0.2), rubber = flat(0x0d0e10, 0.7), soil = flat(0x17120e, 1), feather = flat(0x6c7078, 0.9), voidDark = flat(0x050608, 0.9);
   const emissive = (colour: number, gain: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).multiplyScalar(gain), toneMapped: false });
   const mintTube = emissive(BRAND, 2.6), amberTube = emissive(STRIKE_ORANGE, 3), sodium = emissive(0xffa758, 3), markerGlow = emissive(0xffb45a, 2.4);
   const coolLamp = emissive(0xcfe2ff, 2.6), bulb = emissive(0xffc98a, 2.8), ledGreen = emissive(0x4dff9a, 2.2), ledRed = emissive(0xff3b2a, 2.4), warmPanel = emissive(0xffb878, 0.55);
+  coolLamp.userData.fixtureKind = "bulb";
+  bulb.userData.fixtureKind = "bulb";
   const sheetMaterial = (texture: THREE.Texture, gain: number) => {
     texture.anisotropy = anisotropy;
     return new THREE.MeshBasicMaterial({ map: texture, color: new THREE.Color(gain, gain, gain), toneMapped: false });
@@ -490,16 +491,13 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
     if (w > 1.7) box(metals.darkMetal, 0.05, h - 0.14, 0.11, 0, 0, 0.075);
   };
   /** Steel-framed service window, lit from inside. */
-  const serviceWindow = (w: number, h: number, cell: number, columns: number, rows: number) => {
+  const serviceWindow = (w: number, h: number, columns: number, rows: number) => {
     box(formwork, w + 0.3, 0.1, 0.17, 0, -h / 2 - 0.05, 0.085, { uv: 1.5 });
     box(formwork, w + 0.24, 0.16, 0.1, 0, h / 2 + 0.08, 0.05, { uv: 1.5 });
     for (const side of [-1, 1]) {
       box(metals.darkMetal, 0.05, h, 0.07, side * (w / 2 - 0.025), 0, 0.035);
       box(metals.darkMetal, w, 0.05, 0.07, 0, side * (h / 2 - 0.025), 0.035);
     }
-    const rect = sheetCell(cell);
-    add(servicePane, new THREE.PlaneGeometry(w - .1, h - .1), 0, 0, .032);
-    card(serviceGlow, w - 0.08, h - 0.08, 0, 0, 0.022, [rect[0], rect[1], 480, Math.min(480, 480 * h / w)], [1024, 1024]);
     for (let i = 1; i < columns; i += 1) box(metals.darkMetal, 0.028, h - 0.1, 0.035, -w / 2 + i * w / columns, 0, 0.042);
     for (let i = 1; i < rows; i += 1) box(metals.darkMetal, w - 0.1, 0.028, 0.035, 0, -h / 2 + i * h / rows, 0.042);
   };
@@ -541,7 +539,9 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
     return mesh;
   };
   const neonMint = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.9, 3.4, 3.1), toneMapped: false });
+  neonMint.userData.fixtureKind = "bulb";
   const neonAmber = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.6, 2.0, 0.75), toneMapped: false });
+  neonAmber.userData.fixtureKind = "bulb";
   /** Folding chair, facing +z. */
   const chair = (x: number, z: number, turn: number) => frame(x, 0, z, turn, () => {
     for (const side of [-1, 1]) {
@@ -556,7 +556,33 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
 
   // ---- Plant room (-x) -----------------------------------------------------
   const sideFrom = -28.4, sideTo = 0.3, sideRun = sideTo - sideFrom, sideZ = (sideFrom + sideTo) / 2;
-  place(new THREE.Mesh(structuralBox(5.66, PLANT_TOP, sideRun, 2.6), brickwork), -12.37, PLANT_TOP / 2, sideZ, true, true);
+  // Build brick piers and spandrels around the actual room volumes. A
+  // second solid block behind the glass would hide both furniture and hits.
+  const warmBays: Transform[] = [], coolBays: Transform[] = [];
+  function serviceBlock(side: boolean, start: number, end: number, height: number,
+    openings: [number, number, number, number, boolean][]) {
+    function pier(from: number, to: number, bottom: number, top: number) {
+      const length = to-from, rise = top-bottom;
+      if (length<.001 || rise<.001) return;
+      const shape = side ? structuralBox(5.66,rise,length,2.6) : structuralBox(length,rise,5.3,2.6);
+      place(new THREE.Mesh(shape, brickwork),side ? -12.37 : (from+to)/2,
+        (bottom+top)/2,side ? (from+to)/2 : 12.35,true,true);
+    }
+    for (const [at,y,w,h,cool] of openings) {
+      const a = at-w/2, b = at+w/2;
+      pier(start,a,0,height);
+      pier(a,b,0,y-h/2);
+      pier(a,b,y+h/2,height);
+      start=b;
+      (cool ? coolBays : warmBays).push({
+        position: side ? [-9.54,y,at] : [at,y,9.7],
+        rotation:[0,side ? Math.PI/2 : Math.PI,0],scale:[w,h,1],
+      });
+    }
+    pier(start,end,0,height);
+  }
+  const plantBays = [-25.65,-23.6,-5.45,-2.95];
+  serviceBlock(true, sideFrom, sideTo, PLANT_TOP, plantBays.map(z=>[z,4.75,1.6,1.3,z < -20]));
   place(new THREE.Mesh(softBox(5.96, 0.22, sideRun + 0.3, 0.04, 3), concrete), -12.37, PLANT_TOP + 0.11, sideZ, true);
   // Plinth and its light strip break at the service door.
   for (const [from, to] of [[sideFrom, -4.72], [-3.28, sideTo]]) {
@@ -576,8 +602,9 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
     box(formwork, 0.2, 0.1, 0.55, -9.47, 4.25, z, { uv: 1.5 });
   }
   // Plant room windows: warm by the door, cold fluorescent at the far end.
-  for (const [z, cell, colour] of [[-5.45, 0, 0xffa050], [-2.95, 1, 0xffa050], [-23.6, 2, 0xa8c8ff], [-25.65, 3, 0xa8c8ff]]) {
-    onPlant(z, 4.75, () => { serviceWindow(1.6, 1.3, cell, 4, 2); wallPool("brick", 0, -0.9, 3.2, 3.6, colour, colour === 0xa8c8ff ? 0.5 : 0.34, brickSide); });
+  for (const z of plantBays) {
+    const colour = z < -20 ? 0xa8c8ff : 0xffa050;
+    onPlant(z, 4.75, () => { serviceWindow(1.6, 1.3, 4, 2); wallPool("brick", 0, -0.9, 3.2, 3.6, colour, colour === 0xa8c8ff ? 0.5 : 0.34, brickSide); });
   }
   floorPool(-8.2, -24.6, 3.4, 0xa8c8ff, 0.15);
   // Intake louvre and switchgear at the far end.
@@ -879,7 +906,8 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
 
   // ---- Stair and lift core behind the firing line ---------------------------
   const coreTop = 8.4;
-  place(new THREE.Mesh(structuralBox(20.8, coreTop, 5.3, 2.6), brickwork), 0, coreTop / 2, 12.35, true, true);
+  serviceBlock(false,-10.4,10.4,coreTop,[[-8.4,6.7,1.5,1.2,false],[8.5,5.3,1.4,1.9,false]]);
+  furnishedWindows(kit,warmBays,coolBays);
   place(new THREE.Mesh(softBox(21.1, 0.24, 5.6, 0.04, 3), concrete), 0, coreTop + 0.12, 12.35, true);
   place(new THREE.Mesh(new THREE.BoxGeometry(20.4, 0.04, 0.03), amberTube), 0, coreTop - 0.06, 9.68, false);
   place(new THREE.Mesh(softBox(6.2, 2.7, 3.8, 0.05, 2.6), concrete), 3.6, coreTop + 1.55, 12.6, true);
@@ -889,8 +917,8 @@ export function buildRooftop(options: RangeOptions, kit = createKit(options)): R
   onCore(8.4, 2.56, () => { bulkhead(sodium, 0xffa758); wallPool("brick", 0, -0.55, 3.6, 3.6, 0xffa050, 0.55, brickBack); });
   onCore(-8.3, 2.6, () => louvreBank(2.3, 1.7, true));
   // Stairwell windows, lit.
-  onCore(8.5, 5.3, () => { serviceWindow(1.4, 1.9, 1, 2, 3); wallPool("brick", 0, -1.1, 3.4, 4.2, 0xffa050, 0.32, brickBack); });
-  onCore(-8.4, 6.7, () => { serviceWindow(1.5, 1.2, 0, 3, 2); wallPool("brick", 0, -0.9, 3.2, 3.4, 0xffa050, 0.3, brickBack); });
+  onCore(8.5, 5.3, () => { serviceWindow(1.4, 1.9, 2, 3); wallPool("brick", 0, -1.1, 3.4, 4.2, 0xffa050, 0.32, brickBack); });
+  onCore(-8.4, 6.7, () => { serviceWindow(1.5, 1.2, 3, 2); wallPool("brick", 0, -0.9, 3.2, 3.4, 0xffa050, 0.3, brickBack); });
   // Split condensers on brackets over the louvre, fans turning.
   for (const x of [-9.0, -7.6]) onCore(x, 4.55, () => {
     for (const side of [-0.3, 0.3]) { box(metals.darkMetal, 0.04, 0.04, 0.44, side, -0.36, 0.22); rod(metals.darkMetal, [side, -0.7, 0.02], [side, -0.38, 0.4], 0.014, {}, 4); }

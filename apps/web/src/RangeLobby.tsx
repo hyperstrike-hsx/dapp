@@ -86,7 +86,7 @@ export function RangeLobby({ account, connect, current, entered, touch, onDeploy
   const shown = peek ?? current;
   const info = RANGE_MAPS.find((entry) => entry.id === shown) ?? RANGE_MAPS[0];
   const loaded = shown === current;
-  const picture = (id: string) => `/maps/${id}.jpg`;
+  const picture = (id: string) => `/maps/${id}.webp`;
   const noPicture = (id: string) => setMissing((was) => (was[id] ? was : { ...was, [id]: true }));
   const pick = (id: RangeMapId) => (id === current ? onDeploy() : onLoad(id));
 
@@ -291,7 +291,7 @@ export function RangeLobby({ account, connect, current, entered, touch, onDeploy
                 {missing[entry.id] ? (
                   <i aria-hidden="true">{entry.code}</i>
                 ) : (
-                  <img src={picture(entry.id)} alt="" loading="lazy" onError={() => noPicture(entry.id)} />
+                  <img src={`/maps/thumbs/${entry.id}.webp`} alt="" loading="lazy" decoding="async" fetchPriority="low" onError={() => noPicture(entry.id)} />
                 )}
                 {entry.id === current && <b>LOADED</b>}
                 <u aria-hidden="true">

@@ -11,7 +11,7 @@ function rng(seed: number) {
 
 /**
  * The four surfaces of a lived-in room for the lit windows: far wall (left half), side wall, then
- * ceiling over floor. The window shader builds a box out of them, so they shift with the viewer.
+ * ceiling over floor. Each face is mapped onto a physical room shell.
  */
 function roomAtlas() {
   return canvasTexture(2048, 1024, (context) => {
@@ -177,97 +177,117 @@ function roomAtlas() {
   });
 }
 
-const ROOM_FRAGMENT = /* glsl */ `
-  #ifdef USE_MAP
-  {
-    float seedB = fract(vPaneSeed * 7.31 + 0.17), seedC = fract(vPaneSeed * 13.7 + 0.41);
-    float flip = vPaneSeed < 0.5 ? -1.0 : 1.0;
-    vec3 from = vec3(vPaneAt.x * flip, vPaneAt.y, 0.0);
-    vec3 ray = normalize(vPaneAt - vPaneEye);
-    ray.x *= flip;
-    // Parallel glass faces restore the outgoing angle after displacing the
-    // entry point through the thickness of the pane.
-    vec3 inside=refract(ray,vec3(0.,0.,1.),1./1.52);
-    from.xy+=inside.xy*.018/max(.1,-inside.z);
-    ray = mix(ray, vec3(1e-4), step(abs(ray), vec3(1e-4)));
-    // The room is wider than its window, its floor a little below the sill, its ceiling above the head.
-    vec3 low = vec3(-1.7 - seedB * 1.2, -roomPane.y * 0.5 - roomPane.z, -3.0 - seedC * 1.6);
-    vec3 high = vec3(1.5 + seedC * 1.3, roomPane.y * 0.5 + 0.5, 0.0);
-    vec3 reach = (mix(low, high, step(0.0, ray)) - from) / ray;
-    float travel = min(min(reach.x, reach.y), reach.z);
-    vec3 hit = from + ray * travel;
-    vec3 q = clamp((hit - low) / (high - low), 0.0, 1.0) * 0.992 + 0.004;
-    vec2 cell;
-    if (reach.z <= reach.x && reach.z <= reach.y) cell = vec2(q.x * 0.5, q.y);
-    else if (reach.x <= reach.y) cell = vec2(0.5 + q.z * 0.25, q.y);
-    else if (ray.y > 0.0) cell = vec2(0.75 + q.x * 0.25, 0.5 + q.z * 0.5);
-    else cell = vec2(0.75 + q.x * 0.25, q.z * 0.5);
-    // Mip level from the pane's own footprint: the wall lookups jump at every corner of the room.
-    float level = log2(max(length(fwidth(vPaneAt.xy)) * (1.0 + travel * 0.5) * 230.0, 1.0));
-    vec3 lamp = vec3(mix(low.x, high.x, 0.42), high.y - 0.55, low.z * 0.45);
-    vec3 away = hit - lamp;
-    vec3 warmth = mix(vec3(1.0, 0.72, 0.4), vec3(1.0, 0.86, 0.64), seedB);
-    vec3 room = textureLod(map, cell, level).rgb * warmth * (0.3 + 1.5 / (1.0 + dot(away, away) * 0.55));
-    // Curtains hang just inside the glass: drawn right across in some rooms, held back in the rest.
-    float across = vPaneAt.x / roomPane.x, up = vPaneAt.y / roomPane.y + 0.5;
-    float drawn = seedC < 0.3 ? 1.0 : smoothstep(0.0, 0.05, abs(across) - (0.16 + 0.2 * seedB));
-    float fold = 0.72 + 0.28 * sin(across * 70.0 + sin(up * 6.0 + vPaneSeed * 20.0) * 1.3);
-    vec3 cloth = vec3(1.0, 0.82, 0.56) * fold * (0.55 + 0.35 * up) * mix(0.9, 1.25, seedB);
-    diffuseColor.rgb *= mix(room, cloth, drawn * 0.86) * 0.95;
+// Open-front shell. Back, side walls, floor and ceiling occupy separate
+// atlas cells. Window transforms supply width and height in metres.
+function roomShell() {
+  const p: number[] = [],
+    uv: number[] = [],
+    indices: number[] = [];
+  function wall(
+    points: number[][],
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+  ) {
+    const start = p.length / 3;
+    for (const point of points) p.push(...point);
+    uv.push(x, y, x + w, y, x + w, y + h, x, y + h);
+    indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
   }
-  #endif
-`;
-
-/** A lit room behind a pane, found by walking the view ray into a box: true parallax from two triangles. */
-function roomMaterial(atlas: THREE.Texture) {
-  const material = new THREE.MeshBasicMaterial({
-    map: atlas,
-    toneMapped: false,
-  });
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        "#include <common>",
-        "#include <common>\nvarying vec3 vPaneAt;\nvarying vec3 vPaneEye;\nvarying vec3 roomPane;\nvarying float vPaneSeed;",
-      )
-      .replace(
-        "#include <begin_vertex>",
-        /* glsl */ `#include <begin_vertex>
-        #ifdef USE_INSTANCING
-          mat4 paneWorld = modelMatrix * instanceMatrix;
-        #else
-          mat4 paneWorld = modelMatrix;
-        #endif
-        // The pane is a unit square scaled to its window, so one draw serves every size: tall windows have their
-        // floor just under the sill, short ones sit high in the wall of the room.
-        vec3 paneSize = vec3(length(paneWorld[0].xyz), length(paneWorld[1].xyz), 1.0);
-        roomPane = vec3(paneSize.xy, paneSize.y > 1.8 ? 0.06 : 0.95);
-        vPaneAt = position * paneSize;
-        vPaneEye = (inverse(paneWorld) * vec4(cameraPosition, 1.0)).xyz * paneSize;
-        vPaneSeed = fract(sin(dot(paneWorld[3].xyz, vec3(12.9898, 78.233, 37.719))) * 43758.5453);`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        "#include <common>",
-        "#include <common>\nvarying vec3 roomPane;\nvarying vec3 vPaneAt;\nvarying vec3 vPaneEye;\nvarying float vPaneSeed;",
-      )
-      .replace("#include <map_fragment>", ROOM_FRAGMENT);
-  };
-  material.customProgramCacheKey = () => "piazza-room-v2";
-  return material;
+  const a = 0.507,
+    b = -0.507,
+    f = -0.012,
+    d = -2.56;
+  wall(
+    [
+      [b, b, d],
+      [a, b, d],
+      [a, a, d],
+      [b, a, d],
+    ],
+    0,
+    0,
+    0.5,
+    1,
+  );
+  wall(
+    [
+      [b, b, f],
+      [b, b, d],
+      [b, a, d],
+      [b, a, f],
+    ],
+    0.5,
+    0,
+    0.25,
+    1,
+  );
+  wall(
+    [
+      [a, b, d],
+      [a, b, f],
+      [a, a, f],
+      [a, a, d],
+    ],
+    0.5,
+    0,
+    0.25,
+    1,
+  );
+  wall(
+    [
+      [b, b, f],
+      [a, b, f],
+      [a, b, d],
+      [b, b, d],
+    ],
+    0.75,
+    0,
+    0.25,
+    0.5,
+  );
+  wall(
+    [
+      [b, a, d],
+      [a, a, d],
+      [a, a, f],
+      [b, a, f],
+    ],
+    0.75,
+    0.5,
+    0.25,
+    0.5,
+  );
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
 }
 
-// Back walls, side walls and the foreground curtain remain in the same
-// instanced draw. A separate clear pane carries the reflection of the street.
 export function furnishedWindows(kit: Kit, lit: Transform[], dim: Transform[]) {
+  if (!lit.length && !dim.length) return;
   const map = kit.track(roomAtlas());
   map.anisotropy = kit.anisotropy;
-  const unit = kit.track(new THREE.PlaneGeometry(1, 1));
+  const shell = kit.track(roomShell());
   for (const sites of [lit, dim]) {
     if (!sites.length) continue;
-    const m = kit.track(roomMaterial(map));
-    if (sites === dim) m.color.setRGB(0.13, 0.16, 0.19);
-    kit.instances(unit, m, sites, false, false);
+    const material = kit.track(
+      new THREE.MeshBasicMaterial({
+        map,
+        color:
+          sites === lit
+            ? new THREE.Color(1.37, 0.91, 0.56)
+            : new THREE.Color(0.25, 0.29, 0.34),
+      }),
+    );
+    const wall = kit.instances(shell, material, sites, true, false);
+    wall.name = "Residence / walls";
+    wall.userData.fixed = true;
+    wall.userData.impact = "concrete";
+    interiors(kit, sites, sites === lit);
   }
   windowGlass(kit, [...lit, ...dim]);
 }
@@ -284,11 +304,189 @@ export function windowGlass(kit: Kit, sites: Transform[]) {
     }),
   );
   glazeSurface(panes);
-  kit.instances(
+  const glass = kit.instances(
     kit.track(new THREE.PlaneGeometry().translate(0, 0, 0.009)),
     panes,
     sites,
     false,
     false,
   );
+  glass.name = "Residence / street panes";
+  kit.targets.push({ parts: [glass], kind: "pane" });
+}
+
+// The bays are in window-local metres along Z and fractions of the opening
+// along X/Y. Batch by object, so a broken shade can't erase the entire room.
+function interiors(kit: Kit, sites: Transform[], lit: boolean) {
+  const fittings: Transform[] = [],
+    books: Transform[] = [],
+    cushions: Transform[] = [],
+    shades: Transform[] = [],
+    vases: Transform[] = [];
+  const oak = kit.track(
+    new THREE.MeshStandardMaterial({
+      color: 0x965934,
+      roughness: 0.71,
+      emissive: lit ? 0x40200c : 0x140e0c,
+    }),
+  );
+  const fabric = kit.track(
+    new THREE.MeshStandardMaterial({
+      color: lit ? 0xedc296 : 0xa8babc,
+      roughness: 0.88,
+    }),
+  );
+  const curtains: Transform[] = [];
+  for (const [i, site] of sites.entries()) {
+    const origin = new THREE.Vector3(...site.position);
+    const rotation = new THREE.Euler(...(site.rotation ?? [0, 0, 0]));
+    const [w, h] = site.scale!;
+    function place(
+      list: Transform[],
+      x: number,
+      y: number,
+      z: number,
+      a: number,
+      b: number,
+      c: number,
+    ) {
+      const offset = new THREE.Vector3(x * w, y * h, z)
+        .applyEuler(rotation)
+        .add(origin);
+      list.push({
+        position: offset.toArray(),
+        rotation: site.rotation,
+        scale: [a * w, b * h, c],
+      });
+    }
+    for (const side of [-1, 1]) {
+      for (let j = 0; j < 3; j++)
+        place(
+          curtains,
+          side * (0.465 - j * 0.041),
+          0.08,
+          -0.205 + (j % 2) * 0.034,
+          0.047,
+          0.84,
+          0.05,
+        );
+    }
+    const sign = i % 2 ? 1 : -1;
+    // A settee, a reading chair or a tall bookcase along the rear wall.
+    if (i % 3 === 2) {
+      for (const side of [-1, 1])
+        place(fittings, 0.32 * side, -0.06, -2.27, 0.04, 0.89, 0.41);
+      for (let j = 0; j < 4; j++) {
+        const level = -0.464 + j * 0.265;
+        place(fittings, 0, level, -2.27, 0.62, 0.034, 0.41);
+        for (let k = 0; k < 6; k++) {
+          const tall = 0.125 + 0.022 * ((i + j + k) % 5);
+          place(
+            books,
+            -0.24 + 0.084 * k,
+            level + 0.017 + tall / 2,
+            -2.24,
+            0.073,
+            tall,
+            0.236,
+          );
+        }
+      }
+    } else {
+      const width = i % 3 ? 0.77 : 0.46;
+      place(fittings, 0, -0.45, -1.89, width, 0.1, 0.76);
+      place(cushions, 0, -0.344, -1.89, width, 0.115, 0.74);
+      place(cushions, 0, -0.196, -2.21, width, 0.23, 0.144);
+      for (const d of [-1, 1])
+        place(cushions, d * width * 0.47, -0.28, -1.9, 0.063, 0.22, 0.71);
+    }
+    const shelf = i % 3 === 0 ? -0.155 : -0.287;
+    place(fittings, 0, shelf, -0.55, 0.91, 0.036, 0.47);
+    for (const side of [-1, 1])
+      place(
+        fittings,
+        side * 0.39,
+        (shelf - 0.5) / 2,
+        -0.44,
+        0.044,
+        0.5 + shelf,
+        0.06,
+      );
+    const top = shelf + 0.018;
+    for (let j = 0; j < 4; j++) {
+      const height = 0.104 + 0.029 * ((i + j * 3) % 4);
+      place(
+        books,
+        sign * (0.09 + j * 0.056),
+        top + height / 2,
+        -0.56,
+        0.048,
+        height,
+        0.164,
+      );
+    }
+    if (lit || i % 3 === 1) {
+      place(fittings, -sign * 0.17, top + 0.085, -0.49, 0.025, 0.17, 0.029);
+      place(shades, -sign * 0.17, top + 0.227, -0.49, 0.24, 0.14, 0.24);
+    } else place(vases, -sign * 0.17, top + 0.105, -0.48, 0.13, 0.21, 0.15);
+  }
+  const box = kit.track(new THREE.BoxGeometry());
+  const frame = kit.instances(box, oak, fittings, true, false);
+  frame.userData.fixed = true;
+  frame.userData.impact = "wood";
+  if (cushions.length) {
+    const seats = kit.instances(box, fabric, cushions, true, false);
+    seats.userData.impact = "carpet";
+    seats.userData.fixed = true;
+  }
+  kit.instances(box, fabric, curtains, true, false).userData.impact = "carpet";
+  const volumes = kit.instances(box, oak, books, true, false);
+  volumes.userData.fixed = true;
+  for (let i = 0; i < books.length; i++)
+    volumes.setColorAt(
+      i,
+      new THREE.Color(
+        [0x5586a8, 0xffbb75, 0x7eac94, 0xaf4040, 0xfff0cc][i % 5],
+      ),
+    );
+  if (shades.length) {
+    const light = kit.instances(
+      kit.track(new THREE.CylinderGeometry(0.36, 0.5, 1, 16)),
+      kit.track(
+        new THREE.MeshBasicMaterial({
+          color: lit ? new THREE.Color(3.2, 1.58, 0.44) : 0xc6aa84,
+        }),
+      ),
+      shades,
+      true,
+      false,
+    );
+    light.name = "Residence / table lamps";
+    kit.targets.push({ parts: [light], kind: "bulb" });
+  }
+  if (vases.length) {
+    const vase = kit.instances(
+      kit.track(
+        new THREE.LatheGeometry(
+          [
+            [0.001, -0.5],
+            [0.32, -0.5],
+            [0.49, -0.24],
+            [0.44, 0.16],
+            [0.23, 0.36],
+            [0.24, 0.5],
+          ].map(([x, y]) => new THREE.Vector2(x, y)),
+          12,
+        ),
+      ),
+      kit.track(
+        new THREE.MeshStandardMaterial({ color: 0x6bb2b4, roughness: 0.21 }),
+      ),
+      vases,
+      true,
+      false,
+    );
+    vase.name = "Residence / glazed urns";
+    kit.targets.push({ parts: [vase], kind: "ceramic" });
+  }
 }

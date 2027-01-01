@@ -217,24 +217,10 @@ const ROUTES = {
     [[-8.3, -15.2], [-7.4, -12.2], [-7.9, -8.2], [-8.3, -4.6], [-7.6, -1.2], [-6.2, 2.2], [-7.8, 4.4]],
     [[8.45, -20.3], [7.75, -19], [7.5, -17.4], [7.9, -15.2], [7.6, -9.2], [7.9, -6.6]],
   ] as Array<Array<[number, number]>>,
-  walks: [
-    [[[-9.1, -3.9], [-7.6, -3.3], [-5.9, -2.4], [-3.2, 1.4], [-0.8, 4.4], [0, 6.6]], 3],
-    [[[0, 6.4], [0.3, 2], [0.2, -3], [0.1, -5.2]], 4],
-    [[[0.6, 6.2], [3.2, 1.4], [4.6, -2.6], [5.2, -3.4]], 3],
-    [[[-0.6, 6], [-3.6, 0.6], [-5, -2.8]], 2],
-    [[[-2.8, -6], [-1.9, -11], [-3.2, -15.2]], 2],
-    [[[2.8, -6.2], [2, -11.4], [3.2, -15.2]], 2],
-    [[[-1.6, -18.4], [-0.6, -20.6], [0, -22.4]], 3],
-    [[[1.7, -18.4], [0.7, -20.4], [0.2, -22.6]], 2],
-    [[[0, -10.8], [0.2, -15], [0, -22]], 3],
-    [[[8.9, -7.8], [7.4, -7.2], [6.9, -4.4], [7.6, -2.1]], 2],
-    [[[-9, -3.6], [-8.1, -8], [-7.4, -13.4], [-6.6, -17]], 2],
-    [[[8.7, 8.6], [6.2, 7.6], [2.4, 7]], 2],
-  ] as Array<[Array<[number, number]>, number]>,
 };
 const routeCurve = (points: Array<[number, number]>) => new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)));
 
-/** Packed, greyed snow where the yard is walked and driven: the soft layer under the modelled prints and tracks. */
+/** Packed, greyed snow where the yard is walked and driven: the soft layer under the vehicle tracks. */
 function wearTexture(width: number, depth: number, zTop: number) {
   const W = 1024, H = 2048;
   return canvasTexture(W, H, (context) => {
@@ -263,7 +249,7 @@ function wearTexture(width: number, depth: number, zTop: number) {
     };
     stain(ROUTES.ride, 2.0, 0.3);
     for (const drag of ROUTES.drags) stain(drag, 1.1, 0.22);
-    for (const [walk, passes] of ROUTES.walks) stain(walk, 1.0, 0.07 * passes);
+
   });
 }
 
@@ -320,33 +306,6 @@ function pressedSnow(width: number, height: number, draw: (context: CanvasRender
 
 const grey = (level: number) => `rgb(${level},${level},${level})`;
 
-/** One boot print, toe toward the top: lugged sole and heel, snow squeezed up around the edge. */
-function bootPrint() {
-  return pressedSnow(128, 256, (c) => {
-    const sole = (grow: number, level: number) => {
-      c.fillStyle = grey(level);
-      c.beginPath(); c.ellipse(64, 92, 31 + grow, 62 + grow, 0, 0, Math.PI * 2); c.fill();
-      c.beginPath(); c.ellipse(64, 196, 25 + grow, 36 + grow, 0, 0, Math.PI * 2); c.fill();
-      c.fillRect(64 - 22 - grow, 120, 44 + grow * 2, 60);
-    };
-    // Rim thrown up around the boot, highest at the toe.
-    sole(14, 150); sole(7, 168);
-    c.fillStyle = grey(186); c.beginPath(); c.ellipse(64, 34, 26, 12, 0, Math.PI, Math.PI * 2); c.fill();
-    sole(0, 84); sole(-5, 60);
-    // The arch bridges the gap between sole and heel.
-    c.fillStyle = grey(96); c.fillRect(40, 150, 48, 14);
-    // Lugs bite deeper than the sole between them.
-    c.fillStyle = grey(30);
-    for (let row = 0; row < 7; row += 1) {
-      const y = 44 + row * 15, half = 24 - Math.abs(row - 3) * 1.5;
-      for (const side of [-1, 1]) { c.save(); c.translate(64 + side * half * 0.5, y); c.rotate(side * 0.35); c.fillRect(-half * 0.42, -3.5, half * 0.84, 7); c.restore(); }
-    }
-    for (let row = 0; row < 3; row += 1) c.fillRect(46, 178 + row * 15, 36, 7);
-    // Heel digs in at the back.
-    c.fillStyle = grey(44); c.beginPath(); c.ellipse(64, 214, 20, 12, 0, 0, Math.PI); c.fill();
-  }, 2.6);
-}
-
 /**
  * Three strips that tile along their length, side by side: a snowmobile's lugged track, the groove of a ski,
  * and the narrow cut of a sledge runner.
@@ -397,74 +356,6 @@ function rutsTexture() {
     context.fillRect(0, 0, 512, 1024);
   });
 }
-
-/** A lit room seen through double glazing: lamp glow, blinds or shelving, frost creeping in from the corners. */
-function windowTexture(variant: number) {
-  return canvasTexture(512, 512, (context) => {
-    context.scale(2, 2);
-    const next = rng(71 + variant * 37);
-    const cool = variant === 2;
-    const gradient = context.createLinearGradient(0, 0, 0, 256);
-    gradient.addColorStop(0, cool ? "#fff0cf" : "#ffd79a"); gradient.addColorStop(1, cool ? "#e9c58c" : "#f0974a");
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, 256, 256);
-    // The lamp itself.
-    const lampX = 60 + next() * 136, lamp = context.createRadialGradient(lampX, 70, 0, lampX, 70, 120);
-    lamp.addColorStop(0, "rgba(255,250,226,.95)"); lamp.addColorStop(1, "rgba(255,250,226,0)");
-    context.fillStyle = lamp;
-    context.fillRect(0, 0, 256, 256);
-    context.fillStyle = "rgba(60,30,14,.6)";
-    if (variant === 0) {
-      // A blind drawn part of the way.
-      const drop = 70 + next() * 70;
-      context.fillStyle = "rgba(120,62,24,.42)";
-      context.fillRect(0, 0, 256, drop);
-      context.fillStyle = "rgba(60,30,14,.3)";
-      for (let y = 6; y < drop; y += 12) context.fillRect(0, y, 256, 3);
-    } else if (variant === 1) {
-      // Shelving and whatever is stacked on it.
-      for (const y of [112, 176]) context.fillRect(0, y, 256, 7);
-      for (let i = 0; i < 9; i += 1) { const w = 12 + next() * 24, h = 18 + next() * 36, x = next() * 230, shelf = next() < 0.5 ? 112 : 176; context.fillRect(x, shelf - h, w, h); }
-    } else {
-      // A desk, a chair back and a screen.
-      context.fillRect(0, 200, 256, 56);
-      context.fillRect(150, 150, 46, 60);
-      context.fillStyle = "rgba(150,236,224,.85)";
-      context.fillRect(44, 150, 62, 40);
-    }
-    // Mullions.
-    context.fillStyle = "#1a1d21";
-    context.fillRect(124, 0, 8, 256); context.fillRect(0, 0, 256, 6); context.fillRect(0, 250, 256, 6); context.fillRect(0, 0, 6, 256); context.fillRect(250, 0, 6, 256);
-    // Frost.
-    for (const [x, y, radius] of [[0, 256, 120], [256, 256, 105], [0, 0, 60], [256, 0, 70], [128, 256, 50]]) {
-      const frost = context.createRadialGradient(x, y, 0, x, y, radius);
-      frost.addColorStop(0, "rgba(236,244,255,.85)"); frost.addColorStop(0.55, "rgba(236,244,255,.3)"); frost.addColorStop(1, "rgba(236,244,255,0)");
-      context.fillStyle = frost;
-      context.fillRect(0, 0, 256, 256);
-    }
-  });
-}
-
-/** An unlit window: dark glass holding a pale reflection of the sky. */
-function darkWindowTexture() {
-  return canvasTexture(512, 512, (context) => {
-    context.scale(4, 4);
-    const gradient = context.createLinearGradient(0, 0, 128, 128);
-    gradient.addColorStop(0, "#56677a"); gradient.addColorStop(0.45, "#27323f"); gradient.addColorStop(1, "#141b24");
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, 128, 128);
-    context.fillStyle = "#15181c";
-    context.fillRect(61, 0, 6, 128); context.fillRect(0, 0, 128, 4); context.fillRect(0, 124, 128, 4); context.fillRect(0, 0, 4, 128); context.fillRect(124, 0, 4, 128);
-    for (const [x, y, radius] of [[0, 128, 70], [128, 128, 60]]) {
-      const frost = context.createRadialGradient(x, y, 0, x, y, radius);
-      frost.addColorStop(0, "rgba(226,236,250,.8)"); frost.addColorStop(1, "rgba(226,236,250,0)");
-      context.fillStyle = frost;
-      context.fillRect(0, 0, 128, 128);
-    }
-  });
-}
-
-/** The overcast: a bright patch, slow cloud structure, darker toward the far side. */
 
 /** Dish reflector, concave toward -z, rim at z = 0. */
 function dishGeometry(radius: number) {
@@ -1030,6 +921,7 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
   const tarp = new THREE.MeshStandardMaterial({ color: 0x33506a, normalMap: fabricSet.normalMap, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.8, metalness: 0, envMapIntensity: 0.5 });
   const tarpGreen = new THREE.MeshStandardMaterial({ color: 0x3c4a30, normalMap: fabricSet.normalMap, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.82, metalness: 0, envMapIntensity: 0.5 });
   const darkGlass = new THREE.MeshStandardMaterial({ color: 0x10161d, roughness: 0.08, metalness: 0.2, envMapIntensity: 1.6 });
+  darkGlass.userData.fixtureKind = "pane";
   const smoke = new THREE.MeshStandardMaterial({ color: 0x1a2028, roughness: 0.1, metalness: 0, transparent: true, opacity: 0.55, side: THREE.DoubleSide, envMapIntensity: 1.6 });
   const ice = new THREE.MeshStandardMaterial({ color: 0xdcecfa, roughness: 0.12, metalness: 0, transparent: true, opacity: 0.72, envMapIntensity: 1.5 });
   const hazardMap = track(hazardTexture());
@@ -1044,11 +936,11 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
   const solar = new THREE.MeshStandardMaterial({ map: solarMap, roughness: 0.12, metalness: 0.3, envMapIntensity: 1.5 });
   const emissive = (colour: number, gain: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(colour).multiplyScalar(gain), toneMapped: false });
   const sodium = emissive(0xffa758, 3.2), bulb = emissive(0xffc27a, 3.4), tubeLight = emissive(0xfff0d0, 2.2), headlamp = emissive(0xfff1d6, 1.6), amber = emissive(0xffb040, 1.8);
+  sodium.userData.fixtureKind = "bulb";
+  bulb.userData.fixtureKind = "bulb";
+  tubeLight.userData.fixtureKind = "bulb";
+  headlamp.userData.fixtureKind = "bulb";
   const tail = emissive(0xff2a1c, 1.6), screen = emissive(0x8ef5e3, 1.5), ember = emissive(0xff6a1c, 3);
-  const windowMap = track(windowTexture(0));
-  windowMap.anisotropy = anisotropy;
-  const litGlass = new THREE.MeshBasicMaterial({ map: windowMap, color: new THREE.Color(2.1, 2.1, 2.1), toneMapped: false });
-  const unlitGlass = new THREE.MeshStandardMaterial({ map: track(darkWindowTexture()), roughness: 0.15, metalness: 0, envMapIntensity: 1.2 });
   const frostMap = track(frostTexture());
   const glazing = new THREE.MeshStandardMaterial({ map: frostMap, transparent: true, depthWrite: false, roughness: 0.12, metalness: 0, envMapIntensity: 1.4 });
   // Rooms seen through the glazing light themselves: there are no lamps to spare for them.
@@ -1062,7 +954,7 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
   // Names show up in the renderer's diagnostics.
   Object.entries({
     snow, land, panelOrange, panelPine, paintOrange, paintRed, paintPale, rubber, iron, deck, planks, concrete, cableMaterial, rope, bamboo, tarp, tarpGreen,
-    darkGlass, smoke, ice, hazard, labels, solar, sodium, bulb, tubeLight, headlamp, amber, tail, screen, ember, litGlass, unlitGlass, glazing,
+    darkGlass, smoke, ice, hazard, labels, solar, sodium, bulb, tubeLight, headlamp, amber, tail, screen, ember, glazing,
     roomWall, roomCeil, roomWood, roomDark, roomFloor, linen, gingham, shopWall, shopFloor,
     machine: metals.machine, structural: metals.structural, darkMetal: metals.darkMetal, brushed: metals.brushed,
   }).forEach(([name, material]) => { material.name = name; });
@@ -1253,7 +1145,7 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
   const groundAt = (x: number, z: number) => (Math.abs(x) < 20 && z > -34 && z < 16 ? Math.max(0, landHeight(x, z)) : landHeight(x, z));
 
   // Marks on the snow are decals: they lie a few millimetres up, never write depth, and draw in a fixed order
-  // before anything else that blends (ruts, tracks, prints, then the painted light pools).
+  // before anything else that blends (ruts, tracks, then the painted light pools).
   const decalMaterial = (maps: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({
     transparent: true, depthWrite: false, roughness: 0.7, metalness: 0, envMapIntensity: 0.9, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, ...maps,
   });
@@ -1309,27 +1201,6 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
     tracks.renderOrder = -4;
     scene.add(tracks);
     kit.mirrorHidden.push(tracks);
-    // Boot prints: one modelled print, stamped along every path people take, each pass a little to one side of the last.
-    const boots = bootPrint();
-    for (const map of [track(boots.map), track(boots.normalMap)]) map.anisotropy = anisotropy;
-    const next = rng(907), prints: Transform[] = [];
-    for (const [walk, passes] of ROUTES.walks) for (let pass = 0; pass < passes; pass += 1) {
-      const curve = routeCurve(walk), line = curve.getSpacedPoints(Math.round(curve.getLength() / (0.34 + next() * 0.08)));
-      const wander = (next() - 0.5) * 0.55, back = pass % 2 === 1;
-      line.forEach((point, index) => {
-        if (index === line.length - 1) return;
-        const after = line[index + 1], way = back ? -1 : 1, hx = (after.x - point.x) * way, hz = (after.z - point.z) * way, length = Math.hypot(hx, hz) || 1;
-        const foot = index % 2 ? 1 : -1, side = foot * 0.11 * way + wander + (next() - 0.5) * 0.07;
-        prints.push({
-          position: [point.x - (after.z - point.z) / length * side, 0.012, point.z + (after.x - point.x) / length * side],
-          rotation: [0, Math.atan2(-hx, -hz) - foot * 0.14 + (next() - 0.5) * 0.24, 0],
-          scale: [0.92 + next() * 0.16, 1, 0.92 + next() * 0.16],
-        });
-      });
-    }
-    const stamp = inst(new THREE.PlaneGeometry(0.15, 0.33).rotateX(-PI / 2), decalMaterial({ map: boots.map, normalMap: boots.normalMap, normalScale: new THREE.Vector2(1.5, 1.5) }), high ? prints : prints.filter((_, index) => index % 2 === 0));
-    stamp.castShadow = false;
-    stamp.renderOrder = -3;
   }
 
   // Drifts. Arguments: length, width, height, x, z, turn about y, crest, y, stretch along the length.
@@ -1384,7 +1255,6 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
     const doorSide = next() < 0.5 ? -1 : 1;
     R(roomWood, bx(0.82, 1.98, 0.035), doorSide * (wide / 2 - 0.6), bottom + 0.99, back + 0.02);
     R(roomDark, bx(0.9, 2.04, 0.02), doorSide * (wide / 2 - 0.6), bottom + 1.02, back + 0.011);
-    if (!high) return;
     R(metals.brushed, bx(0.03, 0.12, 0.05), doorSide * (wide / 2 - 0.6) - doorSide * 0.32, bottom + 1.0, back + 0.05);
     // Conduit and a pipe under the ceiling: what a visitor on the ground actually sees through an upstairs window.
     R(roomDark, cylX(0.025, 0.025, wide, 6), 0, top - 0.12, back + 0.3);
@@ -1511,8 +1381,8 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
     for (let x = -w / 2; x < w / 2; x += 0.1 + random() * 0.3) hang(...toWorld(F, x, -h / 2 - 0.035, 0.12), 0.05 + random() * 0.22, 0.7);
     const at = toWorld(F, 0, 0, -0.13);
     (kind < 0 ? darkPanes : glassPanes).push({ position: at, rotation: [0, turn, 0], scale: [w - 0.04, h - 0.04, 1] });
+    room(F, w, h, Math.max(0,kind));
     if (kind < 0) return;
-    room(F, w, h, kind);
     // Light spilling onto the snow under a ground-floor window.
     if (y < 2.5) pools.push({ position: toWorld(F, 0, 0.012 - y, 1.3), rotation: [-PI / 2, 0, turn], scale: [3.2, 3.4, 1] });
   };
@@ -1523,11 +1393,13 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
     // The frame lines the opening and stands 2 cm proud of the reveal, so no two faces share a plane.
     for (const side of [-1, 1]) T(metals.darkMetal, bx(0.1, 2.18, 0.22), side * 0.58, 1.09, -0.07);
     T(metals.darkMetal, bx(1.26, 0.1, 0.22), 0, 2.23, -0.07);
-    TH(leaf, rb(1.1, 2.2, 0.05, 0.008), 0, 1.1, -0.13);
+    TH(leaf,bx(1.1,1.335,.05),0,.6675,-.13);
+    TH(leaf,bx(1.1,.295,.05),0,2.0525,-.13);
+    for(const side of [-1,1])TH(leaf,bx(.365,.57,.05),side*.3675,1.62,-.13);
     T(leaf, rb(0.84, 0.72, 0.014, 0.006), 0, 0.72, -0.1);
     // Light in the leaf.
     for (const side of [-1, 1]) { T(metals.darkMetal, bx(0.035, 0.6, 0.03), side * 0.2, 1.62, -0.095); T(metals.darkMetal, bx(0.435, 0.035, 0.03), 0, 1.62 + side * 0.3, -0.095); }
-    T(litGlass, plane(0.37, 0.57), 0, 1.62, -0.098);
+    glassPanes.push({position:toWorld(F,0,1.62,-.12),rotation:[0,Math.atan2(F.elements[8],F.elements[10]),0],scale:[.37,.57,1]});
     T(metals.brushed, bx(1.0, 0.24, 0.008), 0, 0.16, -0.102);
     T(metals.brushed, bx(0.055, 0.22, 0.012), 0.42, 1.06, -0.1);
     T(metals.brushed, cylZ(0.014, 0.014, 0.06, 8), 0.42, 1.08, -0.07);
@@ -1948,17 +1820,18 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
   // Signal-orange band at the storey line, broken by the chart.
   for (const side of [-1, 1]) W(paintOrange, rb(3.9, 0.5, 0.05, 0.015, 1.6), side * 8.42, 3.62, 9.69);
   // Observation cabin on the roof, railed deck in front of it.
-  WS(panelOrange, rb(7, 2.5, 3.6, 0.08, 2.6, 2), -3.2, MAIN_TOP + 1.45, 12.4);
+  WS(panelOrange,bx(7,.9,3.6),-3.2,MAIN_TOP+.65,12.4);
+  WS(panelOrange,bx(7,.6,3.6),-3.2,MAIN_TOP+2.4,12.4);
+  WS(panelOrange,bx(7,1,.1),-3.2,MAIN_TOP+1.6,14.15);
+  for(const x of [-6.45,-4.3,-2.1,.05])WS(panelOrange,bx(x===-6.45||x===.05?.5:.6,1,3.5),x,MAIN_TOP+1.6,12.35);
   WS(snow, pad(7.4, 0.36, 4), -3.2, MAIN_TOP + 2.82, 12.4);
   WS(snow, corniceGeometry(7.2, 77), -3.2, MAIN_TOP + 2.66, 10.5, [0, PI / 2, 0], [0.6, 0.6, 1]);
   eave("x", 10.36, -6.7, 0.3, MAIN_TOP + 2.6, 0.3, 0.4);
   W(metals.structural, cyl(0.03, 0.04, 4.2, 6), 4.6, MAIN_TOP + 2.3, 12.2);
   W(metals.structural, cyl(0.02, 0.03, 3, 6), 5.4, MAIN_TOP + 1.7, 12.9);
   for (const x of [-5.4, -3.2, -1]) {
-    W(metals.darkMetal, bx(1.76, 1.16, 0.1), x, MAIN_TOP + 1.6, 10.588);
-    W(litGlass, plane(1.6, 1.0), x, MAIN_TOP + 1.6, 10.53, [0, PI, 0]);
-    W(metals.darkMetal, bx(0.05, 1.0, 0.04), x, MAIN_TOP + 1.6, 10.52);
-    W(snow, pad(1.8, 0.09, 0.14), x, MAIN_TOP + 1.07, 10.52);
+    windowAt("-z",10.6,x,MAIN_TOP+1.6,1.6,1,2);
+
   }
   {
     const posts: Transform[] = [], caps: Transform[] = [];
@@ -2683,7 +2556,15 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
     for (let i = 0; i < shellUv.count; i += 1) shellUv.setXY(i, shellUv.getX(i) * PI * R / 2.4, shellUv.getY(i) * length / 2.4);
     TS(iron, shell, 0, 0, 0);
     for (const side of [-1, 1]) {
-      TS(planks, projectUv(new THREE.CircleGeometry(R - 0.03, 22, 0, PI), 1.6), 0, 0, side * (length / 2 - 0.04), side < 0 ? [0, PI, 0] : null);
+      const end=new THREE.Shape();
+      end.absarc(0,0,R-.03,0,PI,false);
+      end.closePath();
+      if(side>0){
+        const hole=new THREE.Path();
+        hole.moveTo(-1.65,1.05);hole.lineTo(-1.65,1.55);hole.lineTo(-1.05,1.55);hole.lineTo(-1.05,1.05);hole.closePath();
+        end.holes.push(hole);
+      }
+      TS(planks,projectUv(new THREE.ShapeGeometry(end,11),1.6),0,0,side*(length/2-.04),side<0?[0,PI,0]:null);
       T(metals.darkMetal, new THREE.TorusGeometry(R, 0.05, 5, 22, PI), 0, 0, side * (length / 2 - 0.02));
     }
     T(snow, snowSaddle(R, length + 0.4, 1.12, 0.42, seed), 0, 0, 0);
@@ -2693,9 +2574,12 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
     T(metals.brushed, bx(0.04, 0.16, 0.04), 0.34, 1.0, front + 0.1);
     T(metals.darkMetal, bx(1.4, 0.05, 0.6), 0, 2.16, front + 0.3, [0.12, 0, 0]);
     T(snow, pad(1.46, 0.16, 0.66), 0, 2.26, front + 0.3, [0.12, 0, 0]);
-    T(metals.darkMetal, bx(0.7, 0.6, 0.06), -1.35, 1.3, front + 0.02);
+    (occupied?glassPanes:darkPanes).push({position:toWorld(F,-1.35,1.3,front+.02),rotation:[0,turn,0],scale:[.6,.5,1]});
+    T(roomWood,bx(1.2,.08,.54),-1.22,1,front-.69);
+    T(roomDark,bx(.32,.23,.22),-1.34,1.155,front-.69);
+    for(const dx of [-.5,.5])T(roomWood,bx(.08,.96,.48),-1.22+dx,.48,front-.69);
+    if(occupied)T(bulb,bx(.3,.08,.3),-.56,2.29,front-1.6);
     if (occupied) {
-      T(litGlass, plane(0.6, 0.5), -1.35, 1.3, front + 0.056);
       T(metals.darkMetal, bx(0.03, 0.5, 0.02), -1.35, 1.3, front + 0.066);
       T(sodium, bx(0.2, 0.05, 0.05), 0, 2.08, front + 0.1);
       halo(toWorld(F, 0, 2.02, front + 0.2), 1.8, 0xffa758, 0.75);
@@ -2704,8 +2588,6 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
       T(metals.brushed, cyl(0.09, 0.09, 1.5, 10), 0.9, R + 0.2, -length / 4);
       T(metals.darkMetal, cyl(0.03, 0.2, 0.14, 10), 0.9, R + 1.0, -length / 4);
       plumes.push({ at: toWorld(F, 0.9, R + 1.1, -length / 4), size: 0.9 });
-    } else {
-      T(unlitGlass, plane(0.6, 0.5), -1.35, 1.3, front + 0.056);
     }
     // Snow has filled in the windward flank and curled round the door end.
     const flank = toWorld(F, R + 1.0, 0, 0), toe = toWorld(F, 1.9, 0, front + 0.9);
@@ -3285,11 +3167,10 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
   const furnace = kit.furnace({ machine: metals.machine, darkMetal: metals.darkMetal, structural: metals.structural, duct: metals.brushed }, 2.2);
 
   // ---- Everything gathered above -------------------------------------------
-  // One batch per kind of prop. Tins, jars and cartons stand indoors behind glass: nothing reaches them and they
-  // throw no shadow worth a pass, so they stay out of the bullet list, the shadow map and the mirror.
+  // Glazing can shatter. Indoor stock still needs individual hit IDs.
   const indoors: PropKind[] = ["tin", "jar", "carton", "cartonSmall", "cartonLarge", "cartonFlat", "cartonTall"];
   for (const [kind, items] of stock) {
-    const inside = indoors.includes(kind), meshes = props.place(kind, items, inside ? { shadow: false, hit: false } : {});
+    const inside = indoors.includes(kind), meshes = props.place(kind, items, inside ? { shadow: false, hit: true } : {});
     if(items.some(i=>caps.has(i)) && meshes.length)followSupports(kit,meshes[0],items.map(i=>caps.get(i)),true);
     if (inside) kit.mirrorHidden.push(...meshes);
   }
@@ -3297,9 +3178,13 @@ export function buildOutpost(options: RangeOptions, kit = createKit(options)): R
   const icicle = new THREE.ConeGeometry(0.024, 1, 6).rotateX(PI).translate(0, -0.5, 0);
   inst(icicle, ice, icicles);
   const pane = new THREE.PlaneGeometry(1, 1);
-  instances(pane, unlitGlass, darkPanes, true, false);
+  const tinted = glazing.clone();
+  tinted.color.setHex(0x788b9e);
+  const darkWindows = instances(pane, tinted, darkPanes, true, false);
+  kit.targets.push({parts:[darkWindows],kind:"pane"});
   const glass = instances(pane, glazing, glassPanes, true, false);
   glass.renderOrder = 2;
+  kit.targets.push({parts:[glass],kind:"pane"});
   // Warm light thrown on snow and wall where a lamp would be: painted, not computed.
   const poolMap = track(softDiscTexture());
   const pool = inst(pane, new THREE.MeshBasicMaterial({ map: poolMap, color: new THREE.Color(1, 0.56, 0.24).multiplyScalar(0.34), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), pools);

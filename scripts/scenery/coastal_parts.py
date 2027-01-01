@@ -6,6 +6,8 @@ def export(name, parts):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for p in parts:
         obj = p.mesh(2.6, 8) if name == "lagoon-islets" else p.mesh(0.17, 4)
+        if hasattr(p, "placements"):
+            obj["placements"] = p.placements
         m = obj.data
         if name.startswith("lantern-quarter"):
             # Preserve squared joinery while letting round tile ends, lanterns
@@ -22,6 +24,7 @@ def export(name, parts):
     bpy.ops.export_scene.gltf(
         filepath=str(OUT / (name + ".glb")),
         export_format="GLB",
+        export_extras=name.startswith("lantern-quarter"),
         export_materials="NONE",
         export_vertex_color="ACTIVE",
         export_animations=False,

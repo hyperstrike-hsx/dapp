@@ -1,3 +1,4 @@
+import { pendingFinish } from "../finishCopies";
 import { registerRelief, reliefMaterial } from "../relief";
 import { FOCUS_GLSL } from "../water";
 import * as T from "three";
@@ -41,7 +42,7 @@ export function streamFinish(
   let disposed = false,
     ready = false;
   const apply = (m: T.MeshStandardMaterial) => {
-    const [normal, packed, colour] = layers;
+    const [colour, normal, packed] = layers;
     m.map = colour;
     m.bumpMap = null;
     m.normalMap = normal;
@@ -60,7 +61,13 @@ export function streamFinish(
   };
   const entry: Tiles = {
     add(m) {
+      if (disposed || targets.has(m)) return;
       targets.add(m);
+      pendingFinish.set(m, entry.add);
+      m.addEventListener("dispose", () => {
+        targets.delete(m);
+        pendingFinish.delete(m);
+      });
       if (ready) apply(m);
     },
   };
@@ -70,6 +77,7 @@ export function streamFinish(
   };
   source.addEventListener("dispose", () => {
     disposed = true;
+    for (const target of targets) pendingFinish.delete(target);
     targets.clear();
     surfaces.delete(source);
     release();
@@ -83,7 +91,7 @@ export function streamFinish(
       .setWorkerLimit(1)
       .detectSupport(renderer);
     try {
-      for (const field of ["normal", "orm", "colour"]) {
+      for (const field of ["colour", "normal", "orm"]) {
         const layer = await loader.loadAsync(
           base + "-" + field + (compact ? "-mobile.ktx2" : ".ktx2"),
         );
@@ -100,8 +108,11 @@ export function streamFinish(
           layer.repeat.y *= -1;
           layer.offset.y = 1;
         }
+        if (field === "colour") {
+          layer.colorSpace = T.SRGBColorSpace;
+          for (const material of targets) material.map = layer;
+        }
       }
-      layers[2].colorSpace = T.SRGBColorSpace;
       ready = true;
       for (const m of targets) apply(m);
     } finally {
@@ -109,7 +120,10 @@ export function streamFinish(
     }
   };
   void queueSurface(renderer, decode).catch(() => {
-    if (!ready) release();
+    if (!ready) {
+      for (const m of targets) m.map = source;
+      release();
+    }
   });
   return entry;
 }
@@ -119,6 +133,8 @@ export function surface(
   name:
     | "seigaiha"
     | "cedar"
+    | "makuti"
+    | "limewash"
     | "sailcloth"
     | "granite"
     | "limestone"
@@ -141,6 +157,8 @@ export function surface(
   const depth = {
     cedar: 0.005,
     seigaiha: 0.003,
+    makuti: 0.008,
+    limewash: 0.003,
     sailcloth: 0.0015,
     polyps: 0.004,
     limestone: 0.012,

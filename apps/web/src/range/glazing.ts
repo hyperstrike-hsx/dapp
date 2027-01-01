@@ -8,6 +8,7 @@ const panes = new WeakSet<T.Material>();
 export function glazeSurface(m: T.MeshStandardMaterial) {
   if (panes.has(m)) return;
   panes.add(m);
+  m.userData.fixtureKind = "pane";
   const old = m.onBeforeCompile,
     key = m.customProgramCacheKey();
   m.forceSinglePass = true;

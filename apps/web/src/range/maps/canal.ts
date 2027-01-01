@@ -918,7 +918,7 @@ export function buildCanal(options: RangeOptions, kit = createKit(options)): Ran
       if (hole.fill === "window") {
         const curve = Math.min(hole.arch ?? 0, w / 2), square = h - curve, f = 0.055, lit = next() < (s.lit ?? 0);
         const pane=new THREE.PlaneGeometry(w,h);
-        if(detail>0)pane.userData.residence={w,h,lit};
+        pane.userData.residence={w,h,lit};
         add(lit ? remap(pane,"window") : pane, lit ? LIT : GLASS[Math.floor(next()*GLASS.length)], x,y+h/2,-.15);
         for (const side of [-1, 1]) add(bar(f, h, 0.07), s.trim, x + side * (w / 2 - f / 2), y + h / 2, -0.115);
         add(bar(w, f, 0.07), s.trim, x, y + f / 2, -0.115);

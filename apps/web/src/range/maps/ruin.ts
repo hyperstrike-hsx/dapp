@@ -1215,6 +1215,7 @@ export function buildRuin(options: RangeOptions, kit = createKit(options)): Rang
   const lamps: THREE.PointLight[] = [], lampGlows: Array<{ position: THREE.Vector3; color: THREE.Color }> = [];
   {
     const glass = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.0, 1.7, 0.55) });
+    glass.userData.fixtureKind = "bulb";
     const lantern = (x: number, y: number, z: number, reach: number, power: number, lit: boolean) => {
       add(iron, new THREE.CylinderGeometry(0.07, 0.075, 0.036, 10).translate(x, y + 0.018, z), { shadow: false });
       add(glass, new THREE.CylinderGeometry(0.046, 0.054, 0.13, 10).translate(x, y + 0.1, z), { shadow: false });

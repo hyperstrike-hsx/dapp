@@ -102,3 +102,28 @@ it("ships paired 4K relief and surface response with full mip chains", () => {
       ]);
     }
 });
+
+it("lets a foot sweep settled shards without recreating the fracture", () => {
+  const debris = geometryDebris(new T.Scene(), "wood", "fallen chips", false);
+  const piece = new T.Mesh(
+    new T.BoxGeometry(0.14, 0.08, 0.12),
+    new T.MeshStandardMaterial(),
+  );
+  piece.position.y = 0.12;
+  piece.updateMatrixWorld();
+  debris.burst([piece], 0, new T.Vector3(0, 0.12, 0));
+  for (let i = 0; i < 240; i++) debris.update(1 / 60);
+  const geometry = debris.mesh.geometry;
+  const count = geometry.drawRange.count;
+  const position = geometry.attributes.position;
+  const at = new T.Vector3().fromBufferAttribute(position, 0);
+  const dir = new T.Vector3(1, 0, 0);
+  const player = new T.Vector3(at.x - 0.17, 1.6, at.z);
+  expect(debris.mesh.userData.brushFragments(player, dir, 2)).toBeGreaterThan(
+    0,
+  );
+  for (let i = 0; i < 10; i++) debris.update(1 / 60);
+  expect(geometry.drawRange.count).toBe(count);
+  expect(position.getX(0)).toBeGreaterThan(at.x);
+  debris.dispose();
+});

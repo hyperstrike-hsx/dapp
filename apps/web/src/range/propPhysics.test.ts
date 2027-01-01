@@ -165,3 +165,193 @@ it("keeps distinct drink tints through spray, runoff and pooling within the inst
   expect(fx.mesh.count).toBeLessThanOrEqual(fx.mesh.instanceMatrix.count);
   fx.dispose();
 });
+
+it.each([60, 120])(
+  "a passing shoulder moves light cargo farther than a heavy crate, without launching either at %i Hz",
+  (rate) => {
+    function shift(size: number) {
+      const sim = propPhysics(true);
+      const obj = new T.InstancedMesh(
+        new T.BoxGeometry(size, size, size),
+        new T.MeshStandardMaterial(),
+        1,
+      );
+      obj.setMatrixAt(
+        0,
+        new T.Matrix4().makeTranslation(size / 2, size / 2, 0),
+      );
+      sim.track([obj]);
+      const pose = new T.Matrix4();
+      const player = new T.Vector3(-0.34, 1.55, 0);
+      for (let i = 0; i < rate / 4; i++) {
+        sim.brush(player, new T.Vector3(1, 0, 0), 2, 1 / rate);
+        sim.update(1 / rate);
+      }
+      for (let i = 0; i < rate * 3; i++) sim.update(1 / rate);
+      obj.getMatrixAt(0, pose);
+      expect(pose.elements[13]).toBeCloseTo(size / 2, 2);
+      return pose.elements[12] - size / 2;
+    }
+    const light = shift(0.24),
+      heavy = shift(0.85);
+    expect(light).toBeGreaterThan(0.01);
+    expect(light).toBeLessThan(0.24);
+    expect(heavy).toBeLessThan(light);
+  },
+);
+
+it("an off-centre shot transfers momentum across all parts but removal cancels a queued impulse", () => {
+  const sim = propPhysics(false);
+  const mesh = new T.InstancedMesh(
+    new T.BoxGeometry(0.31, 0.36, 0.32),
+    new T.MeshBasicMaterial(),
+    2,
+  );
+  mesh.setMatrixAt(0, new T.Matrix4().makeTranslation(0, 0.18, 0));
+  mesh.setMatrixAt(1, new T.Matrix4().makeTranslation(2, 0.18, 0));
+  const trim = mesh.clone();
+  sim.track([mesh, trim]);
+  const strike = (instanceId: number) =>
+    sim.strike(
+      {
+        object: trim,
+        distance: 1,
+        instanceId,
+        point: new T.Vector3(instanceId * 2, 0.24, 0.14),
+      } as T.Intersection,
+      new T.Vector3(1, 0, 0),
+      45,
+    );
+  strike(0);
+  strike(1);
+  sim.remove(mesh, 1);
+  for (let i = 0; i < 60; i++) sim.update(1 / 60);
+  expect(mesh.instanceMatrix.array[12]).toBeGreaterThan(0);
+  expect(mesh.instanceMatrix.array[28]).toBe(2);
+  expect(trim.instanceMatrix.array).toEqual(mesh.instanceMatrix.array);
+});
+
+it("drains tipped loose bottles once, while a sealed keg keeps its liquid", () => {
+  const spill = vi.fn();
+  const sim = propPhysics(true, undefined, spill);
+  const bottles = new T.InstancedMesh(
+    new T.BoxGeometry(0.12, 0.38, 0.12),
+    new T.MeshStandardMaterial(),
+    1,
+  );
+  bottles.userData = { hazard: "liquid", contents: "wine" };
+  bottles.setMatrixAt(
+    0,
+    new T.Matrix4().makeRotationZ(Math.PI / 2).setPosition(0, 0.06, 0),
+  );
+  const keg = bottles.clone();
+  keg.setMatrixAt(
+    0,
+    new T.Matrix4().makeRotationZ(Math.PI / 2).setPosition(2, 0.06, 0),
+  );
+  keg.userData.retain = true;
+  for (const object of [keg, bottles]) {
+    sim.track([object]);
+    sim.strike(
+      { object, instanceId: 0, point: new T.Vector3(), distance: 1 },
+      new T.Vector3(1, 0, 0),
+      3,
+    );
+  }
+  for (let i = 0; i < 120; i++) sim.update(1 / 60);
+  expect(spill).toHaveBeenCalledTimes(1);
+  expect(spill.mock.calls[0][2]).toBe("wine");
+  expect(sim.drained(bottles)).toBe(true);
+  expect(sim.drained(keg)).toBe(false);
+});
+
+it("keeps cargo on a thin fixed shelf and stops it at a partition", () => {
+  const scene = new T.Scene();
+  const shelf = new T.Mesh(
+    new T.BoxGeometry(3, 0.02, 1),
+    new T.MeshStandardMaterial(),
+  );
+  shelf.position.y = 0.99;
+  const wall = new T.Mesh(
+    new T.BoxGeometry(0.012, 2, 2),
+    new T.MeshStandardMaterial(),
+  );
+  wall.position.set(0.13, 1, 0);
+  scene.add(shelf, wall);
+  const sim = propPhysics(true, scene);
+  const obj = new T.InstancedMesh(
+    new T.BoxGeometry(0.2, 0.2, 0.2),
+    new T.MeshStandardMaterial(),
+    1,
+  );
+  obj.setMatrixAt(0, new T.Matrix4().makeTranslation(0, 1.1, 0));
+  scene.add(obj);
+  sim.track([obj]);
+  for (let i = 0; i < 90; i++) {
+    if (i < 30)
+      sim.strike(
+        {
+          object: obj,
+          instanceId: 0,
+          point: new T.Vector3(0, 1.1, 0),
+          distance: 1,
+        },
+        new T.Vector3(1, 0, 0),
+        190,
+      );
+    sim.update(1 / 60);
+    expect(obj.instanceMatrix.array[12]).toBeLessThan(0.027);
+    expect(obj.instanceMatrix.array[13]).toBeGreaterThan(1.095);
+  }
+  expect(obj.instanceMatrix.array[12]).toBeGreaterThan(0.015);
+});
+
+it("uses the object's weight and remaining shot strength independently", () => {
+  function displacement(massKg: number, damage: number) {
+    const sim = propPhysics(true);
+    const obj = new T.InstancedMesh(
+      new T.BoxGeometry(0.3, 0.3, 0.3),
+      new T.MeshStandardMaterial(),
+      1,
+    );
+    obj.userData.massKg = massKg;
+    obj.setMatrixAt(0, new T.Matrix4().makeTranslation(0, 0.15, 0));
+    sim.track([obj]);
+    sim.strike(
+      {
+        object: obj,
+        instanceId: 0,
+        point: new T.Vector3(0, 0.15, 0),
+        distance: 2,
+      },
+      new T.Vector3(1, 0, 0),
+      damage,
+    );
+    sim.update(1 / 90);
+    return obj.instanceMatrix.array[12];
+  }
+  expect(displacement(1, 190)).toBeGreaterThan(displacement(1, 22));
+  expect(displacement(1, 36)).toBeGreaterThan(displacement(6, 36));
+});
+
+it("sweeps a fast falling object against an angled partition without sealing its open end", () => {
+  const move = (offset: number) => {
+    const scene = new T.Scene();
+    const wall = new T.Mesh(
+      new T.BoxGeometry(0.012, 3, 2),
+      new T.MeshStandardMaterial(),
+    );
+    wall.rotation.y = Math.PI / 4;
+    wall.position.y = 1.5;
+    scene.add(wall);
+    const model = new T.Group();
+    model.add(new T.Mesh(new T.BoxGeometry(0.1, 0.1, 0.1)));
+    model.position.set(-0.2 + offset, 1, 0.2 + offset);
+    const sim = propPhysics(true, scene);
+    sim.toss(model, new T.Vector3(24, 0, -24), () => false);
+    sim.update(0.04);
+    return model.position.x - model.position.z;
+  };
+  expect(move(0)).toBeLessThan(0);
+  expect(move(2)).toBeGreaterThan(0);
+});

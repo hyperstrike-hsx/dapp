@@ -24,6 +24,7 @@ export type Ballistics = {
   /** Objects the mirrored floor pass and probe should skip. */
   transient: THREE.Object3D[];
   erase: ReturnType<typeof impactMarks>["erase"];
+  brush: (now:number, hit:THREE.Intersection)=>void;
   fire: (now: number, start: THREE.Vector3, end: THREE.Vector3, hit?: THREE.Intersection) => void;
   eject: (now: number, position: THREE.Vector3, velocity: THREE.Vector3, size?: number) => void;
   update: (now: number, dt: number) => void;
@@ -69,6 +70,10 @@ export function createBallistics(scene: THREE.Scene, cue?: Cue): Ballistics {
   return {
     transient: [group],
     erase: holes.erase,
+    brush(now,hit){
+      normal.copy(hit.face?.normal??THREE.Object3D.DEFAULT_UP).transformDirection(hit.object.matrixWorld);
+      debris.impact(now,hit.point,normal,"wood");
+    },
     fire(now, start, end, hit) {
       axis.subVectors(end, start).normalize();
       debris.fire(now, start, axis);
@@ -87,9 +92,9 @@ export function createBallistics(scene: THREE.Scene, cue?: Cue): Ballistics {
       if(hit.object.userData.pulp){debris.impact(now,end,normal,"sand",hit.object.userData.pulp);return;}
       const materials = (hit.object as THREE.Mesh).material;
       const screen = (Array.isArray(materials) ? materials[hit.face?.materialIndex ?? 0] : materials) as THREE.MeshStandardMaterial | undefined;
-      if (screen?.userData.waterStrike || hit.object.userData.penetrable) return;
-      const surface = hit.object.userData.impact ?? impactSurface(screen);
-      if (surface === "display") return;
+      if (screen?.userData.waterStrike) return;
+      const finish = hit.object.userData.impact ?? impactSurface(screen);
+      const surface = finish === "display" ? "steel" : finish;
       hit.object.userData.dent?.(end);
       debris.impact(now, end, normal, surface);
       if (surface === "sand" || surface === "snow" || surface === "carpet") {

@@ -3,13 +3,13 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { Kit, RangeEnvironment } from "../kit";
 
 // All vista meshes use world coordinates in the Blender source. Their
-// geometry cannot absorb a shot meant for a window or a market panel.
+// fixtures arrive after the initial scene inventory.
 export function exterior(
   kit: Kit,
   manager: T.LoadingManager,
   name: "cathedral-vista" | "lantern-quarter" | "lagoon-club",
   range?: RangeEnvironment,
-  finishes?: Record<string, T.MeshStandardMaterial>,
+  finishes?: Record<string, T.MeshStandardMaterial | T.MeshBasicMaterial>,
 ) {
   let retired = false;
   const group = new T.Group();
@@ -35,6 +35,25 @@ export function exterior(
           return;
         }
         const geo = kit.track(o.geometry);
+        // The GLB contains one centred prototype per design. Keep all copies
+        // in a single draw while retaining independent hit IDs and fragments.
+        if (o.name.startsWith("Fixture_")) {
+          const coords: number[] = o.userData.placements;
+          const sites: import("../kit").Transform[] = [];
+          for (let i = 0; i < coords.length; i += 3)
+            sites.push({ position: [coords[i], coords[i + 1], coords[i + 2]] });
+          const light = kit.track(
+            new T.MeshBasicMaterial({
+              vertexColors: true,
+              side: T.DoubleSide,
+              color: new T.Color(2.6, 1.52, 0.94),
+            }),
+          );
+          const fixtures = kit.instances(geo, light, sites, true, false);
+          fixtures.name = o.name;
+          kit.late.register?.([fixtures], "bulb");
+          return;
+        }
         const baked = name === "cathedral-vista" || o.name === "Shoji";
         const material =
           finishes?.[o.name] ??
@@ -78,6 +97,11 @@ export function exterior(
         mesh.name = o.name;
         mesh.userData.walkThrough = true;
         mesh.userData.infrastructure = true;
+        kit.shootable.push(mesh);
+        if (o.name === "Glazing" || o.name === "Shoji" || material.userData.fixtureKind) {
+          mesh.userData.fixtureKind = "pane";
+          mesh.userData.penetrable = mesh.userData.fragile = true;
+        }
         group.add(mesh);
       });
     },

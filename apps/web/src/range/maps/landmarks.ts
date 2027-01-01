@@ -343,7 +343,11 @@ export function addLandmarks(
           mesh.userData.infrastructure = mesh.userData.walkThrough = true;
           mesh.castShadow = !!layout.indoor && !lit;
           mesh.receiveShadow = !lit;
-          if (layout.indoor) range.shootable.push(mesh);
+          if (lit) {
+            mesh.userData.fixtureKind = "bulb";
+            mesh.userData.penetrable = mesh.userData.fragile = true;
+          }
+          range.shootable.push(mesh);
           if (part.name === "Wheel") rotor = mesh;
           group.add(mesh);
         }

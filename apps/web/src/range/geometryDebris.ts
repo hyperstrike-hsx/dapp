@@ -1,3 +1,5 @@
+import { bindContacts } from "./contactSurfaces";
+import { bindSoil, soils } from "./looseGround";
 import * as T from "three";
 import { glazeSurface } from "./glazing";
 import { paneFracture, glassDepth, paneFace, isSheet } from "./paneFracture";
@@ -371,6 +373,9 @@ export function geometryDebris(
   });
   ground.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
   world.addBody(ground);
+  bindContacts(scene,world);
+  const soil = soils.get(scene);
+  if (soil) bindSoil(scene, ground);
   type Piece = {
     start: number;
     end: number;
@@ -389,7 +394,11 @@ export function geometryDebris(
     Target,
     { at: T.Vector3; left: number; duration: number; stop: () => void }
   >();
+  // Retain a small set of foot-sized pieces outside the solver. Never
+  // keep a body after its vertices have been recycled or split again.
+  const resting=new Map<T.Box3,Piece>();
   function forget(target: Target) {
+    resting.delete(target.bounds);
     embers.get(target)?.stop();
     embers.delete(target);
     fuel.delete(target.bounds);
@@ -466,7 +475,12 @@ export function geometryDebris(
       );
     }
     bounds.translate(point.set(origin.x, origin.y, origin.z));
-    const low = bounds.min.y;
+    let low = bounds.min.y;
+    if (soil && (settle || low < .03)) {
+      low = Infinity;
+      for(let i=start;i<end;i++)
+        low=Math.min(low,positions.getY(i)-soil.height(positions.getX(i),positions.getZ(i)));
+    }
     // GTAO overrides the material. Give that pass the same face normals
     // as the colour pass, including after a shard has rotated.
     for (let i = start; i < end; i += 3) {
@@ -479,7 +493,7 @@ export function geometryDebris(
     normals.addUpdateRange(start * 3, (end - start) * 3);
     // A box collider encloses curved glass. Use the actual lowest vertex
     // for contact so a shard never rests suspended above the concrete.
-    if (low < 0 || settle) {
+    if (low < 0 || (settle && body.aabb.lowerBound.y < .01)) {
       bounds.translate(point.set(0, 0.001 - low, 0));
       for (let i = start; i < end; i++)
         positions.array[i * 3 + 1] += 0.001 - low;
@@ -489,6 +503,38 @@ export function geometryDebris(
   function stop(piece: Piece) {
     if (active.delete(piece)) world.removeBody(piece.body);
   }
+  function settle(piece:Piece) {
+    stop(piece);
+    const size=piece.bounds.getSize(extent).lengthSq();
+    if(size<.0004||size>.42||piece.end-piece.start>2400||piece.body.mass>5)return;
+    const cap=high?96:48;
+    if(resting.size>=cap)resting.delete(resting.keys().next().value!);
+    resting.set(piece.bounds,piece);
+  }
+  mesh.userData.brushFragments=(position:T.Vector3,dir:T.Vector3,speed:number)=>{
+    let count=0;
+    for(const [bounds,piece] of resting){
+      if(count===3||active.size>=(high?96:56))break;
+      bounds.getCenter(point);
+      const x=point.x-position.x,z=point.z-position.z;
+      if(x*x+z*z>.33**2||x*dir.x+z*dir.z<=0)continue;
+      resting.delete(bounds);
+      const body=piece.body;
+      const push=Math.min(.85,.25*speed)/(1+body.mass*1.6);
+      body.velocity.set(dir.x*push,.13*push,dir.z*push);
+      body.angularVelocity.set(dir.z*push*3,0,-dir.x*push*3);
+      body.previousPosition.copy(body.position);
+      body.interpolatedPosition.copy(body.position);
+      body.previousQuaternion.copy(body.quaternion);
+      body.interpolatedQuaternion.copy(body.quaternion);
+      body.wakeUp();
+      world.addBody(body);
+      piece.age=piece.quiet=0;
+      active.add(piece);
+      count++;
+    }
+    return count;
+  };
   // Large authored assemblies must fit as a unit. Grow only to the
   // largest single break, retaining a bounded history for later bursts.
   function reserve(length: number) {
@@ -526,11 +572,17 @@ export function geometryDebris(
     direction?: T.Vector3,
     blast = 0,
     burnTime = 0,
+    power = 36,
   ) {
     // Keep fragments from the same blast out of each other's broadphase:
     // their colliders overlap while separating from the intact surface.
     const body = new Body({
-      mass: 1,
+      // Effective bulk density accounts for voids in the enclosing box.
+      mass: leaves ? .003 : T.MathUtils.clamp(
+        8 * Math.abs(extent.x * extent.y * extent.z) *
+          (glass ? 1150 : finish === "wood" ? 280 : 610),
+        .006, 35,
+      ),
       shape: new Box(
         new Vec3(
           Math.max(0.004, Math.abs(extent.x)),
@@ -556,15 +608,18 @@ export function geometryDebris(
       point.multiplyScalar(2);
       if (direction)
         point.addScaledVector(direction, blast * (0.7 + Math.random() * 0.6));
-    } else if (glass && direction)
-      point.addScaledVector(direction, kick * (0.45 + Math.random()));
+    } else if (direction) {
+      const transfer = Math.min(2,Math.sqrt(Math.max(0,power)/36));
+      const speed = transfer * (glass ? 1.15 : .65) / (1 + Math.sqrt(body.mass));
+      point.addScaledVector(direction,speed*(.85+.3*Math.random()));
+    }
     body.velocity.set(
       point.x + Math.random() - 0.5,
       blast
         ? blast * (0.35 + Math.random() * 0.42) + Math.max(0, point.y)
         : glass
           ? point.y * 0.52 + Math.random() * 0.52
-          : 0.45 + Math.random() * 1.25,
+          : .32 + Math.random()*.65 + point.y*.52,
       point.z + Math.random() - 0.5,
     );
     body.angularVelocity.set(
@@ -737,6 +792,7 @@ export function geometryDebris(
     impact: T.Vector3,
     direction?: T.Vector3,
     blast = 0,
+    power = 36,
   ) {
     const parts: Section[] = [];
     const at = impact.clone();
@@ -831,9 +887,9 @@ export function geometryDebris(
     }
     // Bound the deferred work under continuous, overlapping canopy hits.
     if (pending.length > 64) pending.splice(0, pending.length - 64);
-    if (parts.length) emit(parts, direction, blast);
+    if (parts.length) emit(parts, direction, blast, power);
   }
-  function emit(parts: Section[], direction?: T.Vector3, blast = 0) {
+  function emit(parts: Section[], direction?: T.Vector3, blast = 0, power = 36) {
     let required = 0;
     for (const part of parts)
       for (const patch of part.patches) required += patch.vertices.length;
@@ -980,6 +1036,7 @@ export function geometryDebris(
           direction,
           blast,
           burnTime,
+          power,
         );
       }
       for (const attr of [colours, uv, ...extra.values()]) {
@@ -1067,7 +1124,7 @@ export function geometryDebris(
           body.sleepState === Body.SLEEPING ||
           (contact && (piece.quiet > 0.17 || piece.age > 6));
         write(piece, settled);
-        if (settled) stop(piece);
+        if (settled) settle(piece);
       }
       mergeShardUpdates(positions);
       mergeShardUpdates(normals);

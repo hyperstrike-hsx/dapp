@@ -119,6 +119,8 @@ const COMPOSITE_SHADER = {
   vertexShader: MARCH_SHADER.vertexShader,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
+    uniform vec2 lens; // aperture in pixels, inspection blend
+    uniform vec2 pixel;
     #ifdef RANGE_AO
       uniform sampler2D tOcclusion;
       uniform float aoStrength;
@@ -155,6 +157,30 @@ const COMPOSITE_SHADER = {
       }
       vec4 volume = total > .00001 ? sum / total : texture2D(tVolume,vUv);
       vec4 scene = texture2D(tDiffuse, vUv);
+      // Focus in diopters. A median of three rays rejects thin foreground
+      // obstructions. The weapon and UI are composed after this pass.
+      float leftD = texture2D(tDepth,vec2(.492,.5)).r;
+      float midD = texture2D(tDepth,vec2(.5)).r;
+      float rightD = texture2D(tDepth,vec2(.508,.5)).r;
+      float subject = linearDepth(clamp(midD,min(leftD,rightD),max(leftD,rightD)));
+      float focus = mix(1./clamp(subject,1.3,36.),1.6,lens.y);
+      float coc = abs(focus - 1./max(centre,.45));
+      float blur = min(5.,lens.x * max(0.,coc-.065));
+      if (blur > .42) {
+        vec3 radiance = scene.rgb;
+        float coverage = 1.;
+        vec2 axis = vec2(1.,0.);
+        for(int i=0;i<10;i++){
+          axis = mat2(-.73737,.67549,-.67549,-.73737)*axis;
+          vec2 offsetUV = vUv + pixel*axis*blur*sqrt((float(i)+.5)*.1);
+          float z = linearDepth(texture2D(tDepth,offsetUV).r);
+          // Keep distant bright edges from bleeding over focused geometry.
+          float weight = 1.-smoothstep(.10,.44,abs(z-centre)/max(.2,centre));
+          radiance += texture2D(tDiffuse,offsetUV).rgb*weight;
+          coverage += weight;
+        }
+        scene.rgb = mix(scene.rgb,radiance/coverage,smoothstep(.42,1.2,blur));
+      }
       #ifdef RANGE_AO
         vec4 ao = texture2D(tOcclusion, vUv);
         scene.rgb *= mix(vec3(1.), clamp(ao.rgb,0.,1.), aoStrength);
@@ -183,6 +209,7 @@ export class VolumetricPass extends Pass {
   private readonly depth: THREE.Texture;
   private readonly target: THREE.WebGLRenderTarget;
   private readonly march: THREE.ShaderMaterial;
+  readonly lens = new THREE.Vector2(2.2,0);
   private readonly composite: THREE.ShaderMaterial;
   private readonly quad = new FullScreenQuad();
   private elapsed = 0;
@@ -249,6 +276,8 @@ export class VolumetricPass extends Pass {
       depthWrite: false,
       uniforms: {
         tDiffuse: { value: null },
+        lens: { value:this.lens },
+        pixel: { value:new THREE.Vector2() },
         tVolume: { value: this.target.texture },
         tDepth: { value: depth },
         texel: { value: new THREE.Vector2() },
@@ -297,6 +326,7 @@ export class VolumetricPass extends Pass {
     renderer.setRenderTarget(this.target);
     this.quad.render(renderer);
 
+    this.composite.uniforms.pixel.value.set(1/readBuffer.width,1/readBuffer.height);
     this.composite.uniforms.tDiffuse.value = this.resolvedColor ?? readBuffer.texture;
     this.quad.material = this.composite;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);

@@ -1,3 +1,4 @@
+import { detachFixture } from "./fixtureParts";
 import { isSheet, laminate } from "./paneFracture";
 import { glazeSurface } from "./glazing";
 import { geometryDebris } from "./geometryDebris";
@@ -185,9 +186,25 @@ export function createBreakables(kit: Kit, cue?: Cue) {
         batches.set(mesh, batch);
       }
     },
-    strike(hit: THREE.Intersection & {direction?: THREE.Vector3; blast?: number}) {
+    strike(hit: THREE.Intersection & {direction?: THREE.Vector3; blast?: number; power?: number}) {
       const batch = batches.get(hit.object),
         index = hit.instanceId;
+      if (hit.object.userData.cityPane) {
+        const part = hit.object.userData.cityPane(hit);
+        if (!part) return false;
+        glass.burst([part], 0, hit.point, hit.direction, hit.blast, hit.power);
+        cue?.(part.userData.breakKind === "bulb" ? "sparkZap" : "glassBreak", hit.point, {gain:1});
+        return true;
+      }
+      if (!batch && hit.object instanceof THREE.Mesh && hit.object.userData.fixtureKind && hit.faceIndex != null) {
+        const part = detachFixture(hit.object, hit.faceIndex);
+        if (!part) return false;
+        part.geometry.computeBoundingBox();
+        hit.object.userData.extinguish?.(part.geometry.boundingBox!.getCenter(new THREE.Vector3()).applyMatrix4(part.matrixWorld));
+        glass.burst([part], 0, hit.point, hit.direction, hit.blast, hit.power);
+        cue?.(hit.object.userData.fixtureKind === "bulb" ? "sparkZap" : "glassBreak", hit.point, {gain:1});
+        return true;
+      }
       if (!batch || index === undefined || index >= batch.health.length) return false;
       const { parts, kind, health } = batch;
       const body = parts[0];
@@ -221,10 +238,11 @@ export function createBreakables(kit: Kit, cue?: Cue) {
           shells.length ? shells : parts,
           index,
           hit.point,
-          hit.direction, hit.blast,
+          hit.direction, hit.blast, hit.power,
         );
         removeInstance(parts, index);
       } else {
+        Object.assign(hit,{scar:true});
         // First hit darkens the boards before the box gives way.
         if (body.instanceColor) {
           body.getColorAt(index, tint);

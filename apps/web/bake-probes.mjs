@@ -9,7 +9,7 @@ const { chromium } = createRequire(import.meta.url)("playwright");
 const root = fileURLToPath(new URL("./public/", import.meta.url));
 const dir = process.env.PROBE_OUTPUT || root + "probes/";
 const origin = new URL(process.env.RANGE_URL || "http://127.0.0.1:1337").origin;
-const maps = (await readdir(root + "maps/")).filter((file) => file.endsWith(".jpg")).map((file) => file.slice(0, -4));
+const maps = (await readdir(root + "maps/")).filter((file) => file.endsWith(".webp")).map((file) => file.slice(0, -5));
 await mkdir(dir, { recursive: true });
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
